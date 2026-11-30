@@ -58,6 +58,8 @@ struct PlanabyApp: App {
                 MailInbox.shared.checkIfNeeded(context: PlanabyStore.container.mainContext)
                 // «Mientras estabas fuera»: lo nuevo y relevante que no se ha enseñado.
                 CommsCenter.shared.checkAway()
+                // Lo que llegó sin que la IA pudiera clasificarlo.
+                Task { await MessageTriage.reviewPending(context: PlanabyStore.container.mainContext) }
             } else if phase == .background {
                 LeaveGuard.shared.didLeave()
                 SpotifyController.shared.disconnectRemote()

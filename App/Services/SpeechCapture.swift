@@ -29,6 +29,8 @@ final class SpeechCapture {
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private var request: SFSpeechAudioBufferRecognitionRequest?
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
+    /// Qué reconocimiento está en marcha, para ignorar los avisos tardíos del anterior.
+    @ObservationIgnored private var recognition = 0
     @ObservationIgnored private var lastChange = Date.now
     @ObservationIgnored private var startedAt = Date.now
     @ObservationIgnored private var finish: CheckedContinuation<String, Never>?
@@ -54,6 +56,7 @@ final class SpeechCapture {
         "recordatorio", "recuérdame", "pasado mañana", "esta tarde", "esta noche", "a primera hora",
         "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo",
         "media hora", "una hora", "dos horas", "tres horas", "minutos", "prioridad alta", "urgente", "fecha límite",
+        "agenda", "qué tengo hoy", "qué tengo mañana", "próxima reunión", "tareas pendientes", "reorganiza", "deshaz",
     ]
 
     /// Escucha hasta el silencio y devuelve lo dictado (vacío si no se dijo nada o se canceló).
@@ -63,6 +66,8 @@ final class SpeechCapture {
     func listen(keepingMusic: Bool = false) async throws -> String {
         guard !isListening else { return "" }
         guard await Self.authorize() else { throw Failure.denied }
+        // Si se cerró mientras se pedía permiso, el micrófono no llega a encenderse.
+        guard !Task.isCancelled, !isListening else { return "" }
         guard let recognizer = Self.makeRecognizer(), recognizer.isAvailable else { throw Failure.unavailable }
         self.recognizer = recognizer
         onDevice = false
@@ -124,13 +129,16 @@ final class SpeechCapture {
 
     private func startRecognition(_ request: SFSpeechAudioBufferRecognitionRequest) {
         guard let recognizer else { return }
+        recognition += 1
+        let id = recognition
         task = Self.recognize(with: recognizer, request: request) { [weak self] text, isFinal, failed in
-            Task { @MainActor in self?.received(text, isFinal: isFinal, failed: failed) }
+            Task { @MainActor in self?.received(text, isFinal: isFinal, failed: failed, from: id) }
         }
     }
 
-    private func received(_ text: String?, isFinal: Bool, failed: Bool) {
-        guard isListening else { return }
+    private func received(_ text: String?, isFinal: Bool, failed: Bool, from id: Int) {
+        // Cancelar un reconocimiento también avisa de un error, y podía cortar el siguiente.
+        guard isListening, id == recognition else { return }
         // Sin conexión, el servidor falla enseguida: se sigue escuchando en el dispositivo.
         if failed, !onDevice, transcript.isEmpty, recognizer?.supportsOnDeviceRecognition == true {
             onDevice = true

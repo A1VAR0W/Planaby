@@ -95,9 +95,9 @@ struct IsolationSettingsView: View {
                 step("Avisos de Planaby", "bell", notificationText)
             }
             NavigationLink {
-                MessageSettingsView()
+                NotificationSetupView()
             } label: {
-                step("Filtrar notificaciones (opcional, iOS 27)", "bell.badge", checked("Pruébalo", IntentLog.last(.filter)?.date))
+                step("Recoger notificaciones (opcional, iOS 27)", "bell.badge", checked("Pruébalo", IntentLog.last(.filter)?.date))
             }
             NavigationLink {
                 BlockSetupView()

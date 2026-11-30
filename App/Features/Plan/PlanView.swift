@@ -16,7 +16,7 @@ struct PlanView: View {
 
     @State private var selectedDay = Calendar.current.startOfDay(for: .now)
     @State private var form: PlanForm?
-    @State private var showingChat = false
+    @State private var chat: ChatStart?
     @State private var showingReorganize = false
     @State private var openTask: PlanTask?
     @State private var voice: VoiceTaskFlow?
@@ -150,10 +150,10 @@ struct PlanView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            // Un solo botón de IA: escribir (a la izquierda) o hablar (el micrófono, a la derecha).
+            // La secretaria: escribir (a la izquierda) o hablar (el micrófono, a la derecha).
             HStack(spacing: 0) {
-                Button { showingChat = true } label: {
-                    Label("Planificar con IA", systemImage: "sparkles")
+                Button { chat = .typing } label: {
+                    Label("Secretaria", systemImage: "sparkles")
                         .font(.headline)
                         .padding(.leading, Space.l)
                         .padding(.trailing, Space.m)
@@ -167,15 +167,18 @@ struct PlanView: View {
                     .frame(width: 1, height: 24)
                     .accessibilityHidden(true)
 
-                Button { voice = VoiceTaskFlow() } label: {
+                Button {
+                    // Sin IA, el dictado de siempre apunta una tarea sencilla.
+                    if PlanningAssistant.unavailableReason == nil { chat = .talking } else { voice = VoiceTaskFlow() }
+                } label: {
                     Image(systemName: "mic.fill")
                         .font(.headline)
                         .frame(width: 52, height: 48)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Añadir por voz")
-                .accessibilityHint("Dicta una tarea o una cita")
+                .accessibilityLabel("Hablar con la secretaria")
+                .accessibilityHint("Pregunta por tu agenda o dicta una tarea o una cita")
             }
             .foregroundStyle(.black)
             .glassEffect(.regular.tint(Theme.orange).interactive(), in: .capsule)
@@ -194,8 +197,8 @@ struct PlanView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingChat) {
-            NavigationStack { PlanChatView() }
+        .sheet(item: $chat) { start in
+            NavigationStack { PlanChatView(startsTalking: start == .talking) }
         }
         .sheet(isPresented: $showingReorganize) {
             NavigationStack { ReorganizeView() }
@@ -226,7 +229,8 @@ struct PlanView: View {
             }
         }
         .onChange(of: inbox.pending, initial: true) { _, pending in
-            if pending != nil { showingChat = true }
+            // Con el chat ya abierto no se cambia: lo cerraría para volver a abrirlo.
+            if pending != nil, chat == nil { chat = .typing }
         }
         .onAppear {
             external.refreshStatus()
@@ -270,6 +274,13 @@ struct PlanView: View {
             .flatMap { event in event.occurrences(in: range).map { AgendaEntry(event: event, interval: $0) } }
             .sorted { $0.interval.start < $1.interval.start }
     }
+}
+
+/// Cómo se abre la secretaria.
+private enum ChatStart: Identifiable {
+    case typing, talking
+
+    var id: Self { self }
 }
 
 /// Formularios que se abren desde la pestaña Plan.

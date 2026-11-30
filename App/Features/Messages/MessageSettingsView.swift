@@ -40,30 +40,17 @@ struct MessageSettingsView: View {
             }
 
             Section {
-                DisclosureGroup {
-                    VStack(alignment: .leading, spacing: Space.s) {
-                        Step(number: 1, text: "Atajos › Automatización › Nueva › Notificación. Elige la app (WhatsApp, Teams, Outlook, Gmail, Instagram…) y «Ejecutar inmediatamente». Crea una automatización por app.")
-                        Step(number: 2, text: "Añade «Filtrar notificación» de Planaby. En App escribe su nombre; en Título, Subtítulo, Texto y Fecha elige los datos de la notificación que ofrezca Atajos.")
-                        Step(number: 3, text: "Si una app no rellena algún dato, déjalo vacío: Planaby clasifica con lo que llegue.")
-                    }
-                    .padding(.vertical, Space.xs)
-                    if let last = IntentLog.last(.filter) {
-                        LabeledContent("Última ejecución") {
-                            Text("\(last.date.formatted(.relative(presentation: .named))) · \(last.result)")
-                                .multilineTextAlignment(.trailing)
-                        }
-                        .font(.footnote)
-                    } else {
-                        Text("Aún no se ha ejecutado ninguna vez.")
-                            .font(.footnote)
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                    Button("Abrir Atajos") {
-                        if let url = URL(string: "shortcuts://") { openURL(url) }
-                    }
-                    .disabled(IsolationController.shared.isDeep)
+                NavigationLink {
+                    NotificationSetupView()
                 } label: {
-                    Label("Notificaciones de otras apps (iOS 27)", systemImage: "bell.badge")
+                    Label("Recoger notificaciones paso a paso", systemImage: "bell.badge")
+                }
+                if let last = IntentLog.last(.filter) {
+                    LabeledContent("Última recogida") {
+                        Text("\(last.date.formatted(.relative(presentation: .named))) · \(last.result)")
+                            .multilineTextAlignment(.trailing)
+                    }
+                    .font(.footnote)
                 }
             } footer: {
                 Text("Requiere iOS 27 con el disparador «Notificación» en Atajos. No todas las notificaciones llegan ni traen el mensaje completo (depende de cada app y de la vista previa), y Planaby no puede abrir un mensaje concreto: solo la app.")

@@ -85,8 +85,8 @@ final class PhaseAlertPlayer {
         }
         let session = AVAudioSession.sharedInstance()
         var ducking = false
-        // Mientras se dicta (captura rápida o voz) la sesión es de grabación: no se toca.
-        if session.category != .playAndRecord, session.category != .record {
+        // Mientras se dicta o habla la secretaria (`.playback`), la sesión no se toca.
+        if ![.playAndRecord, .record, .playback].contains(session.category) {
             do {
                 if duck {
                     do {

@@ -89,6 +89,13 @@ struct BreakCommsStrip: View {
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
                         .lineLimit(1)
+                    // Lo más prioritario primero.
+                    ForEach(items.prefix(2)) { item in
+                        Text(comms.line(item))
+                            .font(.footnote)
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(2)
+                    }
                 }
                 .frame(maxWidth: 340, alignment: .leading)
                 .padding(Space.m)
@@ -98,6 +105,31 @@ struct BreakCommsStrip: View {
             .buttonStyle(.plain)
             .accessibilityHint("Abre la bandeja")
         }
+    }
+}
+
+// MARK: - Prioritario
+
+/// Sin sesión: lo urgente y lo importante que sigue pendiente, aunque ya se haya enseñado.
+struct PriorityCard: View {
+    let items: [MessageItem]
+    @State private var comms = CommsCenter.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            Text(items.count == 1 ? "1 prioritaria" : "\(items.count) prioritarias")
+                .font(.subheadline.weight(.semibold))
+            ForEach(items.prefix(2)) { CommLineView(item: $0) }
+            Button("Ver en la bandeja") { comms.inboxRequested = true }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.orange)
+                .buttonStyle(.plain)
+                .frame(minHeight: 44)
+        }
+        .padding(Space.m)
+        .frame(maxWidth: 400, alignment: .leading)
+        .background(Theme.surface, in: .rect(cornerRadius: Theme.cardRadius))
+        .accessibilityElement(children: .contain)
     }
 }
 

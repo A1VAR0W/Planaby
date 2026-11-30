@@ -1,13 +1,19 @@
 import SwiftData
 import SwiftUI
 
-/// Chat de planificación con Apple Intelligence. Hay una sola propuesta activa: cada mensaje la
-/// modifica (sin duplicar ni empezar de cero) y nada se guarda hasta «Aceptar propuesta».
+/// La secretaria, escrita o hablada: contesta sobre tu agenda y planifica. Hay una sola propuesta
+/// activa: cada mensaje la modifica (sin duplicar ni empezar de cero) y nada se guarda hasta
+/// «Aceptar propuesta».
 struct PlanChatView: View {
+    /// Se abre ya escuchando.
+    var startsTalking = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var context
     @Environment(PlanInbox.self) private var inbox
     @State private var assistant = PlanningAssistant()
+    @State private var talk = SecretaryVoice()
+    @State private var hasStarted = false
     @State private var input = ""
     @State private var reviewing = false
     @State private var modifying = false
@@ -25,17 +31,17 @@ struct PlanChatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let suggestions = [
+        "¿Qué tengo hoy?",
+        "¿Cuál es mi próxima reunión?",
         "Entregar el informe el viernes, unas 6 horas",
         "Reunión con el equipo mañana a las 10",
-        "Estudiar para el examen del día 20, unas 8 horas",
-        "Cena con Lucía el sábado a las 21:30",
     ]
 
     var body: some View {
         Group {
             if let reason = assistant.unavailableReason {
                 ContentUnavailableView {
-                    Label("Planificar con IA", systemImage: "sparkles")
+                    Label("Secretaria", systemImage: "sparkles")
                 } description: {
                     Text(reason)
                 } actions: {
@@ -45,8 +51,18 @@ struct PlanChatView: View {
                 conversation
             }
         }
-        .background(Color.black)
-        .navigationTitle("Planificar")
+        .background {
+            ZStack {
+                Color.black
+                if talk.isOn {
+                    BreathingGlow(tint: Theme.orange, strength: 0.26)
+                        .transition(.opacity)
+                }
+            }
+            .ignoresSafeArea()
+            .animation(Motion.adaptive(Motion.emphasized, reduceMotion: reduceMotion), value: talk.isOn)
+        }
+        .navigationTitle("Secretaria")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -58,7 +74,7 @@ struct PlanChatView: View {
             }
         }
         .overlapAlert($overlapping, confirm: "Aceptar igualmente", cancel: "Cancelar") {
-            assistant.acceptActive(context: context)
+            talk.perform { assistant.acceptActive(context: context) }
         }
         .confirmationDialog("¿Borrar la conversación?", isPresented: $confirmingClear, titleVisibility: .visible) {
             Button("Borrar", role: .destructive) { assistant.clearHistory() }
@@ -66,7 +82,7 @@ struct PlanChatView: View {
             Text("Lo que ya está en tu plan no cambia.")
         }
         .confirmationDialog("¿Descartar la propuesta?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
-            Button("Descartar", role: .destructive) { assistant.discardActive() }
+            Button("Descartar", role: .destructive) { talk.perform { assistant.discardActive() } }
         } message: {
             Text("No se guardará nada en tu calendario.")
         }
@@ -86,7 +102,26 @@ struct PlanChatView: View {
             if let pending = inbox.pending {
                 inbox.pending = nil
                 await assistant.send(pending, context: context)
+            } else if startsTalking, !hasStarted, assistant.unavailableReason == nil {
+                startTalking()
             }
+            // Al volver de la revisión, el micrófono no se enciende solo.
+            hasStarted = true
+        }
+        // Ni el micrófono ni la voz siguen al cerrar, al revisar o al salir de Planaby.
+        .onDisappear { talk.stop() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { talk.stop() }
+        }
+    }
+
+    private func startTalking() {
+        inputFocused = false
+        talk.start(with: assistant) { text in
+            let files = attachments
+            attachments = []
+            let handled = await assistant.send(text, attachments: files, context: context)
+            if !handled, attachments.isEmpty { attachments = files }
         }
     }
 
@@ -94,7 +129,7 @@ struct PlanChatView: View {
     private func requestAccept() {
         guard let draft = assistant.draft else { return }
         let found = PlanBuilder.clashes(in: draft, context: context)
-        if found.isEmpty { assistant.acceptActive(context: context) } else { overlapping = found }
+        if found.isEmpty { talk.perform { assistant.acceptActive(context: context) } } else { overlapping = found }
     }
 
     private var conversation: some View {
@@ -107,21 +142,24 @@ struct PlanChatView: View {
                     ForEach(assistant.messages) { message in
                         MessageBubble(
                             message: message, assistant: assistant,
-                            onReview: { reviewing = true },
+                            onReview: {
+                                talk.stop()
+                                reviewing = true
+                            },
                             onModify: startModifying,
                             onAccept: requestAccept,
-                            onUndo: { assistant.undo(context: context) },
-                            onRedo: { assistant.redo(context: context) },
-                            onChooseMode: { mode in assistant.chooseMode(mode, for: message.id, context: context) },
-                            onChoose: { option in assistant.choose(option, context: context) },
+                            onUndo: { talk.perform { assistant.undo(context: context) } },
+                            onRedo: { talk.perform { assistant.redo(context: context) } },
+                            onChooseMode: { mode in talk.perform { assistant.chooseMode(mode, for: message.id, context: context) } },
+                            onChoose: { option in talk.perform { assistant.choose(option, context: context) } },
                             onAnswer: { choice in sendQuick(choice) },
-                            onRetry: { sending = Task { await assistant.retry(context: context); sending = nil } },
+                            onRetry: { begin { await assistant.retry(context: context) } },
                             onDiscard: { confirmingDiscard = true }
                         )
                         .id(message.id)
                         .transition(.rise(reduceMotion: reduceMotion))
                     }
-                    if assistant.isThinking {
+                    if assistant.isThinking, !talk.isOn {
                         HStack(spacing: Space.s) {
                             SunsetLoader(phase: .current, size: 44)
                             Text(LocalModel.shared.phase == .loading ? "Preparando la IA local…" : "Organizando…")
@@ -150,7 +188,15 @@ struct PlanChatView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom) { composer }
+        .safeAreaInset(edge: .bottom) {
+            if talk.isOn {
+                SecretaryPanel(talk: talk, isBusy: assistant.isThinking) { talk.stop() }
+                    .transition(.rise(reduceMotion: reduceMotion))
+            } else {
+                composer
+            }
+        }
+        .animation(Motion.adaptive(Motion.panel, reduceMotion: reduceMotion), value: talk.isOn)
         // La IA local se carga al empezar a escribir (no al abrir el chat): cuando envías, ya
         // está lista.
         .onChange(of: input.isEmpty) { _, empty in
@@ -167,9 +213,9 @@ struct PlanChatView: View {
                 .font(.title)
                 .foregroundStyle(Theme.orange)
                 .accessibilityHidden(true)
-            Text("Cuéntame qué tienes por delante")
-                .font(.title3.weight(.semibold))
-            Text("Citas con hora, trabajos con fecha límite o cosas que han surgido. Puedes adjuntar capturas o archivos para que estime mejor. Repartiré la carga en tus mejores horas y no guardaré nada sin que lo confirmes.")
+            Text("¿En qué te ayudo?")
+                .font(.title2.weight(.semibold))
+            Text("Pregúntame por tu agenda, tus tareas o tus mensajes, o cuéntame qué tienes que hacer y lo organizo. Puedes adjuntar capturas o archivos. No guardo nada sin que lo confirmes.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondaryText)
             VStack(alignment: .leading, spacing: Space.s) {
@@ -252,17 +298,19 @@ struct PlanChatView: View {
                     .padding(.vertical, Space.s + 2)
                     .frame(minHeight: 44)
                     .background(Theme.surface, in: .rect(cornerRadius: 22))
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
+                // Sin nada que enviar, el mismo botón sirve para hablar.
+                Button(action: hasContent ? send : startTalking) {
+                    Image(systemName: hasContent ? "arrow.up" : "mic.fill")
                         .font(.body.weight(.bold))
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.glassProminent)
                 .buttonBorderShape(.circle)
                 .tint(Theme.orange)
                 .foregroundStyle(.black)
-                .disabled(!canSend)
-                .accessibilityLabel("Enviar")
+                .disabled(hasContent ? !canSend : assistant.isThinking || importing > 0)
+                .accessibilityLabel(hasContent ? "Enviar" : "Hablar con la secretaria")
             }
         }
         .padding(.horizontal, Space.m)
@@ -292,14 +340,24 @@ struct PlanChatView: View {
     /// Una respuesta rápida o una sugerencia: se envía tal cual.
     private func sendQuick(_ text: String) {
         guard !assistant.isThinking else { return }
-        sending = Task {
-            await assistant.send(text, context: context)
-            sending = nil
+        begin { await assistant.send(text, context: context) }
+    }
+
+    /// Hablando, la respuesta también se dice; si no, se puede cancelar desde el chat.
+    private func begin(_ turn: @escaping @MainActor () async -> Void) {
+        if talk.isOn {
+            talk.perform(turn)
+        } else {
+            sending = Task {
+                await turn()
+                sending = nil
+            }
         }
     }
 
     /// «Modificar con IA»: la propuesta se queda y el cursor va al campo.
     private func startModifying() {
+        talk.stop()
         modifying = true
         inputFocused = true
     }

@@ -70,4 +70,13 @@ struct TriageRules: Equatable, Sendable {
         if isPriority(sender) { return .important }
         return fromMessages ? .important : .later
     }
+
+    /// Sin IA, según de dónde viene. Una notificación puede ser cualquier cosa: solo sube a
+    /// «Importante» si es de una app de mensajes conocida y pide algo.
+    func heuristic(source: MessageSource, app: CommApp, sender: String, subject: String, body: String) -> MessageCategory {
+        let category = heuristic(fromMessages: source == .messages, sender: sender, subject: subject, body: body)
+        guard source == .notification, app != .other, category == .later, override(for: sender) == nil,
+              CommPolicy.needsReply(sender: sender, subject: subject, body: body, category: category) else { return category }
+        return .important
+    }
 }

@@ -423,6 +423,9 @@ final class PlanningAssistant {
         var choices: [String] = []
         /// La petición falló: se puede reintentar.
         var canRetry = false
+        /// Nombra a quien te ha escrito: ni se guarda (el historial va en las copias) ni se pasa a
+        /// la IA, porque ese nombre lo elige otra persona.
+        var isPrivate = false
     }
 
     /// Lo que se guarda de cada mensaje. Los campos nuevos son opcionales para leer el historial
@@ -456,7 +459,7 @@ final class PlanningAssistant {
     private static var proposalURL: URL { URL.applicationSupportDirectory.appending(path: "proposal.json") }
     private static let historyLimit = 100
 
-    static let offTopicText = "Estoy especializado en planificación: puedo crear, cambiar, mover o borrar eventos y tareas, y reorganizar tu semana. ¿Qué quieres planificar?"
+    static let offTopicText = "Con eso no puedo ayudarte. Puedo decirte qué tienes un día o una semana, qué es lo próximo, tus tareas y los mensajes importantes, y también crear, cambiar o borrar eventos y tareas y reorganizar tu semana."
 
     init() {
         let stored = (try? Data(contentsOf: Self.historyURL))
@@ -495,7 +498,7 @@ final class PlanningAssistant {
     }
 
     private func saveHistory() {
-        let stored = messages.suffix(Self.historyLimit).map {
+        let stored = messages.filter { !$0.isPrivate }.suffix(Self.historyLimit).map {
             StoredMessage(role: $0.role, text: $0.text, attachmentNames: $0.attachmentNames, id: $0.id,
                           proposal: $0.proposal, changes: $0.changes.isEmpty ? nil : $0.changes)
         }
@@ -562,6 +565,19 @@ final class PlanningAssistant {
     func send(_ text: String, attachments: [ImportedAttachment] = [], context: ModelContext, isRetry: Bool = false) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !attachments.isEmpty, !isThinking else { return false }
+        // Una pregunta a la secretaria no toca la propuesta ni lo que esté por contestar: va antes
+        // que las respuestas pendientes («¿qué tengo mañana?» no contesta a «¿qué día?»).
+        if attachments.isEmpty, let question = SecretaryQuestion.detect(trimmed) {
+            let isPrivate = question == .messages || question == .briefing
+            let saysPlan = question != .messages && question != .unsupported
+            let note = active != nil && saysPlan ? "\nLa propuesta pendiente no cuenta: aún no está guardada." : ""
+            messages.append(Message(role: .user, text: trimmed, isPrivate: isPrivate))
+            messages.append(Message(
+                role: .assistant, text: SecretaryService.answer(question, context: context) + note, isPrivate: isPrivate
+            ))
+            saveHistory()
+            return true
+        }
         clearPrompts()
         if !isRetry {
             messages.append(Message(role: .user, text: trimmed.isEmpty ? "Organiza esto" : trimmed, attachmentNames: attachments.map(\.name)))
@@ -624,6 +640,13 @@ final class PlanningAssistant {
     /// Lo que se entiende sin el modelo: respuestas a una pregunta sobre un dato («1 h»), a
     /// «¿Cuál?», y deshacer, rehacer y aceptar.
     private func answerWithoutAI(_ text: String, context: ModelContext) -> Bool {
+        // «Trabajo», dicho o escrito, en vez de tocar el botón. Si después ya hay otra propuesta,
+        // esa pregunta quedó atrás.
+        if let mode = SecretaryQuestion.modeAnswer(text),
+           let index = messages.lastIndex(where: { $0.pending != nil || $0.proposal != nil }), messages[index].pending != nil {
+            resolveMode(mode, at: index, context: context)
+            return true
+        }
         // «No, uno cada día, no todos el 19»: los días ya se dijeron; se reparten sin el modelo.
         if let proposal = active {
             let earlier = messages.dropLast().reversed().filter { $0.role == .user }.map(\.text)
@@ -680,12 +703,16 @@ final class PlanningAssistant {
 
     /// Respuesta a «¿Trabajo o Normal?».
     func chooseMode(_ mode: PlanMode, for messageID: Message.ID, context: ModelContext) {
-        guard let index = messages.firstIndex(where: { $0.id == messageID }),
-              var result = messages[index].pending else { return }
-        messages[index].pending = nil
-        result.assign(mode)
+        guard let index = messages.firstIndex(where: { $0.id == messageID }), messages[index].pending != nil else { return }
         messages.append(Message(role: .user, text: mode.title))
         saveHistory()
+        resolveMode(mode, at: index, context: context)
+    }
+
+    private func resolveMode(_ mode: PlanMode, at index: Int, context: ModelContext) {
+        guard var result = messages[index].pending else { return }
+        messages[index].pending = nil
+        result.assign(mode)
         respond(to: result, saved: lastSaved ?? SavedIndex.make(context: context), context: context)
     }
 
@@ -1190,7 +1217,7 @@ final class PlanningAssistant {
 
     /// Los últimos mensajes, para entender respuestas cortas («1 hora», «la de Jonatan»).
     private var recentConversation: String {
-        let recent = messages.dropLast().suffix(4).map { message in
+        let recent = messages.dropLast().filter { !$0.isPrivate }.suffix(4).map { message in
             (message.role == .user ? "Usuario: " : "Planaby: ") + String(message.text.prefix(200))
         }
         return recent.isEmpty ? "ninguna" : recent.joined(separator: "\n")

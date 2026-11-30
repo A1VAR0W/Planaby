@@ -149,11 +149,14 @@ private struct IdleFocusView: View {
     @Environment(ModeController.self) private var modes
     @Query(filter: #Predicate<PlanTask> { !$0.isDone }, sort: \PlanTask.deadline) private var tasks: [PlanTask]
     @Query private var events: [CalendarEvent]
+    @Query(sort: \MessageItem.received, order: .reverse) private var messages: [MessageItem]
     @State private var comms = CommsCenter.shared
     @State private var capture = CaptureCenter.shared
 
     var body: some View {
         let method = library.selected
+        let priorities = comms.items(for: comms.phase, from: messages)
+            .filter { $0.category == .urgent || $0.category == .important }
         VStack(spacing: 0) {
             Spacer()
 
@@ -174,7 +177,7 @@ private struct IdleFocusView: View {
             IsolationLeftoverCard()
                 .padding(.bottom, Space.s)
 
-            // Una sola tarjeta: «Mientras estabas fuera» > lo apuntado en la sesión > sugerencia.
+            // Una sola tarjeta: «Mientras estabas fuera» > lo apuntado en la sesión > lo prioritario > sugerencia.
             if let away = comms.away, !comms.phaseCardVisible {
                 AwayDigestCard(digest: away)
                     .padding(.bottom, Space.m)
@@ -189,6 +192,9 @@ private struct IdleFocusView: View {
                     onLater: { capture.dismissSessionSummary() }
                 )
                 .padding(.bottom, Space.m)
+            } else if !priorities.isEmpty, !comms.phaseCardVisible {
+                PriorityCard(items: priorities)
+                    .padding(.bottom, Space.m)
             } else {
                 AdaptiveSuggestionCard()
                     .padding(.bottom, Space.m)

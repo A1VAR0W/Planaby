@@ -30,14 +30,6 @@ enum MessageSource: String, Sendable {
     /// `notification`: llegó por el disparador «Notificación» de Atajos (iOS 27).
     case messages, mail, notification
 
-    var title: String {
-        switch self {
-        case .messages: "Mensajes"
-        case .mail: "Correo"
-        case .notification: "Notificación"
-        }
-    }
-
     var symbol: String {
         switch self {
         case .messages: "message.fill"
@@ -76,6 +68,8 @@ final class MessageItem {
     /// Cuándo se enseñó en «Mientras estabas fuera», para no repetirlo.
     var presentedAt: Date?
     var addedToPlanAt: Date?
+    /// Clasificado solo con reglas: la IA no pudo y lo intenta otra vez al abrir Planaby.
+    var awaitsAI: Bool = false
 
     init(
         received: Date, source: MessageSource, sender: String, subject: String, body: String,

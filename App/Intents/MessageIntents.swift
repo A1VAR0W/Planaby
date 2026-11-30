@@ -69,6 +69,8 @@ struct FilterNotificationIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        // La guía se entera del resultado, aunque la notificación venga vacía.
+        defer { CommsCenter.shared.refresh() }
         let payload = NotificationPayload(
             appName: appName, bundleID: bundleID, sender: sender, title: notificationTitle,
             subtitle: subtitle, body: text, date: date
@@ -79,7 +81,7 @@ struct FilterNotificationIntent: AppIntent {
             IntentLog.record(.filter, result: "Vacía: no se guardó")
             return .result(value: "")
         }
-        if note.app != .other { AppSignals.record(.message, app: note.app.rawValue) }
+        AppSignals.record(.message, app: note.signalKey)
         let item = await MessageTriage.ingest(
             source: .notification, sender: note.sender, subject: note.subject, body: note.body,
             received: note.received, externalID: note.fingerprint, app: note.app,
@@ -89,7 +91,8 @@ struct FilterNotificationIntent: AppIntent {
         let value = item.map { item in
             item.needsReply ? "\(item.category.title) · espera respuesta" : item.category.title
         } ?? "Repetida"
-        IntentLog.record(.filter, result: "\(note.appName): \(value)")
+        IntentLog.record(.filter, result: "\(note.appName): \(value)"
+            + (note.body.isEmpty ? " · sin texto" : "") + (item?.awaitsAI == true ? " · IA pendiente" : ""))
         return .result(value: value)
     }
 }
