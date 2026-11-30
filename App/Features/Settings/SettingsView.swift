@@ -140,9 +140,9 @@ struct SettingsView: View {
                 PersonalProfileView()
             } label: {
                 LabeledContent {
-                    Text(PersonalProfile.shared.profile.isCompleted ? PersonalProfile.shared.bestHoursText : "Sin hacer")
+                    Text(PersonalProfile.shared.profile.interviewVersion == nil ? "Sin terminar" : PersonalProfile.shared.bestHoursText)
                 } label: {
-                    Label("Tu ritmo", systemImage: "waveform.path.ecg")
+                    Label("Sobre ti", systemImage: "person.text.rectangle")
                 }
             }
             NavigationLink {

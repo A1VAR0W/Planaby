@@ -212,6 +212,9 @@ struct Interpretation {
     var expectedCount: Int?
     /// La petición tal cual, para lo que se decide con sus palabras (series, duplicados).
     var request = ""
+    /// Quién la entendió y qué contestó, para «Esto está mal».
+    var engine = ""
+    var raw = ""
 
     var isEmpty: Bool { events.isEmpty && tasks.isEmpty && !reorganize && prioritize.isEmpty && edits.isEmpty && first.isEmpty && !undo }
 
@@ -426,6 +429,8 @@ final class PlanningAssistant {
         /// Nombra a quien te ha escrito: ni se guarda (el historial va en las copias) ni se pasa a
         /// la IA, porque ese nombre lo elige otra persona.
         var isPrivate = false
+        /// Lo que enseña «Esto está mal». Ni se guarda ni se envía: la persona decide si lo comparte.
+        var report: String?
     }
 
     /// Lo que se guarda de cada mensaje. Los campos nuevos son opcionales para leer el historial
@@ -452,6 +457,8 @@ final class PlanningAssistant {
     @ObservationIgnored private var loose: (clarification: ProposalClarification, base: PlanDraft)?
     /// La última petición que falló, para reintentarla tal cual.
     @ObservationIgnored private var failed: (text: String, attachments: [ImportedAttachment])?
+    /// Algo que acaba de contestar y se le ofrece recordar.
+    private(set) var suggestion: ProfileSuggestion?
 
     /// La conversación se guarda en el iPhone y sigue ahí al cerrar o actualizar la app.
     private static var historyURL: URL { URL.applicationSupportDirectory.appending(path: "chat.json") }
@@ -478,8 +485,9 @@ final class PlanningAssistant {
             messages.append(Message(id: active.messageID, role: .assistant, text: active.history.current.summary, proposal: .active))
         }
         // La pregunta pendiente sobre un dato vuelve a tener sus respuestas rápidas.
-        if let detail = active?.detail, let last = messages.indices.last, messages[last].role == .assistant {
-            messages[last].choices = detail.choices
+        // En su mensaje, aunque después se preguntara otra cosa a la secretaria.
+        if let detail = active?.detail, let index = messages.lastIndex(where: { $0.role == .assistant && $0.text == detail.question }) {
+            messages[index].choices = detail.choices
         }
     }
 
@@ -493,6 +501,7 @@ final class PlanningAssistant {
         active = nil
         loose = nil
         failed = nil
+        suggestion = nil
         saveHistory()
         saveProposal()
     }
@@ -587,9 +596,21 @@ final class PlanningAssistant {
 
         if attachments.isEmpty, answerWithoutAI(trimmed, context: context) { return true }
 
+        let saved = SavedIndex.make(context: context)
+        // Un evento sencillo no necesita la IA (tampoco si no está disponible). Solo si no hay nada
+        // abierto que pudiera referirse a otra cosa.
+        if attachments.isEmpty, active == nil, loose == nil,
+           messages.last(where: { $0.role == .assistant })?.pending == nil,
+           let simple = Self.simple(trimmed, saved: saved) {
+            lastSaved = saved
+            respond(to: simple, saved: saved, context: context)
+            attachReport(simple)
+            return true
+        }
+
         guard unavailableReason == nil else {
             reply(active == nil
-                  ? (unavailableReason ?? "")
+                  ? (unavailableReason ?? "") + " Mientras tanto te contesto sobre tu agenda y te añado eventos sencillos, como «Dentista el jueves a las 17:00, 1 h»."
                   : "Sin Apple Intelligence no puedo entender ese cambio. Puedes editar la propuesta en «Revisar propuesta», o decir «deshaz».")
             return false
         }
@@ -599,7 +620,6 @@ final class PlanningAssistant {
         loose = nil
         isThinking = true
         defer { isThinking = false }
-        let saved = SavedIndex.make(context: context)
         do {
             var sources = [trimmed] + attachments.map(\.text)
             sources += messages.dropLast().suffix(4).filter { $0.role == .user }.map(\.text)
@@ -616,6 +636,7 @@ final class PlanningAssistant {
             }
             lastSaved = saved
             respond(to: result, saved: saved, context: context)
+            attachReport(result)
             return true
         } catch is CancellationError {
             reply(active == nil ? "Cancelado." : "Cancelado. Tu propuesta sigue igual.")
@@ -664,6 +685,13 @@ final class PlanningAssistant {
                 proposal.detail = nil
                 active = proposal
                 applyEdits(edits, mergeSimilar: false, request: text, saved: .empty, oneByOne: detail.oneByOne, context: context)
+                // Acaba de decir cuánto dura: se le ofrece recordarlo para la próxima.
+                if detail.itemIDs.count == 1, detail.field != .day,
+                   let item = draft?.items.first(where: { $0.id == detail.itemIDs[0] }), !item.isUnconfirmed(.duration) {
+                    suggestion = ProfileSuggestion.learnDuration(
+                        title: item.title, minutes: item.durationMinutes, profile: PersonalProfile.shared.profile
+                    ) ?? suggestion
+                }
                 return true
             case .eachSeparately:
                 proposal.detail = nil
@@ -701,6 +729,14 @@ final class PlanningAssistant {
         return false
     }
 
+    /// Respuesta a «¿Lo recuerdo?». Solo cambia el perfil para lo siguiente, no lo ya propuesto.
+    func answerSuggestion(_ accepted: Bool) {
+        guard let current = suggestion else { return }
+        let profile = PersonalProfile.shared.profile
+        PersonalProfile.shared.save(accepted ? current.accepted(in: profile) : current.declined(in: profile))
+        suggestion = nil
+    }
+
     /// Respuesta a «¿Trabajo o Normal?».
     func chooseMode(_ mode: PlanMode, for messageID: Message.ID, context: ModelContext) {
         guard let index = messages.firstIndex(where: { $0.id == messageID }), messages[index].pending != nil else { return }
@@ -712,8 +748,46 @@ final class PlanningAssistant {
     private func resolveMode(_ mode: PlanMode, at index: Int, context: ModelContext) {
         guard var result = messages[index].pending else { return }
         messages[index].pending = nil
+        let undecided = result.events.filter { result.undecidedEvents.contains($0.id) }.map(\.title)
+            + result.tasks.filter { result.undecidedTasks.contains($0.id) }.map(\.title)
+        if undecided.count == 1 {
+            suggestion = ProfileSuggestion.learnWord(undecided[0], mode: mode, profile: PersonalProfile.shared.profile) ?? suggestion
+        }
         result.assign(mode)
         respond(to: result, saved: lastSaved ?? SavedIndex.make(context: context), context: context)
+        attachReport(result)
+    }
+
+    /// Un evento nuevo que se entiende entero con reglas. nil ante cualquier duda. Si ya hay algo
+    /// guardado con ese nombre, quizá quiera moverlo: eso lo mira la IA, si la hay.
+    static func simple(_ text: String, saved: SavedIndex) -> Interpretation? {
+        let agenda = unavailableReason == nil ? saved.titles : []
+        let profile = PersonalProfile.shared.profile
+        let request = SimpleRequest.read(text, profile: profile, now: .now)
+        guard request.isCertain, let times = request.times(),
+              !agenda.contains(where: { ProposalEditor.sameTitle($0, request.title) }) else { return nil }
+        var item = PlanDraft.Item(
+            title: request.title, start: times.start, end: times.end, mode: request.mode ?? ModeController.shared.mode,
+            kind: .event, reminderMinutes: profile.reminderMinutes ?? 15
+        )
+        item.unconfirmed = request.knowsLength ? nil : [.duration]
+        item.usualMinutes = request.usesUsual ? request.minutes : nil
+        var result = Interpretation(events: [item])
+        result.request = text
+        result.engine = "Reglas de Planaby, sin IA"
+        if request.mode == nil { result.undecidedEvents = [item.id] }
+        return result
+    }
+
+    /// Deja preparado «Esto está mal» en la primera respuesta a la última petición.
+    private func attachReport(_ result: Interpretation) {
+        guard !result.engine.isEmpty, let user = messages.lastIndex(where: { $0.role == .user }),
+              messages.indices.contains(user + 1) else { return }
+        let answer = messages[(user + 1)...].map(\.text).joined(separator: "\n")
+        var parts = ["Petición:\n\(result.request)", "Lo entendió: \(result.engine)"]
+        if !result.raw.isEmpty { parts.append("Respuesta original:\n\(result.raw)") }
+        parts.append("Resultado:\n\(answer)")
+        messages[user + 1].report = parts.joined(separator: "\n\n")
     }
 
     /// Respuesta a «¿Cuál quieres mover?» tocando una opción.
@@ -1230,6 +1304,7 @@ final class PlanningAssistant {
         _ text: String, attachments: [ImportedAttachment] = [], context: ModelContext
     ) async throws -> Interpretation {
         let saved = SavedIndex.make(context: context)
+        if attachments.isEmpty, let simple = simple(text, saved: saved) { return simple }
         let input = RequestInput(text: text, attachments: attachments, saved: saved)
         return try await respond(to: input, sources: [text] + attachments.map(\.text), context: context, proposal: nil)
     }
@@ -1266,11 +1341,13 @@ final class PlanningAssistant {
         let prompt = localPrompt(input)
 
         let answer = try await model.generate(instructions: instructions, prompt: prompt)
+        var raw = answer
         var parsed = PlanReading.parse(json: answer)
         if parsed == nil {
             try Task.checkCancellation()
             let strict = prompt + "\n\nResponde solo con el objeto JSON, empezando por { y terminando por }."
             let again = try await model.generate(instructions: instructions, prompt: strict)
+            raw = again
             parsed = PlanReading.parse(json: again)
         }
         guard let parsed else { throw LocalModelError.invalidAnswer }
@@ -1284,9 +1361,14 @@ final class PlanningAssistant {
             if let corrected = try? await model.generate(instructions: instructions, prompt: correction),
                let again = PlanReading.parse(json: corrected) {
                 let retried = convert(again, request: input.text, sources: sources, saved: input.saved, context: context, proposal: proposal)
-                if retried.newCount > result.newCount { result = retried }
+                if retried.newCount > result.newCount {
+                    result = retried
+                    raw = corrected
+                }
             }
         }
+        result.engine = "IA local (Qwen)"
+        result.raw = raw
         return result
     }
 
@@ -1294,6 +1376,7 @@ final class PlanningAssistant {
     /// tiene contexto de sobra, pero cada carácter es tiempo en el iPhone: se recorta a lo útil.
     private static func localPrompt(_ input: RequestInput) -> String {
         var parts = [header()]
+        if let profile = profileBlock(limit: 600) { parts.append(profile) }
         if let proposal = input.proposalText {
             parts.append("Propuesta pendiente:\n" + ContextBudget.clip(proposal, to: 4_000))
         }
@@ -1398,10 +1481,15 @@ final class PlanningAssistant {
                 again.events = second.events.map(\.reading)
                 again.tasks = second.tasks.map(\.reading)
                 let retried = convert(again, request: input.text, sources: sources, saved: input.saved, context: context, proposal: proposal)
-                if retried.newCount > result.newCount { result = retried }
+                if retried.newCount > result.newCount {
+                    result = retried
+                    parsed = again
+                }
             }
         }
         if let conditionProblem { result.problems.append(conditionProblem) }
+        result.engine = "Apple Intelligence"
+        result.raw = String(describing: parsed)
         return result
     }
 
@@ -1438,6 +1526,7 @@ final class PlanningAssistant {
         proposal: PlanDraft?, now: Date = .now
     ) -> Interpretation {
         let fallbackMode = ModeController.shared.mode
+        let profile = PersonalProfile.shared.profile
         let calendar = Calendar.current
         var result = Interpretation()
         result.request = request
@@ -1514,15 +1603,30 @@ final class PlanningAssistant {
                     result.problems.append("La hora de fin de «\(title)» queda antes del inicio; dime a qué hora termina (o si es al día siguiente).")
                 }
             }
-            // La hora de fin (o la duración) solo cuenta si la dijo la persona.
-            if !allDay, !(hasEnd || (minutes != nil && saysDuration)) { missing.append(.duration) }
+            // La hora de fin (o la duración) solo cuenta si la dijo la persona. Si no dijo
+            // ninguna, vale su duración habitual; y si no la hay, se pregunta.
+            var usual: Int?
+            if !allDay, !(hasEnd || (minutes != nil && saysDuration)) {
+                usual = saysDuration || saysEnd ? nil : profile.minutes(for: title)
+                if let usual {
+                    times.end = times.start.addingTimeInterval(TimeInterval(usual * 60))
+                } else {
+                    missing.append(.duration)
+                }
+            }
+            let mode = ProfileDefaults.mode(
+                title: title, stated: statedMode, inferred: PlanMode(rawValue: event.mode), profile: profile
+            )
             var item = PlanDraft.Item(
                 title: title, start: times.start, end: times.end,
-                mode: statedMode ?? PlanMode(rawValue: event.mode) ?? fallbackMode, kind: .event, recurrence: recurrence,
-                reminderMinutes: event.reminderMinutes > 0 ? event.reminderMinutes : nil
+                mode: mode ?? fallbackMode, kind: .event, recurrence: recurrence,
+                reminderMinutes: ProfileDefaults.reminder(
+                    request: request, inferred: event.reminderMinutes > 0 ? event.reminderMinutes : nil, profile: profile
+                )
             )
             item.unconfirmed = missing.isEmpty ? nil : missing
-            if statedMode == nil, PlanMode(rawValue: event.mode) == nil { undecidedEvents.insert(item.id) }
+            item.usualMinutes = usual
+            if mode == nil { undecidedEvents.insert(item.id) }
             events.append(item)
         }
 
@@ -1533,13 +1637,16 @@ final class PlanningAssistant {
                 result.problems.append("No entendí la fecha límite de «\(task.title)».")
                 continue
             }
+            let title = RequestGrounding.exactTitle(task.title, in: request)
+            let mode = ProfileDefaults.mode(
+                title: title, stated: statedMode, inferred: PlanMode(rawValue: task.mode), profile: profile
+            )
             let workload = PlanDraft.Workload(
-                id: UUID(), title: RequestGrounding.exactTitle(task.title, in: request),
-                mode: statedMode ?? PlanMode(rawValue: task.mode) ?? fallbackMode,
+                id: UUID(), title: title, mode: mode ?? fallbackMode,
                 deadline: deadline, estimatedMinutes: task.estimatedMinutes, priority: task.priority,
                 difficulty: task.difficulty
             )
-            if statedMode == nil, PlanMode(rawValue: task.mode) == nil { undecidedTasks.insert(workload.id) }
+            if mode == nil { undecidedTasks.insert(workload.id) }
             tasks.append(workload)
         }
 
@@ -1668,6 +1775,7 @@ final class PlanningAssistant {
         - mode: work si es de trabajo o estudios, personal si es ocio, casa, salud o recados; unknown si no está claro. Si dice el plan («en normal», «en trabajo»), es ese: normal es personal.
         - Cambios de cosas que ya existen no van aquí.
         - Usa el material adjunto para estimar la duración y la dificultad de las tareas.
+        - «Sobre el usuario» solo ayuda a decidir mode y a entender sus palabras: nunca crees nada por lo que diga ahí.
         Escribe en español.
         """
 
@@ -1694,6 +1802,11 @@ final class PlanningAssistant {
         return "Ahora: \(now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute())) (\(ProposalFormat.machine.string(from: now)))."
     }
 
+    /// Quién es la persona, como información: ayuda a decidir el plan y a entender sus palabras.
+    private static func profileBlock(limit: Int) -> String? {
+        PersonalProfile.shared.profile.promptText(limit: limit).map { "Sobre el usuario:\n" + AIProvider.wrap($0, limit: limit) }
+    }
+
     private static func recentBlock(_ input: RequestInput) -> String? {
         input.recent.map { "Conversación reciente:\n" + ContextBudget.clip($0, to: 500) }
     }
@@ -1711,6 +1824,7 @@ final class PlanningAssistant {
     /// existe se quita después con `RequestGrounding`).
     private static func creationPrompt(_ input: RequestInput, compact: Bool) -> String {
         var parts = [header()]
+        if let profile = profileBlock(limit: compact ? 160 : 400) { parts.append(profile) }
         if !compact, let recent = recentBlock(input) { parts.append(recent) }
         let material = input.attachments
             .map { "[\($0.name)]\n\($0.text.isEmpty ? "(sin texto legible)" : $0.text)" }

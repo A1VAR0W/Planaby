@@ -48,7 +48,7 @@ struct RootView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab: AppTab = .focus
-    @State private var showsRhythmTest = PersonalProfile.shared.shouldOfferTest
+    @State private var showsInterview = PersonalProfile.shared.shouldOfferInterview
     @State private var friction = FrictionGuard.shared
     @State private var leaveGuard = LeaveGuard.shared
     @State private var transition: FocusTimer.AutomaticTransition?
@@ -97,9 +97,9 @@ struct RootView: View {
                 .environment(\.openTab) { tab = $0 }
             }
         }
-        // La primera vez se ofrece el test de ritmo para personalizar el plan.
-        .fullScreenCover(isPresented: $showsRhythmTest) {
-            FocusProfileTestView(isFirstRun: true)
+        // «Sobre ti» se ofrece una vez, también a quien ya hizo el test de ritmo.
+        .fullScreenCover(isPresented: $showsInterview) {
+            AboutYouView(isFirstRun: true)
         }
         // Pausa consciente que llega desde una automatización de Atajos.
         .fullScreenCover(item: $friction.request) { request in

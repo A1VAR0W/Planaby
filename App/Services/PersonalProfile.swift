@@ -2,68 +2,6 @@ import Foundation
 import Observation
 import SwiftData
 
-/// Franjas del día que se usan en el test de ritmo.
-enum DayPeriod: String, Codable, CaseIterable, Identifiable, Sendable {
-    case earlyMorning, morning, midday, afternoon, evening
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .earlyMorning: "Primera hora"
-        case .morning: "Mañana"
-        case .midday: "Mediodía"
-        case .afternoon: "Tarde"
-        case .evening: "Noche"
-        }
-    }
-
-    var hours: Range<Int> {
-        switch self {
-        case .earlyMorning: 6..<9
-        case .morning: 9..<12
-        case .midday: 12..<15
-        case .afternoon: 15..<19
-        case .evening: 19..<23
-        }
-    }
-
-    var rangeText: String { "\(hours.lowerBound):00–\(hours.upperBound):00" }
-
-    var symbol: String {
-        switch self {
-        case .earlyMorning: "sunrise.fill"
-        case .morning: "sun.max.fill"
-        case .midday: "sun.min.fill"
-        case .afternoon: "sun.haze.fill"
-        case .evening: "moon.stars.fill"
-        }
-    }
-}
-
-/// Respuestas del test de ritmo de concentración.
-struct FocusProfile: Codable, Equatable, Sendable {
-    var peaks: Set<DayPeriod> = [.morning]
-    var lows: Set<DayPeriod> = [.midday]
-    /// Cuánto aguanta concentrada la persona de un tirón.
-    var blockMinutes = 50
-    /// Prefiere empezar por lo difícil (o calentar con lo fácil).
-    var hardFirst = true
-    /// Ha terminado el test.
-    var isCompleted = false
-    /// Ya se le ofreció al abrir la app (aunque lo dejara para luego).
-    var wasOffered = false
-
-    /// Energía por hora según las respuestas: alta en los picos, baja en los valles y de madrugada.
-    var energyByHour: [Double] {
-        (0..<24).map { hour in
-            if peaks.contains(where: { $0.hours.contains(hour) }) { return 1.0 }
-            if lows.contains(where: { $0.hours.contains(hour) }) { return 0.2 }
-            return (6..<23).contains(hour) ? 0.55 : 0.1
-        }
-    }
-}
-
 /// Lo que Planaby sabe de la persona: el test y lo aprendido de su historial. Ajusta el
 /// planificador (horas de energía) y las estimaciones (si suele tardar más de lo previsto).
 @Observable
@@ -86,7 +24,7 @@ final class PersonalProfile {
             .flatMap { try? JSONDecoder().decode(FocusProfile.self, from: $0) } ?? FocusProfile()
     }
 
-    var shouldOfferTest: Bool { !profile.isCompleted && !profile.wasOffered }
+    var shouldOfferInterview: Bool { profile.shouldOfferInterview }
 
     func save(_ newProfile: FocusProfile) {
         profile = newProfile
@@ -98,6 +36,7 @@ final class PersonalProfile {
     func markOffered() {
         var copy = profile
         copy.wasOffered = true
+        copy.offeredVersion = FocusProfile.currentInterview
         save(copy)
     }
 
@@ -145,6 +84,9 @@ final class PersonalProfile {
         var planner = WorkloadPlanner()
         planner.energyByHour = energyByHour
         planner.hardFirst = profile.hardFirst
+        planner.protectedBreaks = profile.breaks ?? []
+        planner.loadFactor = profile.load?.factor ?? 1
+        planner.finishesEarly = profile.finishesEarly ?? false
         return planner
     }
 

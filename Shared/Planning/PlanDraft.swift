@@ -32,6 +32,10 @@ struct PlanDraft: Identifiable, Codable, Equatable, Sendable {
         var replaces: PersistentIdentifier?
         /// Datos que la persona no dijo y Planaby ha puesto provisionalmente (se preguntan).
         var unconfirmed: [ItemField]?
+        /// Duración que ha salido del perfil. Si se cambia, deja de coincidir y ya no se nombra.
+        var usualMinutes: Int?
+
+        var usesUsualDuration: Bool { usualMinutes == durationMinutes && !isUnconfirmed(.duration) }
 
         var durationMinutes: Int { Int((end.timeIntervalSince(start) / 60).rounded()) }
 

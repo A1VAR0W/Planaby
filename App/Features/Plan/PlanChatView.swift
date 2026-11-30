@@ -38,19 +38,7 @@ struct PlanChatView: View {
     ]
 
     var body: some View {
-        Group {
-            if let reason = assistant.unavailableReason {
-                ContentUnavailableView {
-                    Label("Secretaria", systemImage: "sparkles")
-                } description: {
-                    Text(reason)
-                } actions: {
-                    Button("Cerrar") { dismiss() }
-                }
-            } else {
-                conversation
-            }
-        }
+        conversation
         .background {
             ZStack {
                 Color.black
@@ -102,7 +90,7 @@ struct PlanChatView: View {
             if let pending = inbox.pending {
                 inbox.pending = nil
                 await assistant.send(pending, context: context)
-            } else if startsTalking, !hasStarted, assistant.unavailableReason == nil {
+            } else if startsTalking, !hasStarted {
                 startTalking()
             }
             // Al volver de la revisión, el micrófono no se enciende solo.
@@ -189,14 +177,22 @@ struct PlanChatView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if talk.isOn {
-                SecretaryPanel(talk: talk, isBusy: assistant.isThinking) { talk.stop() }
-                    .transition(.rise(reduceMotion: reduceMotion))
-            } else {
-                composer
+            VStack(spacing: 0) {
+                if let suggestion = assistant.suggestion {
+                    RememberCard(question: suggestion.question) { assistant.answerSuggestion($0) }
+                        .id(suggestion.key)
+                        .transition(.rise(reduceMotion: reduceMotion))
+                }
+                if talk.isOn {
+                    SecretaryPanel(talk: talk, isBusy: assistant.isThinking) { talk.stop() }
+                        .transition(.rise(reduceMotion: reduceMotion))
+                } else {
+                    composer
+                }
             }
         }
         .animation(Motion.adaptive(Motion.panel, reduceMotion: reduceMotion), value: talk.isOn)
+        .animation(Motion.adaptive(Motion.emphasized, reduceMotion: reduceMotion), value: assistant.suggestion)
         // La IA local se carga al empezar a escribir (no al abrir el chat): cuando envías, ya
         // está lista.
         .onChange(of: input.isEmpty) { _, empty in
@@ -213,11 +209,17 @@ struct PlanChatView: View {
                 .font(.title)
                 .foregroundStyle(Theme.orange)
                 .accessibilityHidden(true)
-            Text("¿En qué te ayudo?")
+            Text(FocusProfile.clean(PersonalProfile.shared.profile.name).map { "Hola, \($0). ¿En qué te ayudo?" } ?? "¿En qué te ayudo?")
                 .font(.title2.weight(.semibold))
-            Text("Pregúntame por tu agenda, tus tareas o tus mensajes, o cuéntame qué tienes que hacer y lo organizo. Puedes adjuntar capturas o archivos. No guardo nada sin que lo confirmes.")
+            Text("Pregúntame por tu agenda, tus tareas o tus mensajes, o cuéntame qué tienes que hacer y lo organizo. No guardo nada sin que lo confirmes.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondaryText)
+            // Sin IA también contesta y añade eventos sencillos.
+            if let reason = assistant.unavailableReason {
+                Label(reason, systemImage: "info.circle")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.amber)
+            }
             VStack(alignment: .leading, spacing: Space.s) {
                 ForEach(Self.suggestions, id: \.self) { suggestion in
                     Button {
@@ -298,25 +300,31 @@ struct PlanChatView: View {
                     .padding(.vertical, Space.s + 2)
                     .frame(minHeight: 44)
                     .background(Theme.surface, in: .rect(cornerRadius: 22))
-                // Sin nada que enviar, el mismo botón sirve para hablar.
-                Button(action: hasContent ? send : startTalking) {
-                    Image(systemName: hasContent ? "arrow.up" : "mic.fill")
-                        .font(.body.weight(.bold))
-                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.circle)
-                .tint(Theme.orange)
-                .foregroundStyle(.black)
-                .disabled(hasContent ? !canSend : assistant.isThinking || importing > 0)
-                .accessibilityLabel(hasContent ? "Enviar" : "Hablar con la secretaria")
+                sendButton(hasContent: hasContent, isEnabled: hasContent ? canSend : !assistant.isThinking && importing == 0)
             }
         }
         .padding(.horizontal, Space.m)
         .padding(.vertical, Space.s)
         .background(.black)
         .animation(Motion.adaptive(Motion.quick, reduceMotion: reduceMotion), value: LocalModel.shared.phase)
+    }
+
+    /// Sin nada que enviar, el mismo botón sirve para hablar.
+    private func sendButton(hasContent: Bool, isEnabled: Bool) -> some View {
+        Button {
+            if hasContent { send() } else { startTalking() }
+        } label: {
+            Image(systemName: hasContent ? "arrow.up" : "mic.fill")
+                .font(.body.weight(.bold))
+                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                .frame(width: 44, height: 44)
+        }
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.circle)
+        .tint(Theme.orange)
+        .foregroundStyle(.black)
+        .disabled(!isEnabled)
+        .accessibilityLabel(hasContent ? "Enviar" : "Hablar con la secretaria")
     }
 
     /// Envía lo escrito. Si falla (sin IA, error o cancelación), el texto y los adjuntos vuelven
@@ -384,6 +392,7 @@ private struct MessageBubble: View {
     let onAnswer: (String) -> Void
     let onRetry: () -> Void
     let onDiscard: () -> Void
+    @State private var showsReport = false
 
     var body: some View {
         let isUser = message.role == .user
@@ -441,9 +450,87 @@ private struct MessageBubble: View {
                     onDiscard: onDiscard
                 )
             }
+
+            if message.report != nil {
+                Button("Esto está mal") { showsReport = true }
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+                    .padding(.horizontal, Space.s)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+                    .buttonStyle(.pressable)
+            }
         }
         .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
         .padding(isUser ? .leading : .trailing, message.proposal == nil ? Space.xxl : Space.s)
+        .sheet(isPresented: $showsReport) {
+            MistakeReportView(report: message.report ?? "")
+        }
+    }
+}
+
+/// «¿Recuerdo que…?»: lo que acabas de contestar, para la próxima vez. No interrumpe la conversación.
+private struct RememberCard: View {
+    let question: String
+    let onAnswer: (Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Label(question, systemImage: "lightbulb.fill")
+                .font(.subheadline)
+                .labelStyle(.titleAndIcon)
+            HStack(spacing: Space.l) {
+                Button("Recordar") { onAnswer(true) }
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Theme.orange)
+                Button("Ahora no") { onAnswer(false) }
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .font(.subheadline)
+            .frame(minHeight: 44)
+            .buttonStyle(.pressable)
+        }
+        .padding(.top, Space.s)
+        .padding(.horizontal, Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: .rect(cornerRadius: 20))
+        .padding(.horizontal, Space.m)
+        .sensoryFeedback(.impact(weight: .light), trigger: question)
+    }
+}
+
+/// «Esto está mal»: todo lo que se compartiría, a la vista. No se envía nada si no lo compartes.
+private struct MistakeReportView: View {
+    let report: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.m) {
+                    Text("Esto es todo lo que se comparte. No se envía nada si no pulsas «Compartir».")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                    Text(report)
+                        .font(.footnote.monospaced())
+                        .textSelection(.enabled)
+                        .card()
+                }
+                .padding(Space.m)
+            }
+            .background(Color.black)
+            .navigationTitle("Esto está mal")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cerrar", systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    ShareLink(item: report)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 }
 

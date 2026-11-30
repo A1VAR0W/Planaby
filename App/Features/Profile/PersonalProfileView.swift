@@ -2,10 +2,12 @@ import Charts
 import SwiftData
 import SwiftUI
 
-/// Ajustes › Tu ritmo: lo que Planaby sabe de la persona (test + historial) y cómo lo usa.
+/// Ajustes › Sobre ti: lo que Planaby sabe de la persona (sus respuestas y su historial), cómo
+/// lo usa y dónde cambiarlo.
 struct PersonalProfileView: View {
     @Environment(\.modelContext) private var context
-    @State private var showsTest = false
+    @State private var showsInterview = false
+    @State private var editing: InterviewPage?
     @State private var coordinator = AdaptiveFocusCoordinator.shared
     @State private var learnedMode: PlanMode = ModeController.shared.mode
     @State private var confirmingReset = false
@@ -19,6 +21,8 @@ struct PersonalProfileView: View {
         let profile = personal.profile
 
         Form {
+            answersSection(profile)
+
             Section {
                 Chart(6..<24, id: \.self) { hour in
                     BarMark(x: .value("Hora", hour), y: .value("Energía", energy[hour]))
@@ -42,14 +46,6 @@ struct PersonalProfileView: View {
                 Text(personal.learnedSessions > 0
                      ? "Mezcla tus respuestas con \(personal.learnedSessions) sesiones de los últimos 30 días."
                      : "Sale de tus respuestas. Con el uso se ajustará a tus sesiones reales.")
-            }
-
-            Section("Preferencias") {
-                LabeledContent("Bloques de hasta", value: "\(profile.blockMinutes) min")
-                LabeledContent("Empiezas", value: profile.hardFirst ? "Por lo difícil" : "Por lo sencillo")
-                LabeledContent("Te cuesta más", value: profile.lows.isEmpty
-                    ? "Ninguna franja"
-                    : profile.lows.sorted { $0.hours.lowerBound < $1.hours.lowerBound }.map(\.title).joined(separator: ", "))
             }
 
             Section {
@@ -77,23 +73,57 @@ struct PersonalProfileView: View {
                 Text("Las sugerencias aparecen de una en una en Enfoque y nunca cambian nada sin que pulses «Probar». La pregunta al terminar es opcional y solo sale en sesiones de 10 minutos o más.")
             }
 
-            Section {
-                Button(profile.isCompleted ? "Repetir el test" : "Hacer el test", systemImage: "waveform.path.ecg") {
-                    showsTest = true
-                }
-            }
         }
         .confirmationDialog("¿Reiniciar lo aprendido?", isPresented: $confirmingReset, titleVisibility: .visible) {
             Button("Reiniciar", role: .destructive) { coordinator.resetLearning() }
         } message: {
             Text("Planaby empezará a aprender desde hoy. Tu historial y tus estadísticas no se borran.")
         }
-        .navigationTitle("Tu ritmo")
+        .navigationTitle("Sobre ti")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { personal.refresh(context: context) }
-        .fullScreenCover(isPresented: $showsTest) {
-            FocusProfileTestView()
+        .fullScreenCover(isPresented: $showsInterview) {
+            AboutYouView(repeats: profile.interviewVersion != nil)
         }
+        .sheet(item: $editing) { page in
+            AboutYouView(only: page)
+        }
+    }
+
+    /// Cada respuesta se cambia por separado. El horario está en Ajustes › Plan.
+    private func answersSection(_ profile: FocusProfile) -> some View {
+        let pages = InterviewPage.pages(for: profile, includesRhythm: true).filter { $0 != .schedule && $0 != .result }
+        return Section {
+            Button(interviewTitle(profile), systemImage: "bubble.left.and.text.bubble.right.fill") { showsInterview = true }
+                .foregroundStyle(Theme.orange)
+            ForEach(pages) { page in
+                Button {
+                    editing = page
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(page.title).foregroundStyle(.white)
+                            Text(profile.answer(to: page) ?? "Sin contestar")
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.secondaryText)
+                                .lineLimit(2)
+                        }
+                    } icon: {
+                        Image(systemName: page.symbol).foregroundStyle(Theme.orange)
+                    }
+                }
+                .accessibilityHint("Cambiar la respuesta")
+            }
+        } header: {
+            Text("Lo que me has contado")
+        } footer: {
+            Text("Tus respuestas se guardan en este iPhone y en tus copias de seguridad. Cambiarlas solo afecta a lo que proponga desde ahora.")
+        }
+    }
+
+    private func interviewTitle(_ profile: FocusProfile) -> String {
+        if profile.resumePage != nil { return "Seguir con las preguntas" }
+        return profile.interviewVersion == nil ? "Contestar las preguntas" : "Repetir las preguntas"
     }
 
     /// Lo que el motor ha sacado del historial, por plan: muestras, horas y métodos.
