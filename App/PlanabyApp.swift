@@ -34,6 +34,8 @@ struct PlanabyApp: App {
                         // Captura rápida (widget, control) y «Por organizar».
                         case "capture": capture.open()
                         case "captures": capture.inboxRequested = true
+                        // Vuelta de los atajos de «Aislarme»: cualquier app puede abrirlo, solo actualiza.
+                        case "isolation": IsolationController.shared.refresh()
                         default: DeskLauncher.shared.requestDesk()
                         }
                     } else {
@@ -47,6 +49,7 @@ struct PlanabyApp: App {
                 // Antes de poner al día el temporizador (el modo estricto lo ajusta).
                 LeaveGuard.shared.didReturn()
                 timer.sync()
+                IsolationController.shared.refresh()
                 ReminderScheduler.shared.reschedule()
                 // Outlook y otros calendarios suscritos se descargan de nuevo si hace rato.
                 ExternalCalendars.shared.syncIfNeeded()

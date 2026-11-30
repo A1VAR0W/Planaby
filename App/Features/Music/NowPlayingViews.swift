@@ -374,6 +374,7 @@ struct NowPlayingView: View {
                     LeaveGuard.shared.excuse(for: 60)
                     if let url = URL(string: spotify.track?.uri ?? "spotify:") { UIApplication.shared.open(url) }
                 }
+                .disabled(IsolationController.shared.isDeep)
             }
         }
         .task { await spotify.watch() }

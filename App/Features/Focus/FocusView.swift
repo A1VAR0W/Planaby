@@ -99,6 +99,7 @@ struct FocusView: View {
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
                 .padding(Space.m)
+                .disabled(IsolationController.shared.isDeep)
                 .accessibilityLabel(phase.isBreak ? "Música de descanso" : "Música para concentrarte")
             }
         }
@@ -170,6 +171,9 @@ private struct IdleFocusView: View {
 
             Spacer()
 
+            IsolationLeftoverCard()
+                .padding(.bottom, Space.s)
+
             // Una sola tarjeta: «Mientras estabas fuera» > lo apuntado en la sesión > sugerencia.
             if let away = comms.away, !comms.phaseCardVisible {
                 AwayDigestCard(digest: away)
@@ -210,10 +214,7 @@ private struct IdleFocusView: View {
             }
 
             Button {
-                Task {
-                    await NotificationAccess.requestIfNeeded()
-                    timer.start(method, task: main?.title, taskID: main?.stableID)
-                }
+                start(method, task: main)
             } label: {
                 Text("Empezar")
                     .font(.headline)
@@ -223,6 +224,16 @@ private struct IdleFocusView: View {
             .buttonStyle(.glassProminent)
             .tint(Theme.orange)
             .controlSize(.large)
+
+            Button { start(method, task: main, isolated: true) } label: {
+                Label("Aislarme", systemImage: "moon.fill")
+                    .font(.subheadline.weight(.medium))
+                    .frame(maxWidth: .infinity, minHeight: 32)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.large)
+            .padding(.top, Space.s)
+            .accessibilityHint("Empieza la sesión y activa la Concentración con tu atajo")
 
             // Para cuando no apetece: cinco minutos y un primer paso.
             Button(action: onStartNow) {
@@ -237,6 +248,14 @@ private struct IdleFocusView: View {
         .padding(.horizontal, Space.l)
         .padding(.bottom, Space.l)
         .sensoryFeedback(.selection, trigger: library.selectedID)
+    }
+
+    private func start(_ method: FocusMethod, task: PlanTask?, isolated: Bool = false) {
+        Task {
+            await NotificationAccess.requestIfNeeded()
+            timer.start(method, task: task?.title, taskID: task?.stableID)
+            if isolated { IsolationController.shared.begin() }
+        }
     }
 
     private static func preview(of method: FocusMethod) -> String {
@@ -276,6 +295,9 @@ private struct ActiveSessionView: View {
             }
             .padding(.top, Space.xxl)
             .animation(Motion.panel, value: state.phase.isBreak)
+
+            IsolationChip()
+                .padding(.top, Space.s)
 
             Spacer()
 
@@ -354,6 +376,7 @@ private struct ActiveSessionView: View {
                 }
                 .foregroundStyle(Theme.secondaryText)
                 .buttonStyle(.plain)
+                .disabled(IsolationController.shared.isDeep)
                 AllowedPassChip()
             }
 
@@ -375,7 +398,10 @@ private struct ActiveSessionView: View {
         .padding(.bottom, Space.l)
         .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: state.isPaused)
         .confirmationDialog("¿Terminar la sesión?", isPresented: $confirmingStop, titleVisibility: .visible) {
-            Button("Terminar", role: .destructive) { onStopped(timer.stop()) }
+            Button("Terminar", role: .destructive) {
+                onStopped(timer.stop())
+                IsolationController.shared.sessionStopped()
+            }
         } message: {
             Text("Se guardará en tu progreso si llevas más de un minuto concentrado.")
         }

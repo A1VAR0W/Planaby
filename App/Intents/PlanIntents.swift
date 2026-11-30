@@ -28,6 +28,7 @@ struct SetPlanModeIntent: AppIntent {
 /// Además apunta que la Concentración está activa (para «Abrir escritorio si toca» y para guardar
 /// lo personal hasta el descanso). Es independiente del plan Trabajo elegido a mano en Planaby.
 /// Al desactivarse no abre ni cierra Planaby: solo actualiza su estado.
+/// Si la Concentración se encendió para «Aislarme», no cambia el plan con el que se empezó.
 struct PlanModeFocusFilter: SetFocusFilterIntent {
     static let title: LocalizedStringResource = "Modo de Planaby"
 
@@ -47,12 +48,13 @@ struct PlanModeFocusFilter: SetFocusFilterIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         let controller = ModeController.shared
+        let keepsPlan = IsolationController.shared.focusChanged(active: mode != nil)
         if let mode {
-            controller.set(mode, source: .focus)
+            if !keepsPlan { controller.set(mode, source: .focus) }
             SystemFocusState.set(active: true, opensDesk: opensDesk)
             IntentLog.record(.focusFilter, result: "Concentración activada (modo \(mode.title))")
         } else {
-            if controller.source == .focus {
+            if !keepsPlan, controller.source == .focus {
                 controller.set(.personal, source: .manual)
             }
             SystemFocusState.set(active: false, opensDesk: false)

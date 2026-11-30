@@ -160,7 +160,7 @@ struct FrictionView: View {
             }
             .buttonStyle(.glass)
             .controlSize(.large)
-            .disabled(!enabled || !hasMotive)
+            .disabled(!enabled || !hasMotive || IsolationController.shared.isDeep)
             .accessibilityHint(enabled
                 ? (hasMotive ? "Durante \(pass) minutos no te volveré a frenar con esta app" : "Antes di para qué la abres")
                 : "Espera a que termine la cuenta atrás")

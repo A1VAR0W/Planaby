@@ -19,9 +19,6 @@ struct SettingsView: View {
     @AppStorage(Preferences.deskNightMode) private var nightMode = true
     @AppStorage(Preferences.deskNightStart) private var nightStart = 22
     @AppStorage(Preferences.deskNightEnd) private var nightEnd = 7
-    @AppStorage(LeaveGuard.Keys.enabled) private var leaveGuard = true
-    @AppStorage(LeaveGuard.Keys.grace) private var leaveGrace = LeaveGuard.defaultGrace
-    @AppStorage(LeaveGuard.Keys.strict) private var leaveStrict = false
     @AppStorage(MusicLinks.Keys.focus) private var focusMusic = ""
     @AppStorage(MusicLinks.Keys.rest) private var restMusic = ""
     @AppStorage(MusicLinks.Keys.autoOpen) private var musicAutoOpen = false
@@ -34,9 +31,8 @@ struct SettingsView: View {
         Form {
             focusSection
             planSection
-            frictionSection
+            isolationSection
             musicSection
-            messagesSection
             dataSection
             notificationsSection
             deskSection
@@ -185,6 +181,7 @@ struct SettingsView: View {
                 } label: {
                     Label("Activar en Ajustes de iOS", systemImage: "bell.slash")
                 }
+                .disabled(IsolationController.shared.isDeep)
             case .notDetermined:
                 Button {
                     Task {
@@ -274,6 +271,7 @@ struct SettingsView: View {
                 Button("Abrir Atajos") {
                     if let url = URL(string: "shortcuts://") { openURL(url) }
                 }
+                .disabled(IsolationController.shared.isDeep)
             } label: {
                 Label("Abrir al conectar el cargador", systemImage: "powerplug")
             }
@@ -293,83 +291,16 @@ struct SettingsView: View {
         }
     }
 
-    @AppStorage(FrictionGuard.Keys.lastTrigger) private var lastBlockTrigger: Double = 0
-    @AppStorage(FrictionGuard.Keys.apps) private var blockedAppsRaw = ""
-    @AppStorage(AllowedApps.Keys.limit) private var allowedLimit = AllowedApps.defaultLimit
-    @AppStorage(FrictionGuard.Keys.scope) private var frictionScope = FrictionScope.focus.rawValue
-    @AppStorage(FrictionGuard.Keys.intensity) private var frictionIntensity = FrictionIntensity.balanced.rawValue
-
-    private var allowedAppsStatus: String {
-        let count = AllowedApps.chosen(modes.mode).count
-        return count == 0 ? "Ninguna" : "\(count) en \(modes.mode.title)"
-    }
-
-    private var blockSetupStatus: String {
-        if lastBlockTrigger > 0 { return "Activo" }
-        return blockedAppsRaw.isEmpty ? "Opcional" : "Falta Atajos"
-    }
-
-    private var frictionSection: some View {
+    private var isolationSection: some View {
         Section {
-            Toggle(isOn: $leaveGuard) {
-                Label("Control de distracciones", systemImage: "hand.raised.fill")
-            }
-            Picker(selection: $leaveGrace) {
-                ForEach(LeaveGuard.graceOptions, id: \.self) { Text(LeaveGuard.minutes(TimeInterval($0))).tag($0) }
-            } label: {
-                Label("Margen", systemImage: "hourglass")
-            }
-            .disabled(!leaveGuard)
-            Toggle(isOn: $leaveStrict) {
-                Label("No contar el rato fuera", systemImage: "lock.fill")
-            }
-            .disabled(!leaveGuard)
             NavigationLink {
-                AllowedAppsSettingsView()
+                IsolationSettingsView()
             } label: {
-                LabeledContent {
-                    Text(allowedAppsStatus)
-                } label: {
-                    Label("Apps permitidas", systemImage: "checkmark.shield")
-                }
+                Label("Aislamiento y avisos", systemImage: "moon.fill")
             }
-            NavigationLink {
-                BlockSetupView()
-            } label: {
-                LabeledContent {
-                    Text(blockSetupStatus)
-                } label: {
-                    Label("Apps que quiero evitar", systemImage: "wand.and.stars")
-                }
-            }
-            Picker(selection: $frictionIntensity) {
-                ForEach(FrictionIntensity.allCases) { Text($0.title).tag($0.rawValue) }
-            } label: {
-                Label("Intensidad", systemImage: "dial.medium")
-            }
-            Picker(selection: $frictionScope) {
-                ForEach(FrictionScope.allCases) { Text($0.title).tag($0.rawValue) }
-            } label: {
-                Label("Cuándo", systemImage: "clock")
-            }
-        } header: {
-            Text("Control de distracciones")
         } footer: {
-            Text(frictionFooter)
+            Text("La Concentración, tus apps, el filtro de mensajes y qué pasa si sales de Planaby. La bandeja está en Enfoque.")
         }
-    }
-
-    /// Lo que hace el control, sin prometer un bloqueo que iOS no permite.
-    private var frictionFooter: String {
-        let intensity = FrictionIntensity(rawValue: frictionIntensity) ?? .balanced
-        var lines = [
-            "Planaby no bloquea apps: te avisa y te hace parar a pensar.",
-            "Si sales de Planaby más de \(LeaveGuard.minutes(TimeInterval(leaveGrace))) mientras te concentras, te llegan avisos para volver" + (leaveStrict ? " y ese rato no cuenta como concentración." : "."),
-            "Las apps permitidas (\(AllowedApps.limitTitle(allowedLimit).lowercased())) se abren desde Enfoque y no cuentan.",
-            "Las que quieres evitar te piden una pausa de \(intensity.baseSeconds) s al abrirlas, con pases de \(intensity.passMinutes) min (usa Atajos).",
-        ]
-        if !leaveGuard { lines[1] = "Los avisos al salir de Planaby están apagados." }
-        return lines.joined(separator: " ")
     }
 
     private var musicSection: some View {
@@ -414,28 +345,13 @@ struct SettingsView: View {
         }
     }
 
-    private var messagesSection: some View {
-        Section {
-            NavigationLink {
-                MessageSettingsView()
-            } label: {
-                LabeledContent {
-                    Text(MailInbox.shared.account?.username ?? "Solo Mensajes")
-                } label: {
-                    Label("Filtro de mensajes", systemImage: "tray.full")
-                }
-            }
-        } footer: {
-            Text("Apple Intelligence clasifica tus mensajes y correos en el iPhone y Planaby solo te interrumpe por lo urgente. La bandeja está en Enfoque.")
-        }
-    }
-
     private var aboutSection: some View {
         Section("Acerca de") {
             LabeledContent("Versión", value: Self.version)
             Link(destination: Self.updatesURL) {
                 Label("Página de actualizaciones", systemImage: "arrow.down.circle")
             }
+            .disabled(IsolationController.shared.isDeep)
         }
     }
 

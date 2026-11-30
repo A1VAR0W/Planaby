@@ -79,7 +79,7 @@ struct BlockAppIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         let guardian = FrictionGuard.shared
         // Aunque no toque frenar, queda constancia de que la automatización funciona.
-        guardian.noteTrigger()
+        guardian.noteTrigger(app: app.name)
         let name = guardian.resolvedName(app.name)
         guard guardian.shouldPause(app: name) else { return .result() }
         guardian.present(app: name)
@@ -98,7 +98,7 @@ struct ShouldPauseIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> {
-        FrictionGuard.shared.noteTrigger()
+        FrictionGuard.shared.noteTrigger(app: app ?? "")
         return .result(value: FrictionGuard.shared.shouldPause(app: app ?? ""))
     }
 }

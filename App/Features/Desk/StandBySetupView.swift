@@ -177,7 +177,9 @@ struct StandBySetupView: View {
 
             Section {
                 Button("Abrir Atajos", systemImage: "square.2.layers.3d") { open("shortcuts://") }
+                    .disabled(IsolationController.shared.isDeep)
                 Button("Abrir Ajustes de iOS", systemImage: "gear") { open(UIApplication.openSettingsURLString) }
+                    .disabled(IsolationController.shared.isDeep)
             } header: {
                 Text("Ayuda")
             } footer: {
@@ -245,9 +247,11 @@ struct StandBySetupView: View {
                 HStack(spacing: Space.s) {
                     if step.opensShortcuts {
                         Button("Abrir Atajos") { open("shortcuts://") }
+                            .disabled(IsolationController.shared.isDeep)
                     }
                     if step.opensSettings {
                         Button("Abrir Ajustes") { open(UIApplication.openSettingsURLString) }
+                            .disabled(IsolationController.shared.isDeep)
                     }
                     if step.id == 1 || step.id == 5 {
                         Button(step.status.isDone ? "Marcar pendiente" : "Ya lo he hecho") {

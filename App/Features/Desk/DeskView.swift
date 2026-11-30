@@ -173,7 +173,10 @@ struct DeskView: View {
         }
         .animation(Motion.adaptive(Motion.emphasized, reduceMotion: reduceMotion), value: capture.composer?.id)
         .confirmationDialog("¿Terminar la sesión?", isPresented: $confirmingStop, titleVisibility: .visible) {
-            Button("Terminar", role: .destructive) { timer.stop() }
+            Button("Terminar", role: .destructive) {
+                timer.stop()
+                IsolationController.shared.sessionStopped()
+            }
         } message: {
             Text("Se guardará en tu progreso si llevas más de un minuto concentrado.")
         }

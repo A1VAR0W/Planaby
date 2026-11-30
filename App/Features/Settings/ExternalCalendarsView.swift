@@ -111,6 +111,7 @@ struct ExternalCalendarsView: View {
             Button("Dar acceso en Ajustes de iOS", systemImage: "gear") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             }
+            .disabled(IsolationController.shared.isDeep)
         }
     }
 }

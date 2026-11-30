@@ -27,7 +27,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "1.1.0"
+    MARKETING_VERSION: "1.2.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     DEVELOPMENT_TEAM: ""
@@ -160,6 +160,8 @@ targets:
       - Shared/Engine/AllowedApps.swift
       - Shared/Engine/VolumeLevel.swift
       - Shared/Engine/AlertPreferences.swift
+      - Shared/Engine/IsolationStatus.swift
+      - Shared/Engine/AppChoices.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

@@ -21,7 +21,7 @@ y sin servidores.
   correcciones aprendidas.
 - **Política** (`Shared/Engine/CommPolicy.swift`, con tests):
   - Concentrándose solo se ve lo urgente e importante de las **apps de trabajo** (por defecto Teams
-    y Outlook; Ajustes › Filtro de mensajes › Apps de trabajo y excepciones).
+    y Outlook; Ajustes › Aislamiento y avisos › Mis apps).
   - Lo personal espera al descanso salvo las excepciones elegidas y, opcionalmente, lo urgente de un
     remitente prioritario.
   - Cuenta como concentración una sesión de Planaby en marcha o, sin sesión, la Concentración del

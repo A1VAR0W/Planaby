@@ -23,13 +23,14 @@ struct FocusModeGuideView: View {
                 step(2, "En «Apps», elige «Permitir notificaciones de» y añade Teams, Outlook y Planaby.")
                 step(3, "En «Personas», permite solo a quien de verdad pueda interrumpirte (o a nadie).")
                 step(4, "Deja fuera las apps personales (WhatsApp, Instagram, juegos…): quedan silenciadas y las verás al salir de la Concentración.")
-                step(5, "En «Filtros de modo de concentración» › «Añadir filtro» › Planaby, elige el plan Trabajo: al activar la Concentración, Planaby cambia de plan solo.")
+                step(5, "En «Filtros de modo de concentración» › «Añadir filtro» › Planaby, elige el plan Trabajo: al activar la Concentración, Planaby cambia de plan solo. Si la activas en los 2 minutos siguientes a tocar «Aislarme», se queda el plan con el que empezaste.")
                 step(6, "Opcional: en «Programar», actívala en tu horario de trabajo o al abrir Planaby.")
                 Button {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 } label: {
                     Label("Abrir Ajustes del iPhone", systemImage: "gear")
                 }
+                .disabled(IsolationController.shared.isDeep)
             } header: {
                 Text("Configurar la Concentración Trabajo")
             } footer: {

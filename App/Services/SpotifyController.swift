@@ -468,6 +468,8 @@ final class SpotifyController {
         "Spotify no deja pasar de canción ahora" + (reason.isEmpty ? "." : " (\(reason)).")
     }
 
+    private static let deepNote = "Con Acceso Guiado, Planaby no puede abrir Spotify."
+
     /// Sin conexión con la app de Spotify. Si falta el acceso, se pide de nuevo (Spotify se abre
     /// un instante y vuelve) y la orden se hace al conectar; si hay acceso, Spotify está dormido.
     private func recover(_ command: PendingCommand) {
@@ -475,7 +477,7 @@ final class SpotifyController {
             lastError = Self.asleep
             return
         }
-        pending = command
+        if !IsolationController.shared.isDeep { pending = command }
         wakeSpotify()
     }
 
@@ -524,6 +526,10 @@ final class SpotifyController {
             _ = try await send("PUT", "/me/player", body: body)
             try? await Task.sleep(for: .milliseconds(500))
             return true
+        }
+        guard !IsolationController.shared.isDeep else {
+            lastError = Self.deepNote
+            return false
         }
         LeaveGuard.shared.excuse(for: 30)
         if let url = URL(string: "spotify:") { _ = await UIApplication.shared.open(url) }
@@ -649,6 +655,10 @@ final class SpotifyController {
 
     /// Abre Spotify un instante para despertarlo; vuelve solo a Planaby y queda conectado.
     func wakeSpotify(playing uri: String = "") {
+        guard !IsolationController.shared.isDeep else {
+            lastError = Self.deepNote
+            return
+        }
         guard let remote = remote() else { return }
         lastError = nil
         LeaveGuard.shared.excuse(for: 30)
@@ -669,6 +679,10 @@ final class SpotifyController {
     /// Sin API web: Spotify se abre una sola vez para dar permiso y Planaby guarda una sesión
     /// renovable; después lo controla sin abrirlo.
     func connectWithApp() {
+        guard !IsolationController.shared.isDeep else {
+            lastError = Self.deepNote
+            return
+        }
         guard let manager = sessions() else { return }
         lastError = nil
         awaitingSession = true

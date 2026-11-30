@@ -53,7 +53,7 @@ struct InboxView: View {
                 ContentUnavailableView(
                     "Bandeja vacía",
                     systemImage: "tray",
-                    description: Text("Aquí llegan las comunicaciones filtradas. Actívalo en Ajustes › Filtro de mensajes.")
+                    description: Text("Aquí llegan las comunicaciones filtradas. Actívalo en Ajustes › Aislamiento y avisos › Filtro de mensajes.")
                 )
             }
         }
