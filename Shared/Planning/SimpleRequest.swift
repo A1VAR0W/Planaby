@@ -270,3 +270,34 @@ struct SimpleRequest: Equatable, Sendable {
         return !words.isDisjoint(with: minute < 12 * 60 ? evening : early)
     }
 }
+
+/// Lo que se elige tocando en «Añadir». Manda sobre lo escrito.
+struct QuickChoices: Equatable, Sendable {
+    var day: Date?
+    var startMinute: Int?
+    var minutes: Int?
+    var mode: PlanMode?
+
+    /// `day` y `mode` son los que se están viendo, por si no se dice otra cosa. La hora no se inventa.
+    func applied(to reading: SimpleRequest, day screenDay: Date, mode screenMode: PlanMode, calendar: Calendar = .current) -> SimpleRequest {
+        var result = reading
+        result.day = day ?? reading.day ?? screenDay
+        result.mode = mode ?? reading.mode ?? screenMode
+        if let startMinute, startMinute != reading.startMinute {
+            // Al mover el inicio se conserva lo que dura.
+            if result.endMinute != nil {
+                result.minutes = result.times(calendar: calendar)?.minutes
+                result.endMinute = nil
+                result.endsNextDay = false
+            }
+            result.startMinute = startMinute
+        }
+        if let minutes {
+            result.minutes = minutes
+            result.endMinute = nil
+            result.endsNextDay = false
+            result.usesUsual = false
+        }
+        return result
+    }
+}

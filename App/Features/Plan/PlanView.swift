@@ -23,6 +23,18 @@ struct PlanView: View {
     private let external = ExternalCalendars.shared
     @State private var deletingEvent: CalendarEvent?
     @State private var deletingTask: PlanTask?
+    /// «Pedírselo a la secretaria» desde «Añadir»: se abre al cerrarse la hoja.
+    @State private var question: String?
+    @State private var drag = PlanDrag()
+    /// Algo que se acaba de soltar y que conviene confirmar antes de guardarlo.
+    @State private var placement: Placement?
+    @State private var notice: String?
+    @State private var undo: UndoStep?
+    /// Tareas terminadas aquí, para la vibración.
+    @State private var completions = 0
+    @AppStorage(Preferences.planShowsList) private var showsList = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let visible = modes.mode.visibleModes
@@ -37,6 +49,108 @@ struct PlanView: View {
         })
         let pendingTasks = tasks.filter { visible.contains($0.mode) }
 
+        Group {
+            // Con texto muy grande, las horas no caben: se usa la lista.
+            if showsList || typeSize.isAccessibilitySize {
+                agendaList(dayRows, together: together, pendingTasks: pendingTasks, visible: visible)
+            } else {
+                agendaTimeline(dayRows, together: together, pendingTasks: pendingTasks, visible: visible)
+            }
+        }
+        .modifier(PlacementAlerts(placement: $placement, notice: $notice))
+        .sensoryFeedback(.success, trigger: completions)
+        .refreshable { await external.syncAll() }
+        .background(Color.black)
+        .navigationTitle("Plan")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                ModePicker()
+            }
+            ToolbarItem(placement: .topBarLeading) {
+                if !Calendar.current.isDateInToday(selectedDay) {
+                    Button("Hoy") {
+                        withAnimation(Motion.standard) { selectedDay = Calendar.current.startOfDay(for: .now) }
+                    }
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Reorganizar", systemImage: "arrow.up.arrow.down") { showingReorganize = true }
+                    .disabled(tasks.isEmpty)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Añadir", systemImage: "plus") { form = .quick(selectedDay, nil) }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: Space.s) {
+                if let undo {
+                    UndoBar(step: undo) { self.undo = nil }
+                        .id(undo.id)
+                        .transition(.rise(reduceMotion: reduceMotion))
+                }
+                secretaryBar
+            }
+            .animation(Motion.adaptive(Motion.emphasized, reduceMotion: reduceMotion), value: undo?.id)
+        }
+        .voiceTaskSheet($voice)
+        .sheet(item: $form, onDismiss: askSecretary) { form in
+            NavigationStack {
+                switch form {
+                case .quick(let day, let start):
+                    QuickAddSheet(day: day, start: start) { question = $0 }
+                case .edit(let event):
+                    EventForm(event: event, day: event.start, kind: event.kind)
+                }
+            }
+        }
+        .sheet(item: $chat) { start in
+            NavigationStack { PlanChatView(startsTalking: start == .talking) }
+        }
+        .sheet(isPresented: $showingReorganize) {
+            NavigationStack { ReorganizeView() }
+        }
+        .navigationDestination(item: $openTask) { task in
+            TaskDetailView(task: task)
+        }
+        .confirmationDialog(
+            "¿Borrar «\(deletingEvent?.title ?? "")»?",
+            isPresented: Binding(get: { deletingEvent != nil }, set: { if !$0 { deletingEvent = nil } }),
+            titleVisibility: .visible,
+            presenting: deletingEvent
+        ) { event in
+            Button(event.recurrence == .none ? "Borrar" : "Borrar todas las repeticiones", role: .destructive) {
+                undo = nil
+                if !EventActions.delete(event, context: context) { notice = Self.saveProblem }
+            }
+        }
+        .confirmationDialog(
+            "¿Borrar la tarea «\(deletingTask?.title ?? "")»?",
+            isPresented: Binding(get: { deletingTask != nil }, set: { if !$0 { deletingTask = nil } }),
+            titleVisibility: .visible,
+            presenting: deletingTask
+        ) { task in
+            Button("Borrar tarea y sus bloques", role: .destructive) {
+                undo = nil
+                TaskActions.delete(task, context: context)
+            }
+        }
+        .onChange(of: inbox.pending, initial: true) { _, pending in
+            // Con el chat ya abierto no se cambia: lo cerraría para volver a abrirlo.
+            if pending != nil, chat == nil { chat = .typing }
+        }
+        .onAppear {
+            external.refreshStatus()
+            external.syncIfNeeded()
+        }
+    }
+
+    // MARK: - El día
+
+    /// La agenda como lista.
+    private func agendaList(
+        _ dayRows: [DayRow], together: [String: [String]], pendingTasks: [PlanTask], visible: Set<PlanMode>
+    ) -> some View {
         List {
             Section {
                 CalendarHeader(selectedDay: $selectedDay) { day in
@@ -56,28 +170,25 @@ struct PlanView: View {
                             ExternalAgendaRow(event: event)
                         case .local(let entry):
                             AgendaRow(entry: entry, alongside: together[row.id] ?? []) {
-                                Task {
-                                    await NotificationAccess.requestIfNeeded()
-                                    timer.start(library.selected, task: entry.event.task?.title ?? entry.event.title, taskID: entry.event.task?.stableID)
-                                }
+                                start(entry)
                             }
                             .contentShape(.rect)
-                            .onTapGesture { form = .edit(entry.event) }
+                            .onTapGesture { edit(entry.event) }
                             .swipeActions {
                                 Button("Borrar", systemImage: "trash", role: .destructive) { deletingEvent = entry.event }
-                                Button("Editar", systemImage: "pencil") { form = .edit(entry.event) }
+                                Button("Editar", systemImage: "pencil") { edit(entry.event) }
                                     .tint(Theme.amber)
                             }
                         }
                     }
                 }
             } header: {
-                DayHeader(day: selectedDay, mode: modes.mode)
+                DayHeader(day: selectedDay, mode: modes.mode, showsList: typeSize.isAccessibilitySize ? nil : $showsList)
             }
 
             // Lo apuntado con la captura rápida, de los dos planes (cada una dice el suyo).
-            let unsorted = captures.filter { CaptureRules.isPending($0.entry, now: .now) }
-            if !unsorted.isEmpty || captures.contains(where: { $0.status == .pending }) {
+            let unsorted = self.unsorted
+            if hasCaptures {
                 Section {
                     ForEach(unsorted.prefix(5)) { capture in
                         Button { voice = CaptureCenter.planningFlow(for: capture) } label: {
@@ -106,9 +217,10 @@ struct PlanView: View {
                             .contentShape(.rect)
                             .onTapGesture { openTask = task }
                             .accessibilityAddTraits(.isButton)
+                            .contextMenu { taskMenu(task) }
                             .swipeActions(edge: .leading) {
                                 Button("Hecha", systemImage: "checkmark") {
-                                    TaskActions.complete(task, context: context)
+                                    complete(task)
                                 }
                                 .tint(Theme.orange)
                             }
@@ -120,122 +232,273 @@ struct PlanView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .refreshable { await external.syncAll() }
-        .background(Color.black)
-        .navigationTitle("Plan")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                ModePicker()
+    }
+
+    /// La agenda por horas. Debajo, lo que falta por organizar y las tareas, que se pueden
+    /// arrastrar a una hora.
+    private func agendaTimeline(
+        _ dayRows: [DayRow], together: [String: [String]], pendingTasks: [PlanTask], visible: Set<PlanMode>
+    ) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.l) {
+                CalendarHeader(selectedDay: $selectedDay) { day in
+                    markers(on: day, visible: visible)
+                }
+
+                VStack(alignment: .leading, spacing: Space.s) {
+                    DayHeader(day: selectedDay, mode: modes.mode, showsList: $showsList)
+                        .font(.headline)
+                    if dayRows.isEmpty { EmptyDay() }
+                    DayTimeline(rows: dayRows, day: selectedDay, together: together, drag: drag, actions: dayActions)
+                }
+                .padding(.horizontal, Space.m)
+                .id(selectedDay)
+                .transition(.opacity)
+
+                if hasCaptures { capturesCard.padding(.horizontal, Space.m) }
+                if !pendingTasks.isEmpty { tasksCard(pendingTasks).padding(.horizontal, Space.m) }
             }
-            ToolbarItem(placement: .topBarLeading) {
-                if !Calendar.current.isDateInToday(selectedDay) {
-                    Button("Hoy") {
-                        withAnimation(Motion.standard) { selectedDay = Calendar.current.startOfDay(for: .now) }
+            .padding(.bottom, Space.l)
+            .frame(maxWidth: 700)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var dayActions: DayActions {
+        DayActions(
+            open: { edit($0) },
+            start: { start($0) },
+            move: { move($0, toStart: $1) },
+            complete: { complete($0) },
+            delete: { deletingEvent = $0 },
+            add: { form = .quick(selectedDay, $0) }
+        )
+    }
+
+    private var unsorted: [CapturedTask] { captures.filter { CaptureRules.isPending($0.entry, now: .now) } }
+
+    private var hasCaptures: Bool { captures.contains { $0.status == .pending } }
+
+    private var capturesCard: some View {
+        let unsorted = self.unsorted
+        return VStack(alignment: .leading, spacing: Space.s) {
+            Text(unsorted.isEmpty ? "Por organizar" : "Por organizar · \(unsorted.count)")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: Space.s) {
+                ForEach(unsorted.prefix(5)) { capture in
+                    Button { voice = CaptureCenter.planningFlow(for: capture) } label: {
+                        CaptureRow(capture: capture)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(.rect)
                     }
+                    .buttonStyle(.pressable)
+                    .modifier(CaptureActions(capture: capture) { voice = CaptureCenter.planningFlow(for: $0) })
                 }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Reorganizar", systemImage: "arrow.up.arrow.down") { showingReorganize = true }
-                    .disabled(tasks.isEmpty)
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button("Evento", systemImage: "calendar") { form = .newEvent(selectedDay, .event) }
-                    Button("Tarea con fecha límite", systemImage: "square.stack.3d.up") { form = .newTask }
-                    Button("Hábito", systemImage: "repeat") { form = .newEvent(selectedDay, .habit) }
+                NavigationLink {
+                    CaptureInboxView()
                 } label: {
-                    Label("Añadir", systemImage: "plus")
-                }
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            // La secretaria: escribir (a la izquierda) o hablar (el micrófono, a la derecha).
-            HStack(spacing: 0) {
-                Button { chat = .typing } label: {
-                    Label("Secretaria", systemImage: "sparkles")
-                        .font(.headline)
-                        .padding(.leading, Space.l)
-                        .padding(.trailing, Space.m)
-                        .frame(minHeight: 48)
+                    Text(unsorted.count > 5 ? "Ver las \(unsorted.count)" : "Ver todo lo apuntado")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.orange)
+                        .frame(minHeight: 44)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
+            }
+            .card()
+        }
+    }
 
-                Rectangle()
-                    .fill(Color.black.opacity(0.25))
-                    .frame(width: 1, height: 24)
-                    .accessibilityHidden(true)
-
-                Button {
-                    // Sin IA, el dictado de siempre apunta una tarea sencilla.
-                    if PlanningAssistant.unavailableReason == nil { chat = .talking } else { voice = VoiceTaskFlow() }
-                } label: {
-                    Image(systemName: "mic.fill")
-                        .font(.headline)
-                        .frame(width: 52, height: 48)
+    private func tasksCard(_ pendingTasks: [PlanTask]) -> some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            Text("Tareas")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(pendingTasks) { task in
+                HStack(spacing: Space.s) {
+                    TaskRow(task: task)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(.rect)
+                        .onTapGesture { openTask = task }
+                        .accessibilityAddTraits(.isButton)
+                    Button { complete(task) } label: {
+                        Image(systemName: "checkmark.circle")
+                            .font(.title2)
+                            .foregroundStyle(Theme.orange)
+                            .frame(width: 44, height: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityLabel("Marcar «\(task.title)» como hecha")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Hablar con la secretaria")
-                .accessibilityHint("Pregunta por tu agenda o dicta una tarea o una cita")
-            }
-            .foregroundStyle(.black)
-            .glassEffect(.regular.tint(Theme.orange).interactive(), in: .capsule)
-            .padding(.bottom, Space.s)
-        }
-        .voiceTaskSheet($voice)
-        .sheet(item: $form) { form in
-            NavigationStack {
-                switch form {
-                case .newEvent(let day, let kind):
-                    EventForm(event: nil, day: day, kind: kind)
-                case .edit(let event):
-                    EventForm(event: event, day: event.start, kind: event.kind)
-                case .newTask:
-                    TaskForm()
+                .padding(.leading, Space.m)
+                .padding(.trailing, Space.s)
+                .padding(.vertical, Space.s)
+                .background(Theme.surface, in: .rect(cornerRadius: Theme.cardRadius))
+                .contentShape(.dragPreview, .rect(cornerRadius: Theme.cardRadius))
+                .onDrag {
+                    drag.begin(PlanDrag.Item(title: task.title, minutes: blockMinutes(for: task)) { addBlock(for: task, at: $0) })
                 }
+                .contextMenu { taskMenu(task) }
+                .transition(.pop(reduceMotion: reduceMotion))
+            }
+            Text("Para darle hueco a una tarea, mantenla pulsada y arrástrala a una hora, o usa su menú.")
+                .font(.footnote)
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .animation(Motion.adaptive(Motion.emphasized, reduceMotion: reduceMotion), value: pendingTasks.count)
+    }
+
+    @ViewBuilder
+    private func taskMenu(_ task: PlanTask) -> some View {
+        Button("Darle el primer hueco del día", systemImage: "calendar.badge.plus") { useFirstGap(for: task) }
+        Button("Hecha", systemImage: "checkmark") { complete(task) }
+        Button("Borrar", systemImage: "trash", role: .destructive) { deletingTask = task }
+    }
+
+    /// La secretaria: escribir (a la izquierda) o hablar (el micrófono, a la derecha).
+    private var secretaryBar: some View {
+        HStack(spacing: 0) {
+            Button { chat = .typing } label: {
+                Label("Secretaria", systemImage: "sparkles")
+                    .font(.headline)
+                    .padding(.leading, Space.l)
+                    .padding(.trailing, Space.m)
+                    .frame(minHeight: 48)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+
+            Rectangle()
+                .fill(Color.black.opacity(0.25))
+                .frame(width: 1, height: 24)
+                .accessibilityHidden(true)
+
+            Button {
+                // Sin IA, el dictado de siempre apunta una tarea sencilla.
+                if PlanningAssistant.unavailableReason == nil { chat = .talking } else { voice = VoiceTaskFlow() }
+            } label: {
+                Image(systemName: "mic.fill")
+                    .font(.headline)
+                    .frame(width: 52, height: 48)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Hablar con la secretaria")
+            .accessibilityHint("Pregunta por tu agenda o dicta una tarea o una cita")
+        }
+        .foregroundStyle(.black)
+        .glassEffect(.regular.tint(Theme.orange).interactive(), in: .capsule)
+        .padding(.bottom, Space.s)
+    }
+
+    // MARK: - Acciones
+
+    private static let saveProblem = "No se ha podido guardar. Todo sigue como estaba."
+
+    private func edit(_ event: CalendarEvent) {
+        // «Deshacer» podría pisar lo que se cambie ahora.
+        undo = nil
+        form = .edit(event)
+    }
+
+    private func start(_ entry: AgendaEntry) {
+        Task {
+            await NotificationAccess.requestIfNeeded()
+            timer.start(library.selected, task: entry.event.task?.title ?? entry.event.title, taskID: entry.event.task?.stableID)
+        }
+    }
+
+    private func complete(_ task: PlanTask) {
+        undo = nil
+        TaskActions.complete(task, context: context)
+        completions += 1
+    }
+
+    private func askSecretary() {
+        guard let question else { return }
+        self.question = nil
+        inbox.pending = question
+    }
+
+    private func move(_ event: CalendarEvent, toStart newStart: Date) {
+        let old = EventTimes(start: event.start, end: event.end)
+        guard newStart != old.start else { return }
+        let new = EventTimes(start: newStart, end: newStart.addingTimeInterval(event.duration))
+        place(event.title, at: new, excluding: event.persistentModelID, deadline: event.task?.deadline) {
+            guard event.modelContext != nil, EventActions.move(event, to: new, context: context) else {
+                notice = Self.saveProblem
+                return
+            }
+            offerUndo("Ahora empieza a las \(ProposalFormat.time.string(from: new.start))") {
+                guard event.modelContext != nil else { return }
+                if !EventActions.move(event, to: old, context: context) { notice = Self.saveProblem }
             }
         }
-        .sheet(item: $chat) { start in
-            NavigationStack { PlanChatView(startsTalking: start == .talking) }
-        }
-        .sheet(isPresented: $showingReorganize) {
-            NavigationStack { ReorganizeView() }
-        }
-        .navigationDestination(item: $openTask) { task in
-            TaskDetailView(task: task)
-        }
-        .confirmationDialog(
-            "¿Borrar «\(deletingEvent?.title ?? "")»?",
-            isPresented: Binding(get: { deletingEvent != nil }, set: { if !$0 { deletingEvent = nil } }),
-            titleVisibility: .visible,
-            presenting: deletingEvent
-        ) { event in
-            Button(event.recurrence == .none ? "Borrar" : "Borrar todas las repeticiones", role: .destructive) {
-                context.delete(event)
-                try? context.save()
-                ReminderScheduler.shared.reschedule()
+    }
+
+    private func blockMinutes(for task: PlanTask) -> Int {
+        DayLayout.blockMinutes(
+            usual: PersonalProfile.shared.profile.blockMinutes, estimated: task.estimatedMinutes, placed: task.scheduledMinutes
+        )
+    }
+
+    private func addBlock(for task: PlanTask, at start: Date) {
+        let times = EventTimes(start: start, end: start.addingTimeInterval(TimeInterval(blockMinutes(for: task) * 60)))
+        place(task.title, at: times, excluding: nil, deadline: task.deadline) {
+            guard task.modelContext != nil, let block = EventActions.addBlock(for: task, at: times, context: context) else {
+                notice = Self.saveProblem
+                return
+            }
+            offerUndo("Bloque a las \(ProposalFormat.time.string(from: times.start))") {
+                guard block.modelContext != nil else { return }
+                if !EventActions.delete(block, context: context) { notice = Self.saveProblem }
             }
         }
-        .confirmationDialog(
-            "¿Borrar la tarea «\(deletingTask?.title ?? "")»?",
-            isPresented: Binding(get: { deletingTask != nil }, set: { if !$0 { deletingTask = nil } }),
-            titleVisibility: .visible,
-            presenting: deletingTask
-        ) { task in
-            Button("Borrar tarea y sus bloques", role: .destructive) {
-                TaskActions.delete(task, context: context)
-            }
+    }
+
+    /// La otra forma de dar hueco a una tarea, sin arrastrar: dentro de tu horario y sin tocar citas ni pausas.
+    private func useFirstGap(for task: PlanTask) {
+        let calendar = Calendar.current
+        let minutes = blockMinutes(for: task)
+        let hours = modes.availability(for: task.mode).hours(onWeekday: calendar.component(.weekday, from: selectedDay))
+        let opening = max(EventSchedule.at(hours.startMinute, on: selectedDay), .now)
+        let closing = EventSchedule.at(hours.endMinute, on: selectedDay)
+        var found: Date?
+        if opening < closing {
+            let window = DateInterval(start: opening, end: closing)
+            let pauses = (PersonalProfile.shared.profile.breaks ?? []).compactMap { $0.interval(on: selectedDay, calendar: calendar) }
+            let busy = PlanBuilder.conflictCandidates(saved: events, range: window).map(\.interval) + pauses
+            found = DayLayout.firstGap(of: minutes, in: window, busy: busy)
         }
-        .onChange(of: inbox.pending, initial: true) { _, pending in
-            // Con el chat ya abierto no se cambia: lo cerraría para volver a abrirlo.
-            if pending != nil, chat == nil { chat = .typing }
+        guard let found else {
+            notice = "No queda un hueco de \(ProposalFormat.minutes(minutes)) en tu horario de ese día. Prueba con otro día."
+            return
         }
-        .onAppear {
-            external.refreshStatus()
-            external.syncIfNeeded()
-        }
+        addBlock(for: task, at: found)
+    }
+
+    /// Si coincide con algo o acaba después de la entrega, primero se pregunta. Cancelar lo deja
+    /// todo como estaba.
+    private func place(
+        _ title: String, at times: EventTimes, excluding: PersistentIdentifier?, deadline: Date?, apply: @escaping () -> Void
+    ) {
+        undo = nil
+        let found = PlanBuilder.clashes(of: title, at: times, excluding: excluding, context: context)
+        var message = found.isEmpty ? [] : [OverlapNotice.alertMessage(found)]
+        let isLate = deadline.map { times.end > $0 } ?? false
+        if let deadline, isLate { message.append("Termina después de la entrega (\(ProposalFormat.dayTime.string(from: deadline))).") }
+        guard !message.isEmpty else { return apply() }
+        placement = Placement(
+            title: found.isEmpty ? "Termina después de la entrega" : OverlapNotice.alertTitle,
+            message: message.joined(separator: "\n"), apply: apply
+        )
+    }
+
+    private func offerUndo(_ text: String, action: @escaping () -> Void) {
+        undo = UndoStep(text: text, action: action)
+        AccessibilityNotification.Announcement(text).post()
     }
 
     /// Lo del día: eventos de Planaby y de los calendarios externos, por hora (todo el día primero).
@@ -285,15 +548,14 @@ private enum ChatStart: Identifiable {
 
 /// Formularios que se abren desde la pestaña Plan.
 enum PlanForm: Identifiable {
-    case newEvent(Date, EventKind)
+    /// El día y, si se toca un hueco, su hora.
+    case quick(Date, Date?)
     case edit(CalendarEvent)
-    case newTask
 
     var id: String {
         switch self {
-        case .newEvent(let day, let kind): "new-\(kind.rawValue)-\(day.timeIntervalSinceReferenceDate)"
+        case .quick(let day, let start): "new-\((start ?? day).timeIntervalSinceReferenceDate)"
         case .edit(let event): "edit-\(event.persistentModelID.hashValue)"
-        case .newTask: "task"
         }
     }
 }
@@ -332,6 +594,77 @@ struct AgendaEntry: Identifiable {
 
 // MARK: - Piezas
 
+/// Algo que se acaba de soltar y que coincide con otra cosa o acaba tarde.
+private struct Placement {
+    let title: String
+    let message: String
+    let apply: () -> Void
+}
+
+private struct UndoStep: Identifiable {
+    let id = UUID()
+    let text: String
+    let action: () -> Void
+}
+
+private struct PlacementAlerts: ViewModifier {
+    @Binding var placement: Placement?
+    @Binding var notice: String?
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                placement?.title ?? "",
+                isPresented: Binding(get: { placement != nil }, set: { if !$0 { placement = nil } }),
+                presenting: placement
+            ) { placement in
+                Button("Guardar igualmente", action: placement.apply)
+                Button("Dejarlo como estaba", role: .cancel) {}
+            } message: { placement in
+                Text(placement.message)
+            }
+            .alert(
+                "Plan",
+                isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
+                presenting: notice
+            ) { _ in
+                Button("Vale", role: .cancel) {}
+            } message: { notice in
+                Text(notice)
+            }
+    }
+}
+
+/// «Ahora empieza a las 10:15 · Deshacer». Se va sola; con VoiceOver, tarda más.
+private struct UndoBar: View {
+    let step: UndoStep
+    let onClose: () -> Void
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    var body: some View {
+        HStack(spacing: Space.m) {
+            Text(step.text)
+                .font(.subheadline)
+                .foregroundStyle(.white)
+            Button("Deshacer") {
+                step.action()
+                onClose()
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.orange)
+            .frame(minHeight: 44)
+            .buttonStyle(.pressable)
+        }
+        .padding(.horizontal, Space.m)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.horizontal, Space.m)
+        .task {
+            try? await Task.sleep(for: .seconds(voiceOver ? 30 : 7))
+            if !Task.isCancelled { onClose() }
+        }
+    }
+}
+
 /// Selector de modo: Trabajo o Normal.
 struct ModePicker: View {
     @Environment(ModeController.self) private var modes
@@ -352,15 +685,29 @@ struct ModePicker: View {
 private struct DayHeader: View {
     let day: Date
     let mode: PlanMode
+    /// nil cuando solo cabe la lista.
+    let showsList: Binding<Bool>?
 
     var body: some View {
         HStack {
             Text(Calendar.current.isDateInToday(day) ? "Hoy" : day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                .accessibilityAddTraits(.isHeader)
             Spacer()
             if mode == .personal {
                 Label("Trabajo en silencio", systemImage: "bell.slash")
                     .font(.caption)
                     .foregroundStyle(Theme.secondaryText)
+            }
+            if let showsList {
+                Button { showsList.wrappedValue.toggle() } label: {
+                    Image(systemName: showsList.wrappedValue ? "calendar.day.timeline.left" : "list.bullet")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.orange)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.pressable)
+                .accessibilityLabel(showsList.wrappedValue ? "Ver el día por horas" : "Ver el día como lista")
             }
         }
     }

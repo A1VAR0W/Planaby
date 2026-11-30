@@ -1,6 +1,44 @@
 import Foundation
 import SwiftData
 
+/// Cambios del calendario que hace la persona. Se guarda una vez y se ponen al día los avisos; si
+/// no se puede guardar, todo queda como estaba.
+@MainActor
+enum EventActions {
+    static func save(_ context: ModelContext) -> Bool {
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            return false
+        }
+        ReminderScheduler.shared.reschedule()
+        return true
+    }
+
+    static func move(_ event: CalendarEvent, to times: EventTimes, context: ModelContext) -> Bool {
+        event.start = times.start
+        event.end = times.end
+        return save(context)
+    }
+
+    /// Un bloque para trabajar en la tarea. nil si no se ha podido guardar.
+    static func addBlock(for task: PlanTask, at times: EventTimes, context: ModelContext) -> CalendarEvent? {
+        let block = CalendarEvent(
+            title: task.title, start: times.start, end: times.end, mode: task.mode, kind: .workBlock,
+            reminderMinutes: PlanBuilder.blockReminder
+        )
+        context.insert(block)
+        block.task = task
+        return save(context) ? block : nil
+    }
+
+    static func delete(_ event: CalendarEvent, context: ModelContext) -> Bool {
+        context.delete(event)
+        return save(context)
+    }
+}
+
 /// Acciones sobre tareas que tocan más de un sitio (bloques, adjuntos y avisos).
 @MainActor
 enum TaskActions {

@@ -159,6 +159,7 @@ targets:
       - Shared/Planning/ProfileDefaults.swift
       - Shared/Planning/InterviewPage.swift
       - Shared/Planning/SimpleRequest.swift
+      - Shared/Planning/DayLayout.swift
       - Shared/Design/MotionTiming.swift
       - Shared/Design/SunsetMotion.swift
       - Shared/Engine/RefreshPolicy.swift

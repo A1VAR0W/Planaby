@@ -63,7 +63,7 @@ enum BackupService {
         "alertStyle", "alertSoundSet", "alertBreakStart", "alertBreakEnd", "alertRespectMusic", "alertOverlay",
     ]
     private static let localKeys = [
-        "deskDimmed", "deskNightMode", "deskNightStart", "deskNightEnd", "deskKeepAwake", "deskShowsTasks", "deskShowsMusic", "frictionApps", "deskAutoMusic", "planShowsMonth", "spotifyClientID",
+        "deskDimmed", "deskNightMode", "deskNightStart", "deskNightEnd", "deskKeepAwake", "deskShowsTasks", "deskShowsMusic", "frictionApps", "deskAutoMusic", "planShowsMonth", "planShowsList", "spotifyClientID",
         "frictionEnabled", "frictionIntensity", "frictionRules", "adaptiveEnabled", "adaptiveDismissed", "learningResetDate", "prioritySenders", "senderOverrides", "leaveGuardEnabled", "leaveGuardGrace", "leaveGuardStrict", "frictionScope", "frictionPauseSeconds", "frictionPassMinutes", "musicFocusURL", "musicBreakURL", "musicAutoOpen", "messageNotifyLevel",
         "externalCalendars", "calendarSubscriptions", CalendarMirror.enabledKey, "deviceCalendarsAdopted",
     ]
