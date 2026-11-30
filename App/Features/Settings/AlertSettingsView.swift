@@ -118,6 +118,7 @@ struct AlertSettingsView: View {
                         UIApplication.shared.open(url)
                     }
                 }
+                .disabled(IsolationController.shared.isDeep)
                 .font(.footnote.weight(.semibold))
             }
         }

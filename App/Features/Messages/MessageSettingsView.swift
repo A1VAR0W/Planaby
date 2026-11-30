@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Ajustes › Filtro de mensajes: avisos, la automatización de Mensajes y la cuenta de correo.
+/// Ajustes › Aislamiento y avisos › Filtro de mensajes: avisos, la automatización de Mensajes y la cuenta de correo.
 struct MessageSettingsView: View {
     @Environment(\.openURL) private var openURL
     @AppStorage(MessageTriage.Keys.notifyLevel) private var notifyLevel = 1
+    @State private var comms = CommsCenter.shared
     @State private var host = MailAccount.presets[0].host
     @State private var username = ""
     @State private var password = ""
@@ -26,10 +27,8 @@ struct MessageSettingsView: View {
                 } label: {
                     Label("Remitentes prioritarios", systemImage: "person.crop.circle.badge.checkmark")
                 }
-                NavigationLink {
-                    CommAppsSettingsView()
-                } label: {
-                    Label("Apps de trabajo y excepciones", systemImage: "briefcase")
+                Toggle(isOn: $comms.settings.priorityUrgentBypass) {
+                    Label("Dejar pasar lo urgente de prioritarios", systemImage: "person.crop.circle.badge.exclamationmark")
                 }
                 NavigationLink {
                     FocusModeGuideView()
@@ -37,7 +36,7 @@ struct MessageSettingsView: View {
                     Label("Configurar la Concentración Trabajo", systemImage: "moon.fill")
                 }
             } footer: {
-                Text("Concentrándote solo ves lo importante de tus apps de trabajo; lo personal espera al descanso. Lo que puede esperar y lo irrelevante nunca avisan. Planaby no puede silenciar las notificaciones de otras apps: eso lo hace la Concentración Trabajo del iPhone; la guía de arriba explica cómo dejar pasar Teams y Outlook y callar lo personal.")
+                Text("Qué apps son de trabajo o excepción se elige en «Mis apps». Concentrándote solo ves lo importante de ellas; lo personal espera al descanso. Lo que puede esperar y lo irrelevante nunca avisan. Planaby no puede silenciar las notificaciones de otras apps: eso lo hace la Concentración Trabajo del iPhone; la guía de arriba explica cómo dejar pasar Teams y Outlook y callar lo personal.")
             }
 
             Section {
@@ -62,6 +61,7 @@ struct MessageSettingsView: View {
                     Button("Abrir Atajos") {
                         if let url = URL(string: "shortcuts://") { openURL(url) }
                     }
+                    .disabled(IsolationController.shared.isDeep)
                 } label: {
                     Label("Notificaciones de otras apps (iOS 27)", systemImage: "bell.badge")
                 }
@@ -80,6 +80,7 @@ struct MessageSettingsView: View {
                     Button("Abrir Atajos") {
                         if let url = URL(string: "shortcuts://") { openURL(url) }
                     }
+                    .disabled(IsolationController.shared.isDeep)
                 } label: {
                     Label("iMessage y SMS", systemImage: "message")
                 }

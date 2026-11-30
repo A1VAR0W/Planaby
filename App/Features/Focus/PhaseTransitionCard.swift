@@ -216,6 +216,7 @@ struct PhaseTransitionCard: View {
                     Button {
                         timer.stop()
                         onClose()
+                        IsolationController.shared.sessionStopped()
                     } label: {
                         Text("Terminar").frame(maxWidth: .infinity, minHeight: 32)
                     }
@@ -248,6 +249,7 @@ struct PhaseTransitionCard: View {
                     Button {
                         timer.stop()
                         onClose()
+                        IsolationController.shared.sessionStopped()
                     } label: {
                         Text("Finalizar").frame(maxWidth: .infinity, minHeight: 32)
                     }

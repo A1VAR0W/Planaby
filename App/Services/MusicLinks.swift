@@ -28,6 +28,7 @@ enum MusicLinks {
             Task { await spotify.play(uri: uri.absoluteString) }
             return
         }
+        guard !IsolationController.shared.isDeep else { return }
         LeaveGuard.shared.excuse(for: 60)
         if let app = spotifyURI(for: web) {
             UIApplication.shared.open(app) { opened in

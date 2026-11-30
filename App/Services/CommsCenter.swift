@@ -218,7 +218,7 @@ final class CommsCenter {
 
     /// Abre la app de origen si tiene un esquema oficial y está instalada. Solo abre la app: iOS no
     /// permite ir a un mensaje concreto desde fuera.
-    func canOpen(_ item: MessageItem) -> Bool { item.app.openURL != nil }
+    func canOpen(_ item: MessageItem) -> Bool { item.app.openURL != nil && !IsolationController.shared.isDeep }
 
     func open(_ item: MessageItem) {
         guard let url = item.app.openURL else { return }

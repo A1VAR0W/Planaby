@@ -50,6 +50,7 @@ struct SpotifySettingsView: View {
                     Button("Abrir el panel de Spotify") {
                         if let url = URL(string: "https://developer.spotify.com/dashboard") { openURL(url) }
                     }
+                    .disabled(IsolationController.shared.isDeep)
                     Button("Copiar la Redirect URI") { UIPasteboard.general.string = SpotifyController.redirectURI }
                     Button("Copiar el Bundle ID") { UIPasteboard.general.string = Self.bundleID }
                 } header: {

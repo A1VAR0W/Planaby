@@ -5,3 +5,7 @@ Payload/
 *.ipa
 .DS_Store
 xcuserdata/
+
+# Grafo local de Graphify y ajustes de Claude Code con rutas de este PC
+graphify-out/
+.claude/

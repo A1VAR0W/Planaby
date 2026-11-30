@@ -59,6 +59,7 @@ struct AllowedAppsSheet: View {
                                 .contentShape(.rect)
                             }
                             .buttonStyle(.plain)
+                            .disabled(IsolationController.shared.isDeep)
                             .accessibilityLabel("Abrir \(app.name)")
                         }
                     }
@@ -77,8 +78,9 @@ struct AllowedAppsSheet: View {
                 } label: {
                     Label("Voy a otra app de trabajo", systemImage: "arrow.up.forward.app")
                 }
+                .disabled(IsolationController.shared.isDeep)
                 NavigationLink {
-                    AllowedAppsSettingsView()
+                    MyAppsView()
                 } label: {
                     Label("Elegir apps permitidas", systemImage: "slider.horizontal.3")
                 }
@@ -166,12 +168,11 @@ struct AllowedPassChip: View {
     }
 }
 
-/// Ajustes: qué apps se permiten en cada plan, cuánto rato y las añadidas a mano.
+/// Mis apps › cuánto rato se permite salir y las apps añadidas a mano (las demás se eligen en «Mis apps»).
 struct AllowedAppsSettingsView: View {
     @Environment(ModeController.self) private var modes
     @AppStorage(AllowedApps.Keys.limit) private var limit = AllowedApps.defaultLimit
     @State private var mode: PlanMode = .work
-    @State private var chosen: Set<String> = []
     @State private var custom = AllowedApps.custom()
     @State private var newName = ""
     @State private var newScheme = ""
@@ -199,47 +200,15 @@ struct AllowedAppsSettingsView: View {
             }
 
             Section {
-                Picker("Plan", selection: $mode) {
-                    ForEach(PlanMode.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: Space.s)], spacing: Space.s) {
-                    ForEach(AllowedApps.catalog + custom) { app in
-                        let isOn = chosen.contains(app.id)
-                        Button { toggle(app) } label: {
-                            HStack(spacing: Space.xs) {
-                                Image(systemName: isOn ? "checkmark.circle.fill" : app.symbol)
-                                    .foregroundStyle(isOn ? Theme.orange : Theme.secondaryText)
-                                Text(app.name)
-                                    .font(.footnote.weight(.medium))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, Space.s)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(isOn ? Theme.orange.opacity(0.16) : Color.white.opacity(0.06), in: .rect(cornerRadius: 14))
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(app.name)
-                        .accessibilityAddTraits(isOn ? .isSelected : [])
-                    }
-                }
-                .padding(.vertical, Space.xs)
-            } header: {
-                Text("Apps de cada plan")
-            } footer: {
-                Text("Cada plan tiene las suyas: en Enfoque se enseñan las del plan en el que estés.")
-            }
-
-            Section {
                 ForEach(custom) { app in
                     LabeledContent(app.name, value: app.url.isEmpty ? "Se abre a mano" : app.url)
                 }
                 .onDelete { offsets in
                     custom.remove(atOffsets: offsets)
                     AllowedApps.saveCustom(custom)
+                }
+                Picker("Permitir en", selection: $mode) {
+                    ForEach(PlanMode.allCases) { Text($0.title).tag($0) }
                 }
                 TextField("Nombre de la app", text: $newName)
                 TextField("Esquema (opcional), p. ej. miapp://", text: $newScheme)
@@ -254,27 +223,17 @@ struct AllowedAppsSettingsView: View {
                 Text("Si no sabes el esquema, déjalo vacío: al tocarla, Planaby autoriza la salida y la abres tú.")
             }
         }
-        .navigationTitle("Apps permitidas")
+        .navigationTitle("Otras apps y tiempo")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            mode = modes.mode
-            chosen = AllowedApps.chosenIDs(mode)
-        }
-        .onChange(of: mode) { _, new in chosen = AllowedApps.chosenIDs(new) }
-    }
-
-    private func toggle(_ app: AllowedApp) {
-        if chosen.contains(app.id) { chosen.remove(app.id) } else { chosen.insert(app.id) }
-        AllowedApps.setChosen(chosen, for: mode)
+        .onAppear { mode = modes.mode }
     }
 
     private func add() {
         guard let app = AllowedApps.makeCustom(name: newName, scheme: newScheme), !custom.contains(where: { $0.id == app.id }) else { return }
         custom.append(app)
         AllowedApps.saveCustom(custom)
-        // Lo que se añade se permite ya en el plan que se está viendo.
-        chosen.insert(app.id)
-        AllowedApps.setChosen(chosen, for: mode)
+        // Lo que se añade se permite ya en el plan elegido.
+        AllowedApps.setChosen(AllowedApps.chosenIDs(mode).union([app.id]), for: mode)
         newName = ""
         newScheme = ""
     }

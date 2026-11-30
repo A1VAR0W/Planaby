@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Configurar el bloqueo en tres pasos: elegir las apps aquí, crear una sola automatización en
+/// Configurar el bloqueo en tres pasos: elegir las apps en «Mis apps», crear una sola automatización en
 /// Atajos (la acción de Planaby ya lleva la app puesta) y comprobar que funciona.
 ///
 /// iOS no deja que una app cree automatizaciones por su cuenta, así que el paso de Atajos
@@ -40,16 +40,11 @@ struct BlockSetupView: View {
             }
 
             Section {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: Space.s)], spacing: Space.s) {
-                    ForEach(BlockableApp.choosable) { app in
-                        chip(app)
-                    }
-                }
-                .padding(.vertical, Space.xs)
+                Text(chosen.isEmpty ? "Ninguna todavía" : names)
             } header: {
                 Text("1 · Qué apps te distraen")
             } footer: {
-                Text("Si la tuya no está, elige cualquiera y en Atajos marca la tuya: Planaby te frenará igual.")
+                Text("Se eligen en «Mis apps», con «Evitar». Si la tuya no está, elige cualquiera y en Atajos marca la tuya: Planaby te frenará igual.")
             }
 
             Section {
@@ -65,7 +60,7 @@ struct BlockSetupView: View {
                     Label("Abrir Atajos", systemImage: "arrow.up.forward.app")
                         .font(.headline)
                 }
-                .disabled(chosen.isEmpty)
+                .disabled(chosen.isEmpty || IsolationController.shared.isDeep)
             } header: {
                 Text("2 · Una automatización, una sola vez")
             } footer: {
@@ -85,6 +80,7 @@ struct BlockSetupView: View {
                 }
                 if let app = chosen.first, let url = FrictionGuard.url(for: app.name) {
                     Button("Probar abriendo \(app.name)") { openURL(url) }
+                        .disabled(IsolationController.shared.isDeep)
                 }
                 if !blocksApps {
                     Label("«Frenar al abrirlas» está apagado: la automatización llega, pero no te frena.", systemImage: "exclamationmark.triangle.fill")
@@ -126,7 +122,7 @@ struct BlockSetupView: View {
             }
         }
         .onChange(of: rules) { _, new in FrictionGuard.rules = new }
-        .navigationTitle("Apps que quiero evitar")
+        .navigationTitle("Cómo frenan")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -156,26 +152,6 @@ struct BlockSetupView: View {
             }
         }
         .padding(.vertical, Space.xs)
-    }
-
-    private func chip(_ app: BlockableApp) -> some View {
-        let selected = chosen.contains(app)
-        return Button {
-            var list = chosen
-            if selected { list.removeAll { $0 == app } } else { list.append(app) }
-            appsRaw = list.map(\.rawValue).joined(separator: ",")
-        } label: {
-            Text(app.name)
-                .font(.subheadline.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Color.black : Color.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .background(selected ? Theme.orange : Theme.surface, in: .capsule)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .sensoryFeedback(.selection, trigger: selected)
     }
 }
 

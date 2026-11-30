@@ -20,6 +20,7 @@ struct TriageMessageIntent: AppIntent {
         let item = await MessageTriage.ingest(
             source: .messages, sender: sender ?? "", body: message, context: PlanabyStore.container.mainContext
         )
+        AppSignals.record(.message, app: CommApp.messages.rawValue)
         return .result(value: item?.category.title ?? "")
     }
 }
@@ -78,6 +79,7 @@ struct FilterNotificationIntent: AppIntent {
             IntentLog.record(.filter, result: "Vacía: no se guardó")
             return .result(value: "")
         }
+        if note.app != .other { AppSignals.record(.message, app: note.app.rawValue) }
         let item = await MessageTriage.ingest(
             source: .notification, sender: note.sender, subject: note.subject, body: note.body,
             received: note.received, externalID: note.fingerprint, app: note.app,

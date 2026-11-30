@@ -89,7 +89,7 @@ final class FrictionGuard {
         FrictionPolicy(intensity: intensity, rules: rules).rule(for: app)?.passMinutes ?? intensity.passMinutes
     }
 
-    /// Las apps elegidas en Ajustes › Bloqueo con fricción.
+    /// Las apps marcadas con «Evitar» en «Mis apps».
     static var chosenApps: [BlockableApp] {
         (UserDefaults.standard.string(forKey: Keys.apps) ?? "")
             .split(separator: ",")
@@ -97,8 +97,12 @@ final class FrictionGuard {
     }
 
     /// La automatización ha llamado a Planaby: así Ajustes sabe que está bien hecha.
-    func noteTrigger() {
+    /// `app`: el nombre que manda la acción; vacío («la app que se abre») no dice cuál es.
+    func noteTrigger(app: String) {
         UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: Keys.lastTrigger)
+        if let match = BlockableApp.choosable.first(where: { PassBook.key(for: $0.name) == PassBook.key(for: app) }) {
+            AppSignals.record(.open, app: match.id)
+        }
     }
 
     /// Con «la app que se abre» y una sola app elegida, se sabe cuál es.
