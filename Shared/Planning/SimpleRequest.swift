@@ -282,12 +282,19 @@ struct QuickChoices: Equatable, Sendable {
     var minutes: Int?
     var mode: PlanMode?
 
-    /// `day` y `mode` son los que se están viendo, por si no se dice otra cosa. La hora no se inventa.
-    func applied(to reading: SimpleRequest, day screenDay: Date, mode screenMode: PlanMode, calendar: Calendar = .current) -> SimpleRequest {
+    /// `day`, `start` (la del hueco que se ha tocado) y `mode` son los que se están viendo, por si
+    /// no se dice otra cosa. La hora no se inventa.
+    func applied(
+        to reading: SimpleRequest, day screenDay: Date, start screenStart: Int? = nil, mode screenMode: PlanMode,
+        calendar: Calendar = .current
+    ) -> SimpleRequest {
         var result = reading
         result.day = day ?? reading.day ?? screenDay
         result.mode = mode ?? reading.mode ?? screenMode
-        if let startMinute, startMinute != reading.startMinute {
+        if reading.startMinute == nil {
+            // «Hasta las 18:00» sigue siendo el final.
+            result.startMinute = startMinute ?? screenStart
+        } else if let startMinute, startMinute != reading.startMinute {
             // Al mover el inicio se conserva lo que dura.
             if result.endMinute != nil {
                 result.minutes = result.times(calendar: calendar)?.minutes

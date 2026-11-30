@@ -238,6 +238,18 @@ struct QuickChoicesTests {
         #expect(result.times(calendar: calendar) == EventTimes(start: at(4, 9), end: at(4, 9, 30)))
     }
 
+    /// Al tocar un hueco, su hora vale hasta que se escribe o se elige otra.
+    @Test func writtenTimeWinsOverTheTappedGap() {
+        func result(_ text: String, _ choices: QuickChoices = QuickChoices()) -> EventTimes? {
+            choices.applied(to: read(text), day: at(9), start: 10 * 60, mode: .work, calendar: calendar)
+                .times(calendar: calendar)
+        }
+        #expect(result("Comprar pan") == EventTimes(start: at(9, 10), end: at(9, 11)))
+        #expect(result("Comprar pan hasta las 12:00") == EventTimes(start: at(9, 10), end: at(9, 12)))
+        #expect(result("Dentista 17:00, 45 min") == EventTimes(start: at(9, 17), end: at(9, 17, 45)))
+        #expect(result("Dentista 17:00", QuickChoices(startMinute: 18 * 60)) == EventTimes(start: at(9, 18), end: at(9, 19)))
+    }
+
     /// Al cambiar solo el inicio se conserva lo que dura, también si cruza la medianoche.
     @Test func movingTheStartKeepsTheLength() {
         let moved = apply(QuickChoices(startMinute: 9 * 60), to: "Reunión el jueves de 17:00 a 18:30")

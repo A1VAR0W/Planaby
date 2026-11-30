@@ -6,6 +6,8 @@ import SwiftUI
 struct QuickAddSheet: View {
     /// El día que se está viendo.
     let day: Date
+    /// La hora del hueco que se ha tocado: vale mientras no se escriba otra.
+    private let start: Int?
     /// Para pedírselo a la IA: la hoja se cierra y se abre la secretaria.
     let onAskSecretary: (String) -> Void
 
@@ -21,7 +23,7 @@ struct QuickAddSheet: View {
     @Environment(ModeController.self) private var modes
     @State private var text = ""
     @State private var reading = SimpleRequest()
-    @State private var choices: QuickChoices
+    @State private var choices = QuickChoices()
     /// «Más opciones», tarea o hábito: sustituyen esta pantalla sin perder lo escrito.
     @State private var next: Next?
     @State private var detent = PresentationDetent.medium
@@ -33,11 +35,11 @@ struct QuickAddSheet: View {
 
     init(day: Date, start: Date? = nil, onAskSecretary: @escaping (String) -> Void) {
         self.day = day
+        self.start = start.map { EventSchedule.minuteOfDay($0) }
         self.onAskSecretary = onAskSecretary
-        _choices = State(initialValue: QuickChoices(startMinute: start.map { EventSchedule.minuteOfDay($0) }))
     }
 
-    private var result: SimpleRequest { choices.applied(to: reading, day: day, mode: modes.mode) }
+    private var result: SimpleRequest { choices.applied(to: reading, day: day, start: start, mode: modes.mode) }
 
     var body: some View {
         Group {
