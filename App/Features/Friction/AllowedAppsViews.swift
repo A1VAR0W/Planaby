@@ -180,7 +180,7 @@ struct AllowedAppsSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Text("Las apps que necesitas mientras te concentras. Ábrelas desde «Apps permitidas» en la pantalla de Enfoque: el tiempo sigue corriendo y no cuenta como distracción. Salir a cualquier otra app sí avisa.")
+                Text("Las apps que necesitas mientras te concentras. Durante la sesión, ábrelas desde Más › Apps permitidas: el tiempo sigue corriendo y no cuenta como distracción. Salir a cualquier otra app sí avisa.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
             }

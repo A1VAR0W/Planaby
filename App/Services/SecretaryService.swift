@@ -31,8 +31,12 @@ enum SecretaryService {
     }
 
     private static func agenda(in interval: DateInterval, context: ModelContext) -> [AgendaItem] {
+        agenda(of: (try? context.fetch(FetchDescriptor<CalendarEvent>())) ?? [], in: interval)
+    }
+
+    static func agenda(of events: [CalendarEvent], in interval: DateInterval) -> [AgendaItem] {
         let mode = ModeController.shared.mode
-        let own = ((try? context.fetch(FetchDescriptor<CalendarEvent>())) ?? [])
+        let own = events
             .filter { mode.visibleModes.contains($0.mode) }
             .flatMap { event in
                 event.occurrences(in: interval).map {

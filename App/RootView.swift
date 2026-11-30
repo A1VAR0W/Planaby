@@ -10,15 +10,15 @@ private struct OpenTabKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Cambia de pestaña sin tocar la sesión (el menú de secciones de Enfoque y del escritorio).
+    /// Cambia de pestaña sin tocar la sesión («Más» en Enfoque y el menú del escritorio).
     var openTab: @MainActor @Sendable (AppTab) -> Void {
         get { self[OpenTabKey.self] }
         set { self[OpenTabKey.self] = newValue }
     }
 }
 
-/// Plan, Progreso y Ajustes durante una sesión, sin pausarla: la barra de pestañas está oculta
-/// mientras corre el temporizador y esto es la puerta discreta. Para volver, la pestaña Enfoque.
+/// Plan, Progreso y Ajustes desde el modo escritorio, sin pausar la sesión. Para volver, la
+/// pestaña Enfoque.
 struct SectionsMenu: View {
     var tint: Color = .white
     @Environment(\.openTab) private var openTab

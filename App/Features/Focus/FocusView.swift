@@ -2,22 +2,23 @@ import SwiftData
 import SwiftUI
 
 /// Pestaña Enfoque. Una sola acción principal por pantalla: la cifra manda y todo lo demás calla.
-/// Mientras la sesión corre se oculta la barra de pestañas (al pausar vuelve); el menú de
-/// secciones lleva a Plan, Progreso o Ajustes sin parar el temporizador.
+/// Mientras la sesión corre se oculta la barra de pestañas (al pausar vuelve); lo que no hace falta
+/// mirar está en «Más», que también lleva a Plan, Progreso o Ajustes sin parar el temporizador.
 struct FocusView: View {
+    private enum FocusSheet: String, Identifiable {
+        case methods, startNow, more, player
+        var id: String { rawValue }
+    }
+
     @Environment(FocusTimer.self) private var timer
-    @State private var showingMethods = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var sheet: FocusSheet?
     @State private var comms = CommsCenter.shared
-    @State private var showsPlayer = false
-    @State private var showsStartNow = false
-    @State private var showsContext = false
-    @State private var showsStuck = false
-    @State private var showsAllowed = false
     @State private var ratingStart: Date?
+    @Namespace private var clock
     @AppStorage("askFocusRating") private var asksRating = true
     @Query(filter: #Predicate<MessageItem> { !$0.isRead }) private var unread: [MessageItem]
     @AppStorage(MusicLinks.Keys.focus) private var focusMusic = ""
-    @AppStorage(MusicLinks.Keys.rest) private var restMusic = ""
 
     var body: some View {
         let isRunning = timer.state.map { !$0.isPaused } ?? false
@@ -29,9 +30,7 @@ struct FocusView: View {
             )
             if let state = timer.state {
                 ActiveSessionView(
-                    state: state, onChangeMethod: { showingMethods = true },
-                    onContext: { showsContext = true }, onStuck: { showsStuck = true },
-                    onAllowed: { showsAllowed = true },
+                    state: state, clock: clock, onMore: { sheet = .more },
                     onStopped: { summary in
                         // Valoración opcional, solo en sesiones de al menos 10 minutos.
                         if asksRating, let summary, summary.focusedSeconds >= 600 { ratingStart = summary.start }
@@ -39,97 +38,112 @@ struct FocusView: View {
                 )
                 .transition(.opacity)
             } else {
-                IdleFocusView(onChangeMethod: { showingMethods = true }, onStartNow: { showsStartNow = true })
-                    .transition(.opacity)
+                IdleFocusView(
+                    clock: clock, onChangeMethod: { sheet = .methods }, onStartNow: { sheet = .startNow }
+                )
+                .transition(.opacity)
             }
         }
-        .animation(Motion.panel, value: timer.state == nil)
+        .animation(Motion.adaptive(Motion.panel, reduceMotion: reduceMotion), value: timer.state == nil)
+        .sensoryFeedback(.impact(flexibility: .soft), trigger: timer.state?.sessionStart) { old, new in
+            old == nil && new != nil
+        }
         // Captura rápida siempre a mano (también concentrándose, con la barra de pestañas oculta):
         // apuntar algo no pausa ni cambia la sesión. La bandeja solo con la sesión parada.
         .overlay(alignment: .topTrailing) {
             HStack(spacing: Space.s) {
-                if !isRunning {
-                    let pending = comms.items(for: .idle, from: unread).count
-                    if !unread.isEmpty {
-                        Button { comms.inboxRequested = true } label: {
-                            Image(systemName: "tray.fill")
-                                .font(.system(size: 17, weight: .semibold))
-                                .frame(width: 44, height: 44)
-                        }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .overlay(alignment: .topTrailing) {
-                            if pending > 0 {
-                                Text("\(pending)")
-                                    .font(.caption2.weight(.bold).monospacedDigit())
-                                    .foregroundStyle(.black)
-                                    .padding(.horizontal, 5)
-                                    .frame(minWidth: 18, minHeight: 18)
-                                    .background(Theme.orange, in: .capsule)
-                                    .offset(x: 4, y: -4)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        .accessibilityLabel("Bandeja de mensajes")
-                        .accessibilityValue(pending == 1 ? "1 pendiente" : "\(pending) pendientes")
-                        .transition(.opacity)
-                    }
-                }
-                if timer.state != nil, isRunning {
-                    SectionsMenu()
+                if !isRunning, !unread.isEmpty {
+                    inboxButton
                         .transition(.opacity)
                 }
                 QuickCaptureButton()
             }
             .padding(Space.m)
         }
-        // Música de la fase actual, si hay un enlace en Ajustes › Música.
+        // Música, solo sin sesión: con ella está en «Más».
         .overlay(alignment: .topLeading) {
-            let phase = timer.state?.phase ?? .focus
-            if SpotifyController.shared.isConnected {
-                // Lo que suena en Spotify; al tocarlo, la carátula grande con los controles.
-                MiniPlayer { showsPlayer = true }
+            if timer.state == nil {
+                music
                     .padding(Space.m)
-            } else if MusicLinks.url(from: phase.isBreak ? restMusic : focusMusic) != nil {
-                Button { MusicLinks.open(for: phase) } label: {
-                    Image(systemName: "music.note")
-                        .font(.system(size: 18, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .padding(Space.m)
-                .disabled(IsolationController.shared.isDeep)
-                .accessibilityLabel(phase.isBreak ? "Música de descanso" : "Música para concentrarte")
+                    .transition(.opacity)
             }
         }
-        .sheet(isPresented: $showsPlayer) {
-            NavigationStack { NowPlayingView() }
-                .presentationDetents([.large])
+        // Spotify se sigue aquí (y no en su botón): la música de cada fase y la pausa al terminar
+        // necesitan la conexión también cuando el botón está en «Más».
+        .task(id: SpotifyController.shared.isConnected) {
+            guard SpotifyController.shared.isConnected else { return }
+            await SpotifyController.shared.connectRemote()
+            await SpotifyController.shared.watch()
         }
         .toolbarVisibility(.hidden, for: .navigationBar)
         .toolbarVisibility(isRunning ? .hidden : .visible, for: .tabBar)
-        .animation(Motion.standard, value: isRunning)
+        .animation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion), value: isRunning)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .sheet(isPresented: $showingMethods) {
-            NavigationStack { MethodPickerView() }
-                .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showsStartNow) {
-            NavigationStack { StartNowView() }
-        }
-        .sheet(isPresented: $showsContext) {
-            NavigationStack { SessionContextSheet() }
-        }
-        .sheet(isPresented: $showsStuck) {
-            NavigationStack { StuckSheet() }
-        }
-        .sheet(isPresented: $showsAllowed) {
-            NavigationStack { AllowedAppsSheet() }
-                .presentationDetents([.medium, .large])
+        .sheet(item: $sheet) { sheet in
+            NavigationStack { content(of: sheet) }
         }
         .sheet(item: Binding(get: { ratingStart.map(RatingTarget.init) }, set: { ratingStart = $0?.start })) { target in
             SessionRatingSheet(sessionStart: target.start)
+        }
+    }
+
+    @ViewBuilder
+    private func content(of sheet: FocusSheet) -> some View {
+        switch sheet {
+        case .methods:
+            MethodPickerView()
+                .presentationDetents([.medium, .large])
+        case .startNow:
+            StartNowView()
+        case .more:
+            SessionMoreSheet()
+        case .player:
+            NowPlayingView()
+                .presentationDetents([.large])
+        }
+    }
+
+    private var inboxButton: some View {
+        let pending = comms.items(for: .idle, from: unread).count
+        return Button { comms.inboxRequested = true } label: {
+            Image(systemName: "tray.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .frame(width: 44, height: 44)
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .overlay(alignment: .topTrailing) {
+            if pending > 0 {
+                Text("\(pending)")
+                    .font(.caption2.weight(.bold).monospacedDigit())
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 5)
+                    .frame(minWidth: 18, minHeight: 18)
+                    .background(Theme.orange, in: .capsule)
+                    .offset(x: 4, y: -4)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityLabel("Bandeja de mensajes")
+        .accessibilityValue(pending == 1 ? "1 pendiente" : "\(pending) pendientes")
+    }
+
+    @ViewBuilder
+    private var music: some View {
+        if SpotifyController.shared.isConnected {
+            // Lo que suena en Spotify; al tocarlo, la carátula grande con los controles.
+            MiniPlayer { sheet = .player }
+        } else if MusicLinks.url(from: focusMusic) != nil {
+            Button { MusicLinks.open(for: .focus) } label: {
+                Image(systemName: "music.note")
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .disabled(IsolationController.shared.isDeep)
+            .accessibilityLabel("Música para concentrarte")
         }
     }
 }
@@ -139,121 +153,157 @@ private struct RatingTarget: Identifiable {
     var id: Date { start }
 }
 
+// MARK: - Composición
+
+/// El contenido centrado y los controles siempre abajo, al alcance del pulgar. Si no cabe (texto
+/// grande, un resumen largo), lo de arriba se desplaza y los controles no se mueven.
+private struct FocusLayout<Content: View, Controls: View>: View {
+    @ViewBuilder let content: Content
+    @ViewBuilder let controls: Controls
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                content
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .safeAreaBar(edge: .bottom, spacing: 0) {
+            controls
+                .frame(maxWidth: 480)
+                .padding(.horizontal, Space.l)
+                .padding(.vertical, Space.m)
+        }
+    }
+}
+
+/// El anillo con la cifra: el mismo antes y durante la sesión. Al empezar no se cambia de
+/// pantalla: el anillo se queda y se enciende.
+private struct ClockFace: View {
+    let text: String
+    var progress: Double = 0
+    var tint: Color = Theme.focus
+    var isDimmed = false
+    var label: String?
+    var breathes = false
+
+    var body: some View {
+        ZStack {
+            ProgressRing(progress: progress, tint: tint, lineWidth: 4)
+            VStack(spacing: Space.s) {
+                if let label { Eyebrow(text: label, color: tint) }
+                Text(text)
+                    .font(Theme.clock(76))
+                    .foregroundStyle(.white.opacity(isDimmed ? 0.6 : 1))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .contentTransition(.numericText(countsDown: true))
+                if breathes { BreathingHint(tint: tint) }
+            }
+            .padding(Space.xl)
+        }
+    }
+}
+
+extension View {
+    /// Mueve el reloj de su sitio en reposo al de la sesión. Con «Reducir movimiento», solo se funde.
+    fileprivate func sharedClock(_ side: String, in namespace: Namespace.ID, reduceMotion: Bool) -> some View {
+        frame(maxWidth: 290, maxHeight: 290)
+            .aspectRatio(1, contentMode: .fit)
+            .matchedGeometryEffect(id: reduceMotion ? side : "clock", in: namespace, properties: .position)
+    }
+}
+
 // MARK: - Sin sesión
 
 private struct IdleFocusView: View {
+    let clock: Namespace.ID
     let onChangeMethod: () -> Void
     let onStartNow: () -> Void
     @Environment(FocusTimer.self) private var timer
     @Environment(MethodLibrary.self) private var library
     @Environment(ModeController.self) private var modes
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(filter: #Predicate<PlanTask> { !$0.isDone }, sort: \PlanTask.deadline) private var tasks: [PlanTask]
     @Query private var events: [CalendarEvent]
-    @Query(sort: \MessageItem.received, order: .reverse) private var messages: [MessageItem]
-    @State private var comms = CommsCenter.shared
-    @State private var capture = CaptureCenter.shared
 
     var body: some View {
         let method = library.selected
-        let priorities = comms.items(for: comms.phase, from: messages)
-            .filter { $0.category == .urgent || $0.category == .important }
-        VStack(spacing: 0) {
-            Spacer()
+        let main = MainTask.pick(from: tasks, events: events, mode: modes.mode)
+        FocusLayout {
+            VStack(spacing: 0) {
+                Spacer(minLength: 68)
 
-            Text(Self.preview(of: method))
-                .font(Theme.clock(96))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .contentTransition(.numericText())
-                .animation(Motion.standard, value: method.id)
-                .accessibilityLabel("Duración \(Self.preview(of: method))")
-
-            MethodButton(name: method.name, detail: method.detail, action: onChangeMethod)
-                .padding(.top, Space.s)
-
-            Spacer()
-
-            IsolationLeftoverCard()
-                .padding(.bottom, Space.s)
-
-            // Una sola tarjeta: «Mientras estabas fuera» > lo apuntado en la sesión > lo prioritario > sugerencia.
-            if let away = comms.away, !comms.phaseCardVisible {
-                AwayDigestCard(digest: away)
-                    .padding(.bottom, Space.m)
-            } else if let summary = capture.sessionSummary {
-                CaptureSummaryCard(
-                    title: summary.title,
-                    primary: "Organizar ahora",
-                    onPrimary: {
-                        capture.dismissSessionSummary()
-                        capture.inboxRequested = true
-                    },
-                    onLater: { capture.dismissSessionSummary() }
-                )
-                .padding(.bottom, Space.m)
-            } else if !priorities.isEmpty, !comms.phaseCardVisible {
-                PriorityCard(items: priorities)
-                    .padding(.bottom, Space.m)
-            } else {
-                AdaptiveSuggestionCard()
-                    .padding(.bottom, Space.m)
-            }
-
-            let main = MainTask.pick(from: tasks, events: events, mode: modes.mode)
-            if let main {
-                VStack(spacing: 2) {
-                    Text(main.title)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                    if let step = main.firstStep {
-                        Text(step)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.secondaryText)
-                            .lineLimit(1)
-                    }
+                VStack(spacing: Space.s) {
+                    if let main { NextTaskLabel(task: main) }
+                    NextEventLine(events: events)
                 }
-                .multilineTextAlignment(.center)
-                .padding(.bottom, Space.s)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Lo siguiente: \(main.title)")
-            }
+                .padding(.bottom, Space.l)
 
-            Button {
-                start(method, task: main)
-            } label: {
-                Text("Empezar")
-                    .font(.headline)
-                    .foregroundStyle(.black)
-                    .frame(maxWidth: .infinity, minHeight: 36)
-            }
-            .buttonStyle(.glassProminent)
-            .tint(Theme.orange)
-            .controlSize(.large)
+                ClockFace(text: Self.preview(of: method))
+                    .sharedClock("reposo", in: clock, reduceMotion: reduceMotion)
+                    .animation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion), value: method.id)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Duración \(Self.preview(of: method))")
 
-            Button { start(method, task: main, isolated: true) } label: {
-                Label("Aislarme", systemImage: "moon.fill")
-                    .font(.subheadline.weight(.medium))
-                    .frame(maxWidth: .infinity, minHeight: 32)
-            }
-            .buttonStyle(.glass)
-            .controlSize(.large)
-            .padding(.top, Space.s)
-            .accessibilityHint("Empieza la sesión y activa la Concentración con tu atajo")
+                MethodButton(name: method.name, detail: method.detail, action: onChangeMethod)
+                    .padding(.top, Space.m)
 
-            // Para cuando no apetece: cinco minutos y un primer paso.
-            Button(action: onStartNow) {
-                Label("Sin ganas: empezar 5 minutos", systemImage: "figure.walk")
-                    .font(.subheadline.weight(.medium))
-                    .frame(maxWidth: .infinity, minHeight: 32)
+                Spacer(minLength: Space.m)
+
+                IsolationLeftoverCard()
+                    .padding(.bottom, Space.s)
+                IdleCard()
             }
-            .buttonStyle(.glass)
-            .controlSize(.large)
-            .padding(.top, Space.s)
+            .padding(.horizontal, Space.l)
+        } controls: {
+            VStack(spacing: Space.s) {
+                Button {
+                    start(method, task: main)
+                } label: {
+                    Text("Empezar")
+                        .font(.headline)
+                        .foregroundStyle(.black)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Theme.orange)
+                .controlSize(.large)
+
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.s) { alternatives(method, task: main) }
+                    VStack(spacing: Space.s) { alternatives(method, task: main) }
+                }
+            }
         }
-        .padding(.horizontal, Space.l)
-        .padding(.bottom, Space.l)
         .sensoryFeedback(.selection, trigger: library.selectedID)
+    }
+
+    @ViewBuilder
+    private func alternatives(_ method: FocusMethod, task: PlanTask?) -> some View {
+        Button { start(method, task: task, isolated: true) } label: {
+            Self.alternative("Aislarme", systemImage: "moon.fill")
+        }
+        .buttonStyle(.glass)
+        .controlSize(.large)
+        .accessibilityHint("Empieza la sesión y activa la Concentración con tu atajo")
+
+        // Para cuando no apetece: cinco minutos y un primer paso.
+        Button(action: onStartNow) {
+            Self.alternative("5 minutos", systemImage: "figure.walk")
+        }
+        .buttonStyle(.glass)
+        .controlSize(.large)
+        .accessibilityLabel("Sin ganas: empezar 5 minutos")
+    }
+
+    private static func alternative(_ title: String, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.subheadline.weight(.medium))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 32)
     }
 
     private func start(_ method: FocusMethod, task: PlanTask?, isolated: Bool = false) {
@@ -270,16 +320,94 @@ private struct IdleFocusView: View {
     }
 }
 
+/// La tarea con la que empezará la sesión.
+private struct NextTaskLabel: View {
+    let task: PlanTask
+
+    var body: some View {
+        VStack(spacing: Space.xs) {
+            Eyebrow(text: "Lo siguiente", color: Theme.secondaryText)
+            Text(task.title)
+                .font(.title3.weight(.semibold))
+                .lineLimit(2)
+            if let step = task.firstStep {
+                Text(step)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(2)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Lo siguiente: \(task.title)")
+    }
+}
+
+/// Si hay una cita en las próximas dos horas, se ve antes de empezar un bloque.
+private struct NextEventLine: View {
+    let events: [CalendarEvent]
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            let soon = DateInterval(start: context.date, duration: 2 * 3600)
+            let next = SecretaryService.agenda(of: events, in: soon)
+                .filter { !$0.isAllDay && $0.kind != .workBlock && $0.start > context.date }
+                .min { $0.start < $1.start }
+            if let next {
+                Label {
+                    Text("\(next.title) a las \(next.start.formatted(date: .omitted, time: .shortened))")
+                        .lineLimit(2)
+                } icon: {
+                    Image(systemName: "calendar")
+                        .foregroundStyle(next.mode.tint)
+                }
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.white.opacity(0.85))
+                .multilineTextAlignment(.center)
+            }
+        }
+    }
+}
+
+/// Una sola tarjeta: «Mientras estabas fuera» > lo apuntado en la sesión > lo prioritario > una
+/// sugerencia.
+private struct IdleCard: View {
+    @Query(sort: \MessageItem.received, order: .reverse) private var messages: [MessageItem]
+    @State private var comms = CommsCenter.shared
+    @State private var capture = CaptureCenter.shared
+
+    var body: some View {
+        let priorities = comms.items(for: comms.phase, from: messages)
+            .filter { $0.category == .urgent || $0.category == .important }
+        if let away = comms.away, !comms.phaseCardVisible {
+            AwayDigestCard(digest: away)
+        } else if let summary = capture.sessionSummary {
+            CaptureSummaryCard(
+                title: summary.title,
+                primary: "Organizar ahora",
+                onPrimary: {
+                    capture.dismissSessionSummary()
+                    capture.inboxRequested = true
+                },
+                onLater: { capture.dismissSessionSummary() }
+            )
+        } else if !priorities.isEmpty, !comms.phaseCardVisible {
+            PriorityCard(items: priorities)
+        } else {
+            AdaptiveSuggestionCard()
+        }
+    }
+}
+
 // MARK: - Sesión en marcha
 
 private struct ActiveSessionView: View {
     let state: TimerState
-    let onChangeMethod: () -> Void
-    let onContext: () -> Void
-    let onStuck: () -> Void
-    let onAllowed: () -> Void
+    let clock: Namespace.ID
+    let onMore: () -> Void
     let onStopped: (CompletedSession?) -> Void
     @Environment(FocusTimer.self) private var timer
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirmingStop = false
 
     private var nextStep: String? {
@@ -288,120 +416,40 @@ private struct ActiveSessionView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Group {
-                if state.phase.isBreak {
-                    VStack(spacing: Space.s) {
-                        BreakCommsStrip()
-                        CaptureBreakStrip(sessionStart: state.sessionStart)
-                    }
-                } else {
-                    WorkCommsPill()
-                }
-            }
-            .padding(.top, Space.xxl)
-            .animation(Motion.panel, value: state.phase.isBreak)
+        FocusLayout {
+            VStack(spacing: 0) {
+                status
+                    .padding(.top, 68)
 
-            IsolationChip()
-                .padding(.top, Space.s)
+                Spacer(minLength: Space.m)
 
-            Spacer()
-
-            if let task = state.taskTitle {
-                Label(task, systemImage: "square.stack.3d.up.fill")
-                    .font(.headline)
-                    .foregroundStyle(.white.opacity(0.85))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, Space.l)
-                    .padding(.bottom, nextStep == nil ? Space.l : Space.xs)
-                    .accessibilityLabel("Tarea: \(task)")
-            }
-            if let nextStep {
-                Text(nextStep)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryText)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, Space.l)
+                taskLabel
                     .padding(.bottom, Space.l)
-                    .accessibilityLabel("Siguiente paso: \(nextStep)")
-            }
 
-            // En pausa la cifra no cambia: basta con mirar cada minuto.
-            let tick = RefreshPolicy.tickInterval(sessionRunning: !state.isPaused)
-            TimelineView(.periodic(from: RefreshPolicy.tickStart(interval: tick), by: tick)) { context in
-                ZStack {
-                    ProgressRing(progress: state.progress(at: context.date), tint: state.phase.tint, lineWidth: 4)
-                    VStack(spacing: Space.s) {
-                        Eyebrow(text: state.isAwaitingChoice ? "Descanso listo" : state.isPaused ? "En pausa" : state.phase.title, color: state.phase.tint)
-                        Text(state.clockText(at: context.date))
-                            .font(Theme.clock(76))
-                            .foregroundStyle(.white.opacity(state.isPaused ? 0.6 : 1))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                            .contentTransition(.numericText(countsDown: true))
-                        if state.phase.isBreak && !state.isPaused {
-                            BreathingHint(tint: state.phase.tint)
-                        }
-                    }
-                    .padding(Space.xl)
+                clockFace
+                    .sharedClock("sesión", in: clock, reduceMotion: reduceMotion)
+
+                CycleDots(state: state)
+                    .padding(.top, Space.l)
+
+                Button(action: onMore) {
+                    Label("Más", systemImage: "ellipsis")
+                        .font(.subheadline.weight(.medium))
+                        .frame(minHeight: 32)
+                        .padding(.horizontal, Space.s)
                 }
-                .frame(maxWidth: 290, maxHeight: 290)
-                .aspectRatio(1, contentMode: .fit)
-                .accessibilityElement(children: .combine)
+                .buttonStyle(.glass)
+                .padding(.top, Space.m)
+                .accessibilityHint("Siguiente paso, atascos, apps permitidas, música, método y otras secciones")
+
+                Spacer(minLength: Space.m)
             }
-
-            CycleDots(state: state)
-                .padding(.top, Space.l)
-
-            MethodButton(name: state.method.name, action: onChangeMethod)
-                .padding(.top, Space.s)
-
-            HStack(spacing: Space.l) {
-                Button(action: onContext) {
-                    Label(nextStep == nil ? "Siguiente paso" : "Contexto", systemImage: "text.alignleft")
-                }
-                Button(action: onStuck) {
-                    Label("Me he atascado", systemImage: "questionmark.circle")
-                }
-            }
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(Theme.secondaryText)
-            .buttonStyle(.plain)
-            .frame(minHeight: 44)
-            .padding(.top, Space.xs)
-
-            // Ir a Teams, al correo… sin que cuente como distracción. Solo hace falta
-            // concentrándose: en el descanso salir no cuenta.
-            if !state.phase.isBreak {
-                Button(action: onAllowed) {
-                    Label("Apps permitidas", systemImage: "square.grid.2x2")
-                        .font(.footnote.weight(.medium))
-                        .frame(minHeight: 44)
-                }
-                .foregroundStyle(Theme.secondaryText)
-                .buttonStyle(.plain)
-                .disabled(IsolationController.shared.isDeep)
-                AllowedPassChip()
-            }
-
-            Spacer()
-
-            HStack(spacing: Space.xl) {
-                RoundButton(label: "Terminar", systemImage: "stop.fill") { confirmingStop = true }
-                RoundButton(
-                    label: state.isPaused ? "Reanudar" : "Pausar",
-                    systemImage: state.isPaused ? "play.fill" : "pause.fill",
-                    prominent: true, tint: state.phase.tint
-                ) {
-                    timer.togglePause()
-                }
-                RoundButton(label: state.skipLabel, systemImage: state.skipSymbol) { timer.skip() }
-            }
+            .padding(.horizontal, Space.l)
+            .animation(Motion.adaptive(Motion.panel, reduceMotion: reduceMotion), value: state.phase)
+            .animation(Motion.adaptive(Motion.quick, reduceMotion: reduceMotion), value: state.isPaused)
+        } controls: {
+            controls
         }
-        .padding(.horizontal, Space.l)
-        .padding(.bottom, Space.l)
         .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: state.isPaused)
         .confirmationDialog("¿Terminar la sesión?", isPresented: $confirmingStop, titleVisibility: .visible) {
             Button("Terminar", role: .destructive) {
@@ -410,6 +458,73 @@ private struct ActiveSessionView: View {
             }
         } message: {
             Text("Se guardará en tu progreso si llevas más de un minuto concentrado.")
+        }
+    }
+
+    /// Lo que hay que ver sin buscarlo: los mensajes que pueden interrumpir, el aislamiento real
+    /// y el pase en vigor.
+    private var status: some View {
+        VStack(spacing: Space.s) {
+            if state.phase.isBreak {
+                BreakCommsStrip()
+                CaptureBreakStrip(sessionStart: state.sessionStart)
+            } else {
+                WorkCommsPill()
+            }
+            IsolationChip()
+            if !state.phase.isBreak {
+                AllowedPassChip()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var taskLabel: some View {
+        let step = nextStep
+        VStack(spacing: Space.xs) {
+            if let title = state.taskTitle {
+                Text(title)
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(2)
+                    .accessibilityLabel("Tarea: \(title)")
+            }
+            if let step {
+                Text(step)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(2)
+                    .accessibilityLabel("Siguiente paso: \(step)")
+            }
+        }
+        .multilineTextAlignment(.center)
+        .contentTransition(.opacity)
+    }
+
+    private var clockFace: some View {
+        // En pausa la cifra no cambia: basta con mirar cada minuto.
+        let tick = RefreshPolicy.tickInterval(sessionRunning: !state.isPaused)
+        return TimelineView(.periodic(from: RefreshPolicy.tickStart(interval: tick), by: tick)) { context in
+            ClockFace(
+                text: state.clockText(at: context.date), progress: state.progress(at: context.date),
+                tint: state.phase.tint, isDimmed: state.isPaused,
+                label: state.isAwaitingChoice ? "Descanso listo" : state.isPaused ? "En pausa" : state.phase.title,
+                breathes: state.phase.isBreak && !state.isPaused
+            )
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: Space.xl) {
+            RoundButton(label: "Terminar", systemImage: "stop.fill") { confirmingStop = true }
+            RoundButton(
+                label: state.isPaused ? "Reanudar" : "Pausar",
+                systemImage: state.isPaused ? "play.fill" : "pause.fill",
+                prominent: true, tint: state.phase.tint
+            ) {
+                timer.togglePause()
+            }
+            RoundButton(label: state.skipLabel, systemImage: state.skipSymbol) { timer.skip() }
         }
     }
 }

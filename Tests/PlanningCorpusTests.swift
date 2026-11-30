@@ -69,6 +69,9 @@ private let understood: [Phrase] = [
     Phrase("Médico mañana a las 8 de la mañana, 20 min", "Médico", at(3, 8), 20, .personal),
     Phrase("Clase de inglés el martes de 19 a 20", "Clase de inglés", at(8, 19), 60, nil),
     Phrase("Fiesta el sábado de 22:00 a 02:00 del día siguiente", "Fiesta", at(5, 22), 240, .personal),
+    Phrase("Taller el sábado de 17:00 a 7:00", "Taller", at(5, 17), 120, nil),
+    // Las 24:00 se guardan como las 23:59, para no pasar al día siguiente.
+    Phrase("Guardia el sábado de 17:00 a 24:00", "Guardia", at(5, 17), 419, nil),
     Phrase("Café con Pablo mañana a las 5 de la tarde, una hora y media", "Café con Pablo", at(3, 17), 90, nil),
     Phrase("Tengo pádel esta tarde a las 7, 1 h", "Pádel", at(2, 19), 60, .personal),
     Phrase("Visita del fontanero el martes a las 12:30, tres cuartos de hora", "Visita del fontanero", at(8, 12, 30), 45, nil),
@@ -99,7 +102,8 @@ private let rejected: [String] = [
     "Cena el sábado a las 9, 2 h", "Vuelo el lunes a las 6, 2 h", "Reunión ayer a las 10, 1 h",
     "Dentista el martes 9 a las 17:00, 1 h", "Dentista hoy a las 9:00, 1 h", "Reunión dentro de dos horas",
     "Reunión el 31 de febrero a las 10:00, 1 h", "Reunión el jueves a las 25:00, 1 h",
-    "Reunión el jueves de 12:00 a 10:00", "Reunión sobre las 10 mañana, 1 h",
+    "Reunión el jueves de 12:00 a 10:00", "Reunión el día siguiente a las 10:00, 1 h",
+    "Cena del día siguiente a las 21:00, 1 h", "Reunión sobre las 10 mañana, 1 h",
 ]
 
 @Suite("Frases de planificación")

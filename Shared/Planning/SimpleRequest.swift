@@ -105,7 +105,9 @@ struct SimpleRequest: Equatable, Sendable {
             title: result.title, stated: stated, inferred: ProfileDefaults.obviousMode(result.title), profile: profile
         )
         if let times = result.times(calendar: calendar), times.start > now, EventSchedule.issue(times) == nil {
-            result.isCertain = !doubts
+            // «De 17:00 a 7» acaba a las 19:00; «de 12:00 a 10:00», mejor se pregunta.
+            let movedEnd = result.endMinute.map { min($0, 24 * 60 - 1) != EventSchedule.minuteOfDay(times.end, calendar: calendar) } ?? false
+            result.isCertain = !doubts && !(movedEnd && times.minutes > 6 * 60)
         }
         return result
     }
@@ -215,7 +217,9 @@ struct SimpleRequest: Equatable, Sendable {
         let hints = RequestIntent.hints(text)
         guard !hints.changes, !hints.conditions, !hints.reorganize, RequestCheck.expectedNewItems(in: text) == nil,
               !RequestCheck.saysRepeat(text), !RequestCheck.saysAllDay(text) else { return false }
-        return Set(ProposalText.words(text)).isDisjoint(with: doubtWords)
+        // «Hasta las 2 del día siguiente» ya se entiende como hora de fin.
+        let words = ProposalText.words(replace(#"\bdel\s+d[ií]a\s+siguiente\b"#, in: text, with: " "))
+        return Set(words).isDisjoint(with: doubtWords)
     }
 
     private static let doubtWords: Set<String> = [

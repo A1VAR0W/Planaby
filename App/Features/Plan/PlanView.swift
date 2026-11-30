@@ -322,15 +322,7 @@ struct PlanView: View {
                         .contentShape(.rect)
                         .onTapGesture { openTask = task }
                         .accessibilityAddTraits(.isButton)
-                    Button { complete(task) } label: {
-                        Image(systemName: "checkmark.circle")
-                            .font(.title2)
-                            .foregroundStyle(Theme.orange)
-                            .frame(width: 44, height: 44)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.pressable)
-                    .accessibilityLabel("Marcar «\(task.title)» como hecha")
+                    DoneButton(title: task.title) { complete(task) }
                 }
                 .padding(.leading, Space.m)
                 .padding(.trailing, Space.s)
@@ -1079,5 +1071,33 @@ private struct TaskRow: View {
         }
         .padding(.vertical, Space.xs)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// El círculo se marca y, al verse marcado, la tarea se va.
+private struct DoneButton: View {
+    let title: String
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isDone = false
+
+    var body: some View {
+        Button {
+            guard !isDone else { return }
+            withAnimation(Motion.adaptive(Motion.quick, reduceMotion: reduceMotion)) {
+                isDone = true
+            } completion: {
+                action()
+            }
+        } label: {
+            Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
+                .font(.title2)
+                .foregroundStyle(Theme.orange)
+                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel("Marcar «\(title)» como hecha")
     }
 }

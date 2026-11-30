@@ -294,10 +294,6 @@ struct MiniPlayer: View {
         .padding(.trailing, Space.xs)
         .frame(minHeight: 44)
         .glassEffect(.regular.interactive(), in: .capsule)
-        .task {
-            await spotify.connectRemote()
-            await spotify.watch()
-        }
     }
 }
 
