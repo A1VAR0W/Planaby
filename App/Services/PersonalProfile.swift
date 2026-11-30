@@ -20,9 +20,15 @@ final class PersonalProfile {
     private static let key = "focusProfile"
 
     private init() {
-        profile = AppGroup.defaults.data(forKey: Self.key)
-            .flatMap { try? JSONDecoder().decode(FocusProfile.self, from: $0) } ?? FocusProfile()
+        profile = Self.stored()
     }
+
+    private static func stored() -> FocusProfile {
+        AppGroup.defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(FocusProfile.self, from: $0) } ?? FocusProfile()
+    }
+
+    /// Tras restaurar una copia: si no, el siguiente cambio guardaría el perfil anterior.
+    func reload() { profile = Self.stored() }
 
     var shouldOfferInterview: Bool { profile.shouldOfferInterview }
 

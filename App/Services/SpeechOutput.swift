@@ -51,11 +51,14 @@ final class SpeechOutput {
     private func finish() {
         guard let current else { return }
         self.current = nil
-        let session = AVAudioSession.sharedInstance()
-        try? session.setActive(false, options: .notifyOthersOnDeactivation)
-        if let previous = previousAudio {
-            try? session.setCategory(previous.category, mode: previous.mode, options: previous.options)
-            previousAudio = nil
+        let previous = previousAudio
+        previousAudio = nil
+        if !PhaseAlertPlayer.shared.releasesAudioLater() {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            if let previous {
+                try? session.setCategory(previous.category, mode: previous.mode, options: previous.options)
+            }
         }
         current.finish.resume()
     }

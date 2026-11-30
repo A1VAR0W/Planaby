@@ -193,12 +193,14 @@ final class SpeechCapture {
     private func stopAudio() {
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
+        let previous = previousAudio
+        previousAudio = nil
+        guard !PhaseAlertPlayer.shared.releasesAudioLater() else { return }
         let session = AVAudioSession.sharedInstance()
         try? session.setActive(false, options: .notifyOthersOnDeactivation)
         // El micrófono queda libre y el audio vuelve a como estaba (p. ej. los avisos de fase).
-        if let previous = previousAudio {
+        if let previous {
             try? session.setCategory(previous.category, mode: previous.mode, options: previous.options)
-            previousAudio = nil
         }
     }
 
