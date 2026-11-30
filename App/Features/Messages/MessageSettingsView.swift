@@ -2,7 +2,6 @@ import SwiftUI
 
 /// Ajustes › Aislamiento y avisos › Filtro de mensajes: avisos, la automatización de Mensajes y la cuenta de correo.
 struct MessageSettingsView: View {
-    @Environment(\.openURL) private var openURL
     @AppStorage(MessageTriage.Keys.notifyLevel) private var notifyLevel = 1
     @State private var comms = CommsCenter.shared
     @State private var host = MailAccount.presets[0].host
@@ -30,11 +29,7 @@ struct MessageSettingsView: View {
                 Toggle(isOn: $comms.settings.priorityUrgentBypass) {
                     Label("Dejar pasar lo urgente de prioritarios", systemImage: "person.crop.circle.badge.exclamationmark")
                 }
-                NavigationLink {
-                    FocusModeGuideView()
-                } label: {
-                    Label("Configurar la Concentración Trabajo", systemImage: "moon.fill")
-                }
+                GuideLink(guide: .focusMode)
             } footer: {
                 Text("Qué apps son de trabajo o excepción se elige en «Mis apps». Concentrándote solo ves lo importante de ellas; lo personal espera al descanso. Lo que puede esperar y lo irrelevante nunca avisan. Planaby no puede silenciar las notificaciones de otras apps: eso lo hace la Concentración Trabajo del iPhone; la guía de arriba explica cómo dejar pasar Teams y Outlook y callar lo personal.")
             }
@@ -57,20 +52,7 @@ struct MessageSettingsView: View {
             }
 
             Section {
-                DisclosureGroup {
-                    VStack(alignment: .leading, spacing: Space.s) {
-                        Step(number: 1, text: "Atajos › Automatización › Nueva › Mensaje. Elige remitentes (o cualquiera) y «Ejecutar inmediatamente».")
-                        Step(number: 2, text: "Añade la acción de Planaby «Filtrar mensaje»: en Mensaje pon la Entrada del atajo y en Remitente, el remitente del mensaje.")
-                        Step(number: 3, text: "Listo: Apple Intelligence lo clasifica en el iPhone y Planaby solo te avisa si importa.")
-                    }
-                    .padding(.vertical, Space.xs)
-                    Button("Abrir Atajos") {
-                        if let url = URL(string: "shortcuts://") { openURL(url) }
-                    }
-                    .disabled(IsolationController.shared.isDeep)
-                } label: {
-                    Label("iMessage y SMS", systemImage: "message")
-                }
+                GuideLink(guide: .messages)
             } footer: {
                 Text("iOS no deja a otras apps leer tus mensajes: los pasa la automatización, uno a uno, y nada sale del iPhone.")
             }
@@ -84,14 +66,16 @@ struct MessageSettingsView: View {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(Theme.orange)
                     }
+                    GuideLink(guide: .mailCheck)
                     Button("Desconectar", role: .destructive) { confirmingDisconnect = true }
                 } header: {
                     Text("Correo")
                 } footer: {
-                    Text("Planaby mira los correos sin leer al abrirse (como mucho cada 10 minutos) y al deslizar en la bandeja, sin marcarlos como leídos. Para comprobar también con la app cerrada: Atajos › Automatización › Hora del día › cada hora › «Comprobar correo».")
+                    Text("Planaby mira los correos sin leer al abrirse (como mucho cada 10 minutos) y al deslizar en la bandeja, sin marcarlos como leídos.")
                 }
             } else {
                 Section {
+                    GuideLink(guide: .mailPassword)
                     Picker("Proveedor", selection: $host) {
                         ForEach(MailAccount.presets, id: \.host) { preset in
                             Text(preset.name).tag(preset.host)
@@ -127,7 +111,7 @@ struct MessageSettingsView: View {
                 } header: {
                     Text("Correo (IMAP)")
                 } footer: {
-                    Text("Usa una contraseña de aplicación, no la normal: en Gmail, Cuenta de Google › Seguridad › Contraseñas de aplicaciones; en iCloud, account.apple.com › Contraseñas específicas de apps. Se guarda en el Llavero del iPhone. Las cuentas de Microsoft 365 del trabajo suelen tener IMAP bloqueado.")
+                    Text("Usa una contraseña de aplicación, no la normal: la guía explica cómo crearla. Se guarda en el Llavero del iPhone.")
                 }
             }
         }
@@ -151,24 +135,5 @@ struct MessageSettingsView: View {
         } catch {
             connectError = error.localizedDescription
         }
-    }
-}
-
-private struct Step: View {
-    let number: Int
-    let text: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Text("\(number)")
-                .font(.caption.weight(.bold).monospacedDigit())
-                .foregroundStyle(.black)
-                .frame(width: 20, height: 20)
-                .background(Theme.orange, in: .circle)
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(Theme.secondaryText)
-        }
-        .accessibilityElement(children: .combine)
     }
 }

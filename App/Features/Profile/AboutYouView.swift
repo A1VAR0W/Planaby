@@ -783,7 +783,7 @@ private struct ChoiceCard: View {
 }
 
 /// Opciones cortas, una al lado de otra. La marca acompaña al color.
-private struct ChipGrid<Item: Hashable>: View {
+struct ChipGrid<Item: Hashable>: View {
     let items: [Item]
     let title: (Item) -> String
     let isSelected: (Item) -> Bool

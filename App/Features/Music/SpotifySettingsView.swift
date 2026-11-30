@@ -4,7 +4,6 @@ import SwiftUI
 /// Ajustes › Música › Spotify: crear la app gratuita de Spotify, pegar su Client ID y conectar.
 struct SpotifySettingsView: View {
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
-    @Environment(\.openURL) private var openURL
     @AppStorage(SpotifyController.Keys.clientID) private var clientID = ""
     @State private var connecting = false
     @State private var error: String?
@@ -40,23 +39,9 @@ struct SpotifySettingsView: View {
                 .task { await spotify.refresh() }
             } else {
                 Section {
-                    VStack(alignment: .leading, spacing: Space.s) {
-                        Step(number: 1, text: "Abre developer.spotify.com/dashboard con tu cuenta de Spotify y pulsa «Create app».")
-                        Step(number: 2, text: "Nombre: Planaby. En Redirect URIs añade exactamente: \(SpotifyController.redirectURI)")
-                        Step(number: 3, text: "Marca «iOS» y pon como Bundle ID exactamente: \(Self.bundleID) (SideStore le añade tu Team ID). «Web API» es opcional (mira abajo). Acepta y guarda.")
-                        Step(number: 4, text: "En Settings copia el «Client ID» y pégalo aquí debajo.")
-                    }
-                    .padding(.vertical, Space.xs)
-                    Button("Abrir el panel de Spotify") {
-                        if let url = URL(string: "https://developer.spotify.com/dashboard") { openURL(url) }
-                    }
-                    .disabled(IsolationController.shared.isDeep)
-                    Button("Copiar la Redirect URI") { UIPasteboard.general.string = SpotifyController.redirectURI }
-                    Button("Copiar el Bundle ID") { UIPasteboard.general.string = Self.bundleID }
-                } header: {
-                    Text("Una sola vez")
+                    GuideLink(guide: .spotify)
                 } footer: {
-                    Text("Es gratis y no usa ningún App ID de tu cuenta de Apple. El Client ID no es secreto; la sesión se guarda en el Llavero del iPhone.")
+                    Text("Se hace una sola vez y es gratis. Al final tendrás el Client ID para pegarlo aquí debajo.")
                 }
 
                 Section {
@@ -101,7 +86,7 @@ struct SpotifySettingsView: View {
     }
 
     /// El identificador real de la app instalada (SideStore añade el Team ID al final).
-    private static let bundleID = Bundle.main.bundleIdentifier ?? "com.alvaro.planaby"
+    static let bundleID = Bundle.main.bundleIdentifier ?? "com.alvaro.planaby"
 
     private func connect() async {
         guard let url = spotify.authorizationURL() else { return }
@@ -117,25 +102,6 @@ struct SpotifySettingsView: View {
             return
         } catch {
             self.error = error.localizedDescription
-        }
-    }
-}
-
-private struct Step: View {
-    let number: Int
-    let text: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Text("\(number)")
-                .font(.caption.weight(.bold).monospacedDigit())
-                .foregroundStyle(.black)
-                .frame(width: 20, height: 20)
-                .background(Theme.orange, in: .circle)
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(Theme.secondaryText)
-                .textSelection(.enabled)
         }
     }
 }

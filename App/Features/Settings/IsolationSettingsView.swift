@@ -59,29 +59,8 @@ struct IsolationSettingsView: View {
 
     private var prepareSection: some View {
         Section {
-            NavigationLink {
-                FocusModeGuideView()
-            } label: {
-                step("Concentración y filtro", "moon.fill", checked("Pruébalo", IntentLog.last(.focusFilter)?.date))
-            }
-            DisclosureGroup {
-                VStack(alignment: .leading, spacing: Space.s) {
-                    Text("En Atajos, crea dos atajos con estos nombres exactos:")
-                    Text("«\(IsolationShortcut.enter.rawValue)»: acción «Definir modo de concentración», activar Trabajo hasta que se desactive.")
-                    Text("«\(IsolationShortcut.exit.rawValue)»: la misma acción, desactivar Trabajo.")
-                    Text("«Aislarme» abre el primero. Al terminar en la app, el segundo se abre solo si la Concentración la encendió «Aislarme». Si cambias el nombre de un atajo, Planaby no podrá abrirlo.")
-                }
-                .font(.subheadline)
-                .foregroundStyle(Theme.secondaryText)
-                .padding(.vertical, Space.xs)
-            } label: {
-                step("Dos atajos", "square.2.layers.3d", "Hazlo tú")
-            }
-            NavigationLink {
-                FocusModeGuideView()
-            } label: {
-                step("Apps y personas que pueden sonar", "person.2", "Hazlo tú")
-            }
+            GuideLink(guide: .focusMode)
+            GuideLink(guide: .isolation)
             if notifications == .notDetermined {
                 Button {
                     Task {
@@ -99,18 +78,11 @@ struct IsolationSettingsView: View {
             } label: {
                 step("Recoger notificaciones (opcional, iOS 27)", "bell.badge", checked("Pruébalo", IntentLog.last(.filter)?.date))
             }
-            NavigationLink {
-                BlockSetupView()
-            } label: {
-                step(
-                    "Frenar las apps que evito (opcional)", "wand.and.stars",
-                    checked("Pruébalo", lastTrigger > 0 ? Date(timeIntervalSince1970: lastTrigger) : nil)
-                )
-            }
+            GuideLink(guide: .block)
         } header: {
             Text("Preparar mi iPhone")
         } footer: {
-            Text("«Comprobado» significa que ha llegado una señal real, no que siga puesto hoy. «Hazlo tú»: iOS no deja comprobarlo.")
+            Text("Las dos primeras bastan para empezar. «Última señal» es la última que llegó de verdad, no que siga puesto hoy.")
         }
     }
 
@@ -134,7 +106,7 @@ struct IsolationSettingsView: View {
         } footer: {
             Text(leaveGuard
                 ? "Planaby no bloquea apps. Si sales más de \(LeaveGuard.minutes(TimeInterval(leaveGrace))) mientras te concentras, te avisa para volver"
-                    + (leaveStrict ? " y ese rato no cuenta." : ".") + " Las apps permitidas se abren desde Enfoque y no cuentan."
+                    + (leaveStrict ? " y ese rato no cuenta." : ".") + " Las apps permitidas se abren desde Más, en la sesión, y no cuentan."
                 : "Los avisos al salir de Planaby están apagados.")
         }
     }
@@ -148,22 +120,11 @@ struct IsolationSettingsView: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(Theme.orange)
             }
-            Text("Acceso Guiado deja el iPhone solo en Planaby. Se activa siempre a mano: Planaby no puede hacerlo.")
-                .font(.subheadline)
-            DisclosureGroup("Cómo entrar y salir") {
-                VStack(alignment: .leading, spacing: Space.s) {
-                    Text("Prepararlo: Ajustes de iOS › Accesibilidad › Acceso Guiado. Actívalo y pon un código que recuerdes en «Ajustes de código».")
-                    Text("Entrar: abre Planaby, pulsa tres veces el botón lateral y toca «Iniciar». Si aparece una lista, elige «Acceso Guiado».")
-                    Text("Salir: pulsa tres veces el botón lateral, escribe el código y toca «Finalizar».")
-                }
-                .font(.subheadline)
-                .foregroundStyle(Theme.secondaryText)
-                .padding(.vertical, Space.xs)
-            }
+            GuideLink(guide: .guidedAccess)
         } header: {
             Text("Aislamiento profundo (opcional)")
         } footer: {
-            Text("Mientras está activo, Planaby no ofrece abrir otras apps.")
+            Text("Acceso Guiado deja el iPhone solo en Planaby. Se activa siempre a mano.")
         }
     }
 

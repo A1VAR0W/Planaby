@@ -42,14 +42,9 @@ struct ExternalCalendarsView: View {
             }
 
             Section {
-                HowToStep(number: 1, text: "Entra en outlook.office.com desde un navegador (también vale en el ordenador).")
-                HowToStep(number: 2, text: "Configuración (⚙) › Calendario › Calendarios compartidos.")
-                HowToStep(number: 3, text: "En «Publicar un calendario», elige Calendario y «Puede ver todos los detalles» (o «Puede ver cuándo estoy ocupado» si prefieres no compartir títulos), y pulsa Publicar.")
-                HowToStep(number: 4, text: "Copia el enlace ICS y pégalo en «Añadir calendario de Outlook».")
-            } header: {
-                Text("Cómo conseguir el enlace")
+                GuideLink(guide: .outlook)
             } footer: {
-                Text("Las reuniones de Teams están en ese calendario, así que llegan solas. Si no aparece «Publicar un calendario», tu empresa lo tiene desactivado. Trata el enlace como una contraseña: quien lo tenga puede ver tu calendario; en Outlook puedes dejar de publicarlo cuando quieras.")
+                Text("Explica cómo conseguir el enlace. Trátalo como una contraseña: quien lo tenga puede ver tu calendario.")
             }
 
             Section {
@@ -139,22 +134,6 @@ private struct SubscriptionRow: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-private struct HowToStep: View {
-    let number: Int
-    let text: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.m) {
-            Text("\(number)")
-                .font(.subheadline.weight(.bold).monospacedDigit())
-                .foregroundStyle(Theme.orange)
-                .frame(width: 20)
-            Text(text)
-                .font(.subheadline)
-        }
     }
 }
 
