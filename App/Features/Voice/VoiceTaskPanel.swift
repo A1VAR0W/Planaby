@@ -422,24 +422,6 @@ private struct ProposalLine: View {
     }
 }
 
-/// Botón de micrófono para añadir por voz.
-struct VoiceButton: View {
-    var compact = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "mic.fill")
-                .font(.system(size: compact ? 16 : 18, weight: .semibold))
-                .frame(width: 44, height: 44)
-        }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
-        .accessibilityLabel("Añadir por voz")
-        .accessibilityHint("Dicta una tarea o una cita")
-    }
-}
-
 extension VoiceTaskFlow: Identifiable {
     nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
 }

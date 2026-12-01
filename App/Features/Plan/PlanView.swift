@@ -627,11 +627,11 @@ private struct PlacementAlerts: ViewModifier {
     }
 }
 
-/// «Ahora empieza a las 10:15 · Deshacer». Se va sola; con VoiceOver, tarda más.
+/// «Ahora empieza a las 10:15 · Deshacer». Se cierra con su botón o al cabo de un rato: más tarde
+/// podría pisar un cambio hecho en otro sitio.
 private struct UndoBar: View {
     let step: UndoStep
     let onClose: () -> Void
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     var body: some View {
         HStack(spacing: Space.m) {
@@ -646,12 +646,21 @@ private struct UndoBar: View {
             .foregroundStyle(Theme.orange)
             .frame(minHeight: 44)
             .buttonStyle(.pressable)
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.pressable)
+            .accessibilityLabel("Cerrar")
         }
-        .padding(.horizontal, Space.m)
+        .padding(.leading, Space.m)
         .glassEffect(.regular, in: .capsule)
         .padding(.horizontal, Space.m)
         .task {
-            try? await Task.sleep(for: .seconds(voiceOver ? 30 : 7))
+            try? await Task.sleep(for: .seconds(30))
             if !Task.isCancelled { onClose() }
         }
     }

@@ -78,7 +78,7 @@ struct FocusView: View {
         .toolbarVisibility(.hidden, for: .navigationBar)
         .toolbarVisibility(isRunning ? .hidden : .visible, for: .tabBar)
         .animation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion), value: isRunning)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         .sheet(item: $sheet) { sheet in
             NavigationStack { content(of: sheet) }
         }

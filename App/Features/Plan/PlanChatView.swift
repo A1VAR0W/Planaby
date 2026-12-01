@@ -494,6 +494,8 @@ private struct RememberCard: View {
         .padding(.horizontal, Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: .rect(cornerRadius: 20))
+        // Opaco: el chat pasa por debajo.
+        .background(.black, in: .rect(cornerRadius: 20))
         .padding(.horizontal, Space.m)
         .sensoryFeedback(.impact(weight: .light), trigger: question)
     }

@@ -452,7 +452,8 @@ private struct TimelineBlock: View {
         .clipShape(.rect(cornerRadius: 12))
         .contentShape(.rect(cornerRadius: 12))
         .contentShape(.dragPreview, .rect(cornerRadius: 12))
-        .opacity(row.times.end <= now ? 0.6 : 1)
+        // Con menos, la hora no llega a 4,5:1 de contraste.
+        .opacity(row.times.end <= now ? 0.8 : 1)
     }
 
     private var spoken: String {

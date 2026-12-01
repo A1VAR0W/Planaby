@@ -106,8 +106,8 @@ Las animaciones de toda la app salen de los mismos tokens: `MotionTiming` (tiemp
 
 ## Plan, Progreso y Ajustes durante la sesión
 
-- El botón de cuadrícula abre un menú con Plan, Progreso y Ajustes. Está en Enfoque mientras corre
-  la sesión, y en la barra del escritorio.
+- Plan, Progreso y Ajustes están en «Más» (en Enfoque, durante la sesión) y en el botón de
+  cuadrícula de la barra del escritorio.
 - Solo cambia de pestaña:
   - el temporizador, la Live Activity y la Dynamic Island siguen igual;
   - no hay un segundo motor de tiempo.
@@ -179,7 +179,7 @@ La isla y la pantalla bloqueada son dos tamaños del mismo diseño que el escrit
    4. Comprueba que no hay dos sonidos.
    5. Repite con el modo silencio: no debe sonar, solo vibrar.
 5. **Navegación**
-   1. Durante la sesión, abre la cuadrícula › Plan, luego Progreso, luego Ajustes.
+   1. Durante la sesión, abre «Más» (en el escritorio, la cuadrícula) › Plan, luego Progreso, luego Ajustes.
    2. Vuelve a Enfoque: el tiempo sigue y la Live Activity no se ha reiniciado.
 6. **Live Activity**
    1. Bloquea el iPhone: comprueba concentración, pausa (desde el botón), descanso y fase
