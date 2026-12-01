@@ -42,7 +42,8 @@ tocar y respetan «Reducir movimiento». El cristal se queda para los controles.
   escuchar: el micrófono lo espera y no se enciende si cancelas. Si el aviso empieza con la
   secretaria o «Añadir por voz» ya escuchando, puede no oírse.
 - **Copias:** se guardan más ajustes y, al restaurar, se releen el perfil y el filtro de mensajes.
-- **Correo:** si lo desconectas mientras se comprueba, la cuenta ya no vuelve a aparecer.
+- **Correo y calendarios suscritos:** si los cambias o quitas mientras se actualizan, se respeta lo
+  que hayas hecho.
 - **Spotify:** sigue conectado aunque su botón esté en «Más».
 - **Lectura:** mejor contraste en lo pasado, texto más grande en Enfoque, tarjeta de recordar opaca
   y «Deshacer» con 30 segundos y botón de cerrar. VoiceOver anuncia más filas como botones.
@@ -202,6 +203,12 @@ of rows are announced as buttons, and one card no longer uses glass. I checked e
 or cancels listening. Closing a panel during the wait could have turned the microphone on, so
 cancelling now prevents that. The last phrase is also cleared first, so it can't show during the
 wait. This has no automated test, because it needs a real microphone.
+
+I then read more of the older code: saved data, backups, reminders, plan saving, the timer, leaving
+the app, phase notifications, the Live Activity, widgets, mail and outside calendars. I found and
+fixed two bugs. A mail check could bring back an account you had just disconnected. A calendar
+download could undo a change you made while it ran. Neither has an automated test, because both
+need a real connection.
 
 Verdict: Ship, if the final build and all tests pass.
 Lean: the unused button is gone; a few more lines are possible with finding 3.
