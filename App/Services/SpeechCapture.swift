@@ -67,6 +67,8 @@ final class SpeechCapture {
     /// la sesión de concentración.
     func listen(keepingMusic: Bool = false) async throws -> String {
         guard !isListening else { return "" }
+        // Ya, y no al encender el micrófono: mientras se espera se vería la frase anterior.
+        transcript = ""
         guard await Self.authorize() else { throw Failure.denied }
         // Después del permiso: su aviso deja la app inactiva, y eso también cancela la captura rápida.
         let before = cancellations
@@ -100,7 +102,6 @@ final class SpeechCapture {
         }
 
         self.request = request
-        transcript = ""
         committed = ""
         partial = ""
         level = 0
