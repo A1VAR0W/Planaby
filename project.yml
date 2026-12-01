@@ -75,8 +75,8 @@ targets:
               - planaby
         LSApplicationQueriesSchemes:
           - spotify
-        NSMicrophoneUsageDescription: Planaby usa el micrófono para que añadas tareas y citas dictándolas.
-        NSSpeechRecognitionUsageDescription: Planaby convierte lo que dictas en texto para crear tareas y citas.
+        NSMicrophoneUsageDescription: Planaby usa el micrófono para que hables con la secretaria y dictes tareas y citas.
+        NSSpeechRecognitionUsageDescription: Planaby convierte lo que dices en texto para contestarte y crear tareas y citas.
         NSCalendarsFullAccessUsageDescription: Planaby lee los calendarios que elijas para no colocar bloques encima de tus citas.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -154,6 +154,12 @@ targets:
       - Shared/Planning/LocalPlanningPrompt.swift
       - Shared/Planning/PlanReadingCheck.swift
       - Shared/Planning/OverlapNotice.swift
+      - Shared/Planning/Secretary.swift
+      - Shared/Planning/FocusProfile.swift
+      - Shared/Planning/ProfileDefaults.swift
+      - Shared/Planning/InterviewPage.swift
+      - Shared/Planning/SimpleRequest.swift
+      - Shared/Planning/DayLayout.swift
       - Shared/Design/MotionTiming.swift
       - Shared/Design/SunsetMotion.swift
       - Shared/Engine/RefreshPolicy.swift

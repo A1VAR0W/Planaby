@@ -26,8 +26,8 @@ final class SystemVolume {
     /// Spotify; activarla es lo que hace que iOS informe del volumen al momento.
     func start() {
         let session = AVAudioSession.sharedInstance()
-        // Mientras se dicta la sesión es de grabación: no se toca.
-        if session.category != .playAndRecord, session.category != .record {
+        // Mientras se dicta o habla la secretaria (`.playback`), la sesión no se toca.
+        if ![.playAndRecord, .record, .playback].contains(session.category) {
             try? session.setCategory(.ambient, options: [.mixWithOthers])
             try? session.setActive(true)
         }

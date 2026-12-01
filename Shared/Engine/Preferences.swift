@@ -21,6 +21,8 @@ enum Preferences {
 
     // Solo la app: pestaña Plan
     static let planShowsMonth = "planShowsMonth"
+    /// La agenda del día como lista en vez de por horas.
+    static let planShowsList = "planShowsList"
 
     static let defaultDailyGoal = 120
 

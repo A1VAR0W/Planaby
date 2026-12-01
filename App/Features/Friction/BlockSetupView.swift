@@ -1,18 +1,12 @@
 import SwiftUI
 
-/// Configurar el bloqueo en tres pasos: elegir las apps en «Mis apps», crear una sola automatización en
-/// Atajos (la acción de Planaby ya lleva la app puesta) y comprobar que funciona.
-///
-/// iOS no deja que una app cree automatizaciones por su cuenta, así que el paso de Atajos
-/// lo tiene que hacer la persona; aquí se reduce a tocar, sin escribir nada.
+/// Cómo frenan las apps que se evitan: cuándo, cuánto y por app. La automatización de Atajos, en su guía.
 struct BlockSetupView: View {
     @AppStorage(FrictionGuard.Keys.apps) private var appsRaw = ""
-    @AppStorage(FrictionGuard.Keys.lastTrigger) private var lastTrigger: Double = 0
     @AppStorage(FrictionGuard.Keys.enabled) private var blocksApps = true
     @AppStorage(FrictionGuard.Keys.scope) private var frictionScope = FrictionScope.focus.rawValue
     @AppStorage(FrictionGuard.Keys.intensity) private var intensityRaw = FrictionIntensity.balanced.rawValue
     @State private var rules = FrictionGuard.rules
-    @Environment(\.openURL) private var openURL
 
     private var intensity: FrictionIntensity { FrictionIntensity(rawValue: intensityRaw) ?? .balanced }
 
@@ -20,77 +14,17 @@ struct BlockSetupView: View {
         appsRaw.split(separator: ",").compactMap { BlockableApp(rawValue: String($0)) }
     }
 
-    private var names: String {
-        let list = chosen.map(\.name)
-        guard list.count > 1 else { return list.first ?? "las apps que te distraen" }
-        return list.dropLast().joined(separator: ", ") + " y " + (list.last ?? "")
-    }
-
-    /// La acción que hay que tocar en Atajos.
-    private var actionName: String {
-        chosen.count == 1 ? "Bloquear \(chosen[0].name)" : "Bloquear la app que se abre"
-    }
-
     var body: some View {
         Form {
             Section {
-                Text("Opcional. Sin esto Planaby ya te avisa si sales de la app mientras te concentras. Con una automatización de Atajos, además, te frena con una pausa para respirar al abrir las apps que elijas.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-
-            Section {
-                Text(chosen.isEmpty ? "Ninguna todavía" : names)
-            } header: {
-                Text("1 · Qué apps te distraen")
-            } footer: {
-                Text("Se eligen en «Mis apps», con «Evitar». Si la tuya no está, elige cualquiera y en Atajos marca la tuya: Planaby te frenará igual.")
-            }
-
-            Section {
-                VStack(alignment: .leading, spacing: Space.s) {
-                    Step(number: 1, text: "Pulsa «Abrir Atajos», ve a la pestaña «Automatización» y toca «+».")
-                    Step(number: 2, text: "Elige «App», marca \(names), deja «Se abre» y elige «Ejecutar inmediatamente». Pulsa «Siguiente».")
-                    Step(number: 3, text: "Toca «Nueva automatización en blanco», busca «Bloquear» y toca «\(actionName)» de Planaby. No hay que escribir nada más.")
-                }
-                .padding(.vertical, Space.xs)
-                Button {
-                    if let url = URL(string: "shortcuts://") { openURL(url) }
-                } label: {
-                    Label("Abrir Atajos", systemImage: "arrow.up.forward.app")
-                        .font(.headline)
-                }
-                .disabled(chosen.isEmpty || IsolationController.shared.isDeep)
-            } header: {
-                Text("2 · Una automatización, una sola vez")
-            } footer: {
-                Text("iOS no permite que una app cree la automatización por ti; con estos toques queda hecha para siempre. Después se enciende y apaga con el interruptor «Frenar al abrirlas».")
-            }
-
-            Section {
-                if lastTrigger > 0 {
-                    Label {
-                        Text("Funciona · última vez \(Date(timeIntervalSince1970: lastTrigger).formatted(.relative(presentation: .named)))")
-                    } icon: {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.orange)
-                    }
-                } else {
-                    Label("Aún no ha llegado ningún aviso de Atajos.", systemImage: "hourglass")
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                if let app = chosen.first, let url = FrictionGuard.url(for: app.name) {
-                    Button("Probar abriendo \(app.name)") { openURL(url) }
-                        .disabled(IsolationController.shared.isDeep)
-                }
+                GuideLink(guide: .block)
                 if !blocksApps {
                     Label("«Frenar al abrirlas» está apagado: la automatización llega, pero no te frena.", systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(Theme.orange)
                 }
-            } header: {
-                Text("3 · Comprobar")
             } footer: {
-                Text("Abre una de las apps elegidas y vuelve aquí: si aparece «Funciona», ya está. Planaby solo te frena cuando toca según «Cuándo» (por ejemplo, solo concentrándote).")
+                Text("Las apps se eligen en «Mis apps», con «Evitar». La guía crea la automatización que avisa a Planaby al abrirlas.")
             }
 
             Section {
@@ -152,24 +86,5 @@ struct BlockSetupView: View {
             }
         }
         .padding(.vertical, Space.xs)
-    }
-}
-
-private struct Step: View {
-    let number: Int
-    let text: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Text("\(number)")
-                .font(.caption.weight(.bold).monospacedDigit())
-                .foregroundStyle(.black)
-                .frame(width: 20, height: 20)
-                .background(Theme.orange, in: .circle)
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(Theme.secondaryText)
-        }
-        .accessibilityElement(children: .combine)
     }
 }

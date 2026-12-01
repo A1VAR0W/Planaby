@@ -24,22 +24,29 @@ struct EventForm: View {
     @State private var otherDays: Set<DateComponents> = []
     /// Lo que ya hay a esa hora, para la alerta de «Guardar».
     @State private var overlapping: [OverlapNotice.Clash] = []
+    @State private var showsMore: Bool
+    @State private var saveFailed = false
     /// Las horas al abrir: si al editar no se cambian, no se vuelve a avisar.
     private let initialTimes: EventTimes?
 
     private static let reminderOptions = [-1, 0, 5, 10, 15, 30, 60, 1440]
 
-    init(event: CalendarEvent?, day: Date, kind: EventKind) {
+    /// `prefill`: lo que ya se había escrito en «Añadir».
+    init(event: CalendarEvent?, day: Date, kind: EventKind, prefill: SimpleRequest? = nil) {
         self.event = event
-        _title = State(initialValue: event?.title ?? "")
-        let start = event?.start ?? Self.defaultStart(on: day)
+        let written = prefill?.times()
+        _title = State(initialValue: event?.title ?? prefill?.title ?? "")
+        let start = event?.start ?? written?.start ?? Self.defaultStart(on: day)
+        let length = prefill?.minutes ?? (kind == .habit ? 30 : 60)
         _start = State(initialValue: start)
-        _end = State(initialValue: event?.end ?? start.addingTimeInterval(TimeInterval((kind == .habit ? 30 : 60) * 60)))
-        _mode = State(initialValue: event?.mode ?? ModeController.shared.mode)
+        _end = State(initialValue: event?.end ?? written?.end ?? start.addingTimeInterval(TimeInterval(length * 60)))
+        _mode = State(initialValue: event?.mode ?? prefill?.mode ?? ModeController.shared.mode)
         _kind = State(initialValue: kind)
         _recurrence = State(initialValue: event?.recurrence ?? (kind == .habit ? .daily : .none))
-        _reminder = State(initialValue: event.map { $0.reminderMinutes ?? -1 } ?? 15)
+        _reminder = State(initialValue: event.map { $0.reminderMinutes ?? -1 } ?? PersonalProfile.shared.profile.reminderMinutes ?? 15)
         _notes = State(initialValue: event?.notes ?? "")
+        // Al abrir «Más opciones» desde «Añadir», ya se ven.
+        _showsMore = State(initialValue: prefill != nil && kind == .event)
         initialTimes = event.map { EventTimes(start: $0.start, end: $0.end) }
     }
 
@@ -52,14 +59,33 @@ struct EventForm: View {
 
             Section {
                 EventTimeFields(start: $start, end: $end, conflicts: conflicts, allowsSeveralDays: kind != .workBlock)
-                if kind != .workBlock {
-                    Picker("Repetir", selection: $recurrence) {
-                        ForEach(Recurrence.allCases) { Text($0.title).tag($0) }
+                // En un hábito, cada cuánto se repite es lo principal.
+                if kind == .habit { recurrencePicker }
+            }
+
+            Section {
+                DisclosureGroup(isExpanded: $showsMore) {
+                    if kind == .event { recurrencePicker }
+                    Picker("Aviso", selection: $reminder) {
+                        ForEach(Self.reminderOptions, id: \.self) { Text(Self.reminderLabel($0)).tag($0) }
                     }
+                    TextField("Notas (opcional)", text: $notes, axis: .vertical)
+                        .lineLimit(2...6)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Más opciones")
+                        Text(moreSummary)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+            } footer: {
+                if mode == .work && reminder >= 0 {
+                    Text("Los avisos de Trabajo no suenan en modo Normal.")
                 }
             }
 
-            if event == nil, recurrence == .none {
+            if showsMore, event == nil, recurrence == .none {
                 Section {
                     MultiDatePicker("Otros días", selection: $otherDays, in: Calendar.current.startOfDay(for: .now)...)
                 } header: {
@@ -68,21 +94,11 @@ struct EventForm: View {
                     Text("Marca más días para crear lo mismo, con el mismo inicio y fin, en cada uno (por ejemplo, varias clases o turnos).")
                 }
             }
-
-            Section {
-                Picker("Aviso", selection: $reminder) {
-                    ForEach(Self.reminderOptions, id: \.self) { Text(Self.reminderLabel($0)).tag($0) }
-                }
-            } footer: {
-                if mode == .work && reminder >= 0 {
-                    Text("Los avisos de Trabajo no suenan en modo Normal.")
-                }
-            }
-
-            Section("Notas") {
-                TextField("Opcional", text: $notes, axis: .vertical)
-                    .lineLimit(2...6)
-            }
+        }
+        .alert("No se ha podido guardar", isPresented: $saveFailed) {
+            Button("Vale", role: .cancel) {}
+        } message: {
+            Text("No se ha cambiado nada. Prueba otra vez.")
         }
         .navigationTitle(event == nil ? (kind == .habit ? "Nuevo hábito" : "Nuevo evento") : "Editar")
         .overlapAlert($overlapping, cancel: "Cambiar la hora", onConfirm: save)
@@ -99,6 +115,21 @@ struct EventForm: View {
     }
 
     private var times: EventTimes { EventTimes(start: start, end: end) }
+
+    private var recurrencePicker: some View {
+        Picker("Repetir", selection: $recurrence) {
+            ForEach(Recurrence.allCases) { Text($0.title).tag($0) }
+        }
+    }
+
+    /// Lo que hay dentro de «Más opciones», para no tener que abrirlo.
+    private var moreSummary: String {
+        var parts = [reminder < 0 ? "Sin aviso" : "Aviso: \(Self.reminderLabel(reminder).lowercased())"]
+        if kind == .event, recurrence != .none { parts.append(recurrence.title.lowercased()) }
+        if !otherDays.isEmpty { parts.append(otherDays.count == 1 ? "1 día más" : "\(otherDays.count) días más") }
+        if FocusProfile.clean(notes) != nil { parts.append("con notas") }
+        return parts.joined(separator: " · ")
+    }
 
     /// Citas guardadas y de otros calendarios que coinciden con estas horas (sin contar esta).
     private var conflicts: [EventConflict] {
@@ -152,8 +183,10 @@ struct EventForm: View {
                 ))
             }
         }
-        try? context.save()
-        ReminderScheduler.shared.reschedule()
+        guard EventActions.save(context) else {
+            saveFailed = true
+            return
+        }
         if reminderMinutes != nil {
             Task { await NotificationAccess.requestIfNeeded() }
         }
@@ -198,7 +231,7 @@ struct TaskForm: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
-    @State private var title = ""
+    @State private var title: String
     @State private var mode = ModeController.shared.mode
     @State private var deadline = TaskForm.defaultDeadline()
     @State private var estimatedMinutes = 120
@@ -210,6 +243,10 @@ struct TaskForm: View {
     @State private var isEstimating = false
     @State private var estimateError: String?
     @State private var draft: PlanDraft?
+
+    init(title: String = "") {
+        _title = State(initialValue: title)
+    }
 
     private var cleanTitle: String { title.trimmingCharacters(in: .whitespaces) }
 

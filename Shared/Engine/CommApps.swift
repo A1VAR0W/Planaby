@@ -102,6 +102,9 @@ struct NotificationPayload: Equatable, Sendable {
         var received: Date
         /// Para no guardar dos veces el mismo aviso si el atajo se ejecuta de nuevo.
         var fingerprint: String
+
+        /// Con qué nombre se apunta su señal en `AppSignals` (también las apps que Planaby no conoce).
+        var signalKey: String { app == .other ? appName : app.rawValue }
     }
 
     func normalized(now: Date = .now) -> Normalized {

@@ -62,9 +62,9 @@ extensiones nuevas ni entitlements de pago).
 - `AdaptiveFocusCoordinator`: una sola sugerencia a la vez en Enfoque. «Probar» crea o actualiza el
   método «Adaptado · Trabajo/Normal» (o elige el método propuesto); «Ahora no» la calla 14 días; «No
   sugerir más» lo desactiva. Nada cambia sin aceptarlo.
-- Ajustes › Tu ritmo › **Lo aprendido**: sesiones analizadas, mejores horas, hora con más
+- Ajustes › Sobre ti › **Lo aprendido**: sesiones analizadas, mejores horas, hora con más
   distracciones, métodos y sugerencias por plan; interruptores y **Reiniciar lo aprendido** (no borra
-  el historial). El test de ritmo sigue siendo opcional.
+  el historial). Las preguntas de «Sobre ti» son opcionales.
 
 ### IA
 - `AIProvider`: acceso único a Apple Intelligence (Foundation Models, en el dispositivo). Todo el

@@ -233,17 +233,16 @@ final class ExternalCalendars {
         defer { isSyncing = false }
         for subscription in subscriptions {
             guard let url = Self.normalizedURL(subscription.url) else { continue }
-            var updated = subscription
+            // Tras la descarga se busca otra vez: si se editó o se quitó mientras tanto, eso manda.
             do {
                 let occurrences = try await Self.download(url)
+                guard let index = subscriptions.firstIndex(where: { $0.id == subscription.id }) else { continue }
                 store(occurrences, for: subscription.id)
-                updated.lastSync = .now
-                updated.lastError = nil
+                subscriptions[index].lastSync = .now
+                subscriptions[index].lastError = nil
             } catch {
-                updated.lastError = error.localizedDescription
-            }
-            if let index = subscriptions.firstIndex(where: { $0.id == subscription.id }) {
-                subscriptions[index] = updated
+                guard let index = subscriptions.firstIndex(where: { $0.id == subscription.id }) else { continue }
+                subscriptions[index].lastError = error.localizedDescription
             }
         }
         saveSubscriptions()

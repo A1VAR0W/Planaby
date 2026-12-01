@@ -66,6 +66,19 @@ struct CommAppTests {
         #expect(a.normalized().fingerprint.hasPrefix("notif:"))
     }
 
+    // La guía busca la señal con el nombre elegido: tiene que salir la misma clave que al recibirla.
+    @Test func signalKeyMatchesTheGuide() {
+        let known = NotificationPayload(appName: "Teams", title: "Jonatan", body: "Hola").normalized(now: now)
+        #expect(known.signalKey == NotificationPayload(appName: CommApp.teams.title).normalized(now: now).signalKey)
+        #expect(known.signalKey == CommApp.teams.rawValue)
+        let custom = NotificationPayload(appName: " Telegram ", body: "Hola").normalized(now: now)
+        #expect(custom.signalKey == NotificationPayload(appName: "Telegram").normalized(now: now).signalKey)
+        #expect(custom.signalKey != known.signalKey)
+        for app in CommApp.allCases where app != .other {
+            #expect(NotificationPayload(appName: app.title).normalized(now: now).signalKey == app.rawValue)
+        }
+    }
+
     @Test func noiseIsCalledIrrelevant() {
         #expect(MessageCategory.noise.title == "Irrelevante")
     }

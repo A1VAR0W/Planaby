@@ -85,8 +85,8 @@ final class PhaseAlertPlayer {
         }
         let session = AVAudioSession.sharedInstance()
         var ducking = false
-        // Mientras se dicta (captura rápida o voz) la sesión es de grabación: no se toca.
-        if session.category != .playAndRecord, session.category != .record {
+        // Mientras se dicta o habla la secretaria (`.playback`), la sesión no se toca.
+        if ![.playAndRecord, .record, .playback].contains(session.category) {
             do {
                 if duck {
                     do {
@@ -119,17 +119,38 @@ final class PhaseAlertPlayer {
             restoreTask?.cancel()
             restoreTask = nil
             guard ducking || pendingRestore else { return .played }
-            // Al acabar (y un respiro), la música vuelve sola a su volumen.
-            let wait = player.duration + 0.3
-            restoreTask = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(wait))
-                guard !Task.isCancelled else { return }
-                self?.restoreMusic()
-            }
+            restoreWhenDone(player)
             return ducking ? .playedOverMusic : .played
         } catch {
             if ducking { restoreMusic() }
             return .failed("el sonido no se pudo abrir (\(error.localizedDescription)).")
+        }
+    }
+
+    /// Al acabar (y un respiro), la música vuelve sola a su volumen.
+    private func restoreWhenDone(_ player: AVAudioPlayer) {
+        let wait = max(0, player.duration - player.currentTime) + 0.3
+        restoreTask?.cancel()
+        restoreTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else { return }
+            self?.restoreMusic()
+        }
+    }
+
+    /// El dictado y la voz lo llaman al soltar el audio. Si suena un aviso, desactivarlo lo
+    /// cortaría: devuelve true y lo suelta el aviso al acabar.
+    func releasesAudioLater() -> Bool {
+        guard let player, player.isPlaying else { return false }
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        restoreWhenDone(player)
+        return true
+    }
+
+    /// Espera a que acabe el aviso que esté sonando: al encender el micrófono dejaría de oírse.
+    func waitUntilDone() async {
+        while let player, player.isPlaying, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
         }
     }
 

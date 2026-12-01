@@ -339,6 +339,7 @@ private struct ProposalEventRow: View {
             hours,
             event.recurrence == .none ? event.mode.title : event.recurrence.title,
         ]
+        if event.usesUsualDuration { parts.append("tu duración habitual") }
         if !event.isIncluded { parts.append("sin incluir") }
         return parts.joined(separator: " · ")
     }

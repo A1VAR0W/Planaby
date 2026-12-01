@@ -50,11 +50,13 @@ struct InboxView: View {
         }
         .overlay {
             if items.isEmpty {
-                ContentUnavailableView(
-                    "Bandeja vacía",
-                    systemImage: "tray",
-                    description: Text("Aquí llegan las comunicaciones filtradas. Actívalo en Ajustes › Aislamiento y avisos › Filtro de mensajes.")
-                )
+                ContentUnavailableView {
+                    Label("Bandeja vacía", systemImage: "tray")
+                } description: {
+                    Text("Aquí llegan las notificaciones, los mensajes y el correo, ordenados por prioridad.")
+                } actions: {
+                    NavigationLink("Recoger notificaciones") { NotificationSetupView() }
+                }
             }
         }
         .scrollContentBackground(.hidden)
@@ -170,6 +172,7 @@ struct InboxView: View {
         MessageRow(item: item)
             .contentShape(.rect)
             .onTapGesture { item.isOpen ? comms.markReviewed(item) : comms.reopen(item) }
+            .accessibilityAddTraits(.isButton)
             .swipeActions(edge: .leading) {
                 Button("Revisado", systemImage: "checkmark") { comms.markReviewed(item) }
                     .tint(.green)
@@ -242,6 +245,8 @@ private struct MessageRow: View {
                     .lineLimit(2)
                 HStack(spacing: Space.s) {
                     Text(item.appTitle)
+                    Label(item.category.title, systemImage: item.category.symbol)
+                    if item.awaitsAI, item.isOpen { Text("IA pendiente") }
                     if item.needsReply, item.repliedAt == nil {
                         Label("Espera respuesta", systemImage: "arrowshape.turn.up.left.fill")
                             .foregroundStyle(Theme.orange)

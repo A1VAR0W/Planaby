@@ -500,8 +500,11 @@ enum AnswerParsing {
         if value.contains("mediodia") { return 12 * 60 }
         var hour: Int?
         var minute = 0
+        // «06:30», con el cero delante, es por la mañana.
+        var padded = false
         if let match = groups(#"(?<!\d)(\d{1,2})[:.](\d{2})(?!\d)"#, in: value) {
             hour = Int(match[1] ?? "")
+            padded = match[1]?.hasPrefix("0") == true
             minute = Int(match[2] ?? "") ?? 0
         } else if let match = groups(#"(?:a las|las|a la|la)\s+(\d{1,2})(?!\d)(?:\s+y\s+(media|cuarto)|\s+(menos)\s+cuarto)?"#, in: value) {
             hour = Int(match[1] ?? "")
@@ -515,7 +518,7 @@ enum AnswerParsing {
         guard var hour, (0...23).contains(hour), (0...59).contains(minute) else { return nil }
         let afternoon = value.contains("tarde") || value.contains("noche") || value.contains(" pm")
         let morning = value.contains("de la manana") || value.contains("madrugada") || value.contains(" am")
-        if hour < 12, afternoon { hour += 12 } else if !morning, (1...7).contains(hour) { hour += 12 }
+        if hour < 12, afternoon { hour += 12 } else if !morning, !padded, (1...7).contains(hour) { hour += 12 }
         return hour * 60 + minute
     }
 
@@ -557,8 +560,10 @@ enum AnswerParsing {
             let saysNextDay = value.contains("dia siguiente") || value.contains("madrugada") || value.contains("manana siguiente")
             if !morning {
                 // «De 3 a 5»: por la tarde. «De 10 a 2»: hasta las 14:00. «De 7 a 9»: por la mañana.
-                if endHour < 12, afternoon || (1...7).contains(endHour) { endHour += 12 }
-                if (1...7).contains(startHour), startHour + 12 < endHour { startHour += 12 }
+                // Con el cero delante («06:00»), por la mañana.
+                let padded = (match[1]?.hasPrefix("0") == true, match[3]?.hasPrefix("0") == true)
+                if endHour < 12, afternoon || (!padded.1 && (1...7).contains(endHour)) { endHour += 12 }
+                if !padded.0, (1...7).contains(startHour), startHour + 12 < endHour { startHour += 12 }
                 if afternoon, startHour < 12, startHour + 12 < endHour { startHour += 12 }
             }
             if saysNextDay, endHour >= 12, endHour - 12 < startHour, !morning {
@@ -859,6 +864,7 @@ enum ProposalNarration {
             case (false, true): line += ", empieza a las \(ProposalFormat.time.string(from: event.start)) (hora de fin por confirmar)"
             case (false, false): line += ", \(EventSchedule.summary(times))"
             }
+            if event.usesUsualDuration { line += " · tu duración habitual" }
             lines.append(line)
         }
         for task in tasks {

@@ -13,7 +13,8 @@ y sin servidores.
   - Reconoce WhatsApp, Instagram, Teams, Outlook, Gmail, Mensajes y Correo por el identificador o
     por el nombre (`Shared/Engine/CommApps.swift`).
   - En los chats el título suele ser el remitente; en el correo, el subtítulo es el asunto.
-  - Una huella evita guardar dos veces el mismo aviso.
+  - Una huella evita guardar dos veces el mismo aviso, y se guarda antes de llamar a la IA.
+  - La guía paso a paso y los límites están en [V1_2.md](V1_2.md).
 - **Clasificación:** la misma de siempre (`MessageTriage` + `TriageRules` + Apple Intelligence):
   Urgente, Importante, Puede esperar e Irrelevante, y aparte **«espera respuesta»**. Con IA lo
   decide el modelo, que nunca lo da por bueno en lo irrelevante; sin IA, una regla de preguntas y

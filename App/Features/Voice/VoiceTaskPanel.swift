@@ -114,6 +114,8 @@ final class VoiceTaskFlow {
                 phase = .failed(result.question)
                 return nil
             }
+        } else if let simple = PlanningAssistant.simple(text, saved: SavedIndex.make(context: context)) {
+            return ask(simple, context: context)
         }
         // Sin IA (o sin nada que interpretar): una tarea sencilla con lo dicho.
         let calendar = Calendar.current
@@ -384,7 +386,7 @@ struct VoiceTaskPanel: View {
         } else if event.isUnconfirmed(.duration) {
             hours = "\(ProposalFormat.time.string(from: event.start)) · fin sin decir"
         } else {
-            hours = EventSchedule.rangeText(times)
+            hours = EventSchedule.rangeText(times) + (event.usesUsualDuration ? " (lo habitual)" : "")
         }
         return "\(day) · \(hours) · \(event.mode.title)"
     }
@@ -417,24 +419,6 @@ private struct ProposalLine: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Botón de micrófono para añadir por voz.
-struct VoiceButton: View {
-    var compact = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "mic.fill")
-                .font(.system(size: compact ? 16 : 18, weight: .semibold))
-                .frame(width: 44, height: 44)
-        }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
-        .accessibilityLabel("Añadir por voz")
-        .accessibilityHint("Dicta una tarea o una cita")
     }
 }
 

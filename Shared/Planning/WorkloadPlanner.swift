@@ -84,6 +84,12 @@ struct WorkloadPlanner {
     var energyByHour = Array(repeating: 0.5, count: 24)
     /// La persona prefiere empezar por lo difícil: lo ligero evita sus mejores horas.
     var hardFirst = true
+    /// Pausas en las que no se coloca nada. Ya son un descanso: no llevan margen alrededor.
+    var protectedBreaks: [ProtectedBreak] = []
+    /// Cuánto del tope diario se usa («días ligeros», «días intensos»).
+    var loadFactor = 1.0
+    /// Termina cuanto antes en vez de repartir la carga hasta la entrega.
+    var finishesEarly = false
 
     private enum Preference { case peak, valley, earliest }
 
@@ -112,14 +118,16 @@ struct WorkloadPlanner {
             let preference = preference(for: item)
             let padding = TimeInterval(rules.breakMinutes * 60)
 
+            let dailyCap = Int((Double(rules.dailyCapMinutes) * loadFactor).rounded())
+
             // Primera pasada: carga repartida; segunda: lo que falte, lo antes posible.
-            for spread in [true, false] where remaining > 0 {
+            for spread in finishesEarly ? [false] : [true, false] where remaining > 0 {
                 for (index, day) in days.enumerated() where remaining > 0 {
                     let weekday = calendar.component(.weekday, from: day)
                     guard rules.weekdays.contains(weekday) else { continue }
                     let hours = rules.hours(onWeekday: weekday)
                     let capKey = Self.capKey(group: item.capGroup, day: day)
-                    let capLeft = rules.dailyCapMinutes - usedPerDay[capKey, default: 0]
+                    let capLeft = dailyCap - usedPerDay[capKey, default: 0]
                     let wanted = spread
                         ? max(Int((Double(remaining) / Double(days.count - index)).rounded(.up)), min(remaining, rules.minBlockMinutes))
                         : remaining
@@ -130,12 +138,13 @@ struct WorkloadPlanner {
                     let start = max(windowStart, itemEarliest)
                     let end = min(windowEnd, item.deadline)
                     guard start < end else { continue }
+                    let breaks = protectedBreaks.compactMap { $0.interval(on: day, calendar: calendar) }
 
                     while quota > 0 {
                         let blocked = occupied.map {
                             DateInterval(start: $0.start.addingTimeInterval(-padding), end: $0.end.addingTimeInterval(padding))
                         }
-                        let free = Self.subtract(blocked, from: DateInterval(start: start, end: end))
+                        let free = Self.subtract(blocked + breaks, from: DateInterval(start: start, end: end))
                         // Un bloque nunca es más corto que el mínimo, salvo que sea lo último que queda.
                         guard let choice = bestSlot(
                             in: free, target: min(quota, rules.maxBlockMinutes),

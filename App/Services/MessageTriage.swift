@@ -51,6 +51,7 @@ enum MessageTriage {
     /// «Mover a…» en la bandeja: los siguientes mensajes de esa persona van ahí directamente.
     static func learn(_ item: MessageItem, category: MessageCategory) {
         item.category = category
+        item.awaitsAI = false
         var current = rules
         current.learn(sender: item.sender, category: category)
         rules = current
@@ -59,7 +60,9 @@ enum MessageTriage {
     /// Hasta qué categoría se avisa: 0 solo urgentes, 1 también importantes (no durante la concentración).
     static var notifyLevel: Int { UserDefaults.standard.object(forKey: Keys.notifyLevel) as? Int ?? 1 }
 
-    /// Clasifica y guarda un mensaje. Devuelve nil si ya estaba (mismo `externalID`).
+    /// Guarda un mensaje y lo clasifica. Se guarda antes de llamar a la IA: si iOS corta el atajo, el
+    /// mensaje no se pierde, y un aviso repetido se detecta. Devuelve nil si ya estaba (mismo
+    /// `externalID`) o si se borró mientras tanto.
     @discardableResult
     static func ingest(
         source: MessageSource, sender: String, subject: String = "", body: String, received: Date = .now,
@@ -73,64 +76,94 @@ enum MessageTriage {
         }
         let text = String(body.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1_500))
         let app = app ?? (source == .mail ? .mail : .messages)
-        let result = await classify(source: source, app: app, appName: appName, sender: sender, subject: subject, body: text)
+        let rules = Self.rules
+        let category = rules.heuristic(source: source, app: app, sender: sender, subject: subject, body: text)
         let item = MessageItem(
             received: received, source: source, sender: sender, subject: subject, body: text,
-            category: result.category, summary: result.summary, externalID: externalID
+            category: category, summary: String((subject.isEmpty ? text : subject).prefix(120)), externalID: externalID
         )
         item.appRaw = app.rawValue
         item.appName = appName
         item.bundleID = bundleID
-        item.needsReply = result.needsReply
+        item.needsReply = CommPolicy.needsReply(sender: sender, subject: subject, body: text, category: category)
+        // Lo que la persona ya decidió para este remitente manda sobre la IA.
+        item.awaitsAI = rules.override(for: sender) == nil
         context.insert(item)
         try? context.save()
-        notify(item)
         CommsCenter.shared.refresh()
+        await review(item, context: context)
+        guard exists(item) else { return nil }
+        notify(item)
         return item
     }
 
-    static func classify(
-        source: MessageSource, app: CommApp? = nil, appName: String = "", sender: String, subject: String, body: String
-    ) async -> TriageResult {
-        let rules = Self.rules
-        let fallbackSummary = String((subject.isEmpty ? body : subject).prefix(120))
-        let heuristicReply = { (category: MessageCategory) in
-            CommPolicy.needsReply(sender: sender, subject: subject, body: body, category: category)
+    /// Al abrir Planaby: la IA revisa lo que se quedó con las reglas (estaba ocupada, limitada en
+    /// segundo plano o iOS cortó el atajo). No vuelve a avisar.
+    /// shortcut: solo lo pendiente de las últimas 24 h, 20 como mucho; ampliar si llegan más al día.
+    static func reviewPending(context: ModelContext) async {
+        let since = Date.now.addingTimeInterval(-86_400)
+        var descriptor = FetchDescriptor<MessageItem>(
+            predicate: #Predicate { $0.awaitsAI && !$0.isRead && $0.received >= since },
+            sortBy: [SortDescriptor(\.received, order: .reverse)]
+        )
+        descriptor.fetchLimit = 20
+        for item in (try? context.fetch(descriptor)) ?? [] {
+            await review(item, context: context)
         }
-        // Lo que la persona ya decidió para este remitente manda sobre la IA.
-        if let chosen = rules.override(for: sender) {
-            return TriageResult(category: chosen, summary: fallbackSummary, needsReply: heuristicReply(chosen))
-        }
-        let channel = app.map { $0 == .other && !appName.isEmpty ? appName : $0.title } ?? source.title
-        let isWork = app.map { CommsCenter.shared.settings.isWork($0) } ?? false
-        if AIProvider.isAvailable {
-            let session = AIProvider.session(instructions: """
-                Eres el filtro de mensajes de Planaby, una app de concentración. Decides si un mensaje merece \
-                interrumpir a la persona. Sé exigente: casi nada es urgente. La palabra «urgente» sola no basta: \
-                tiene que haber un motivo concreto o un plazo de horas. Escribe en español.
-                """)
-            let prompt = """
-                Ahora: \(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))
-                Canal: \(channel)\(isWork ? " (trabajo)" : "")
-                Remitente prioritario: \(rules.isPriority(sender) ? "sí" : "no")
-                Mensaje:
-                \(AIProvider.wrap("De: \(sender.isEmpty ? "desconocido" : sender)\n\(subject.isEmpty ? "" : "Asunto: \(subject)\n")Texto: \(body.isEmpty ? "(vacío)" : body)", limit: 1_400))
-                """
-            if let response = try? await session.respond(to: prompt, generating: MessageVerdict.self, options: GenerationOptions(temperature: 0.1)),
-               let category = MessageCategory(rawValue: response.content.category) {
-                let adjusted = rules.adjust(category, sender: sender, text: "\(subject) \(body)")
-                // Lo automático nunca espera respuesta, diga lo que diga la IA.
-                let reply = adjusted != .noise && response.content.needsReply
-                return TriageResult(category: adjusted, summary: response.content.summary, needsReply: reply)
-            }
-        }
-        let category = rules.heuristic(fromMessages: source != .mail, sender: sender, subject: subject, body: body)
-        return TriageResult(category: category, summary: fallbackSummary, needsReply: heuristicReply(category))
+    }
+
+    /// Los que la IA está mirando ahora, para no pedir lo mismo dos veces.
+    private static var reviewing: Set<PersistentIdentifier> = []
+
+    private static func exists(_ item: MessageItem) -> Bool { !item.isDeleted && item.modelContext != nil }
+
+    /// La respuesta solo se guarda si nadie ha revisado, movido o borrado el mensaje mientras tanto.
+    private static func review(_ item: MessageItem, context: ModelContext) async {
+        guard exists(item), item.awaitsAI, item.isOpen else { return }
+        let id = item.persistentModelID
+        guard reviewing.insert(id).inserted else { return }
+        defer { reviewing.remove(id) }
+        guard let result = await askAI(item), exists(item), item.awaitsAI, item.isOpen else { return }
+        item.category = result.category
+        item.summary = result.summary
+        item.needsReply = result.needsReply
+        item.awaitsAI = false
+        try? context.save()
+        CommsCenter.shared.refresh()
+    }
+
+    /// nil si la IA no está o falla: se queda lo que dijeron las reglas.
+    private static func askAI(_ item: MessageItem) async -> TriageResult? {
+        guard AIProvider.isAvailable else { return nil }
+        let sender = item.sender, subject = item.subject, body = item.body
+        let isWork = CommsCenter.shared.settings.isWork(item.app)
+        let session = AIProvider.session(instructions: """
+            Eres el filtro de mensajes de Planaby, una app de concentración. Decides si un mensaje merece \
+            interrumpir a la persona. Sé exigente: casi nada es urgente. La palabra «urgente» sola no basta: \
+            tiene que haber un motivo concreto o un plazo de horas. Escribe en español.
+            """)
+        let prompt = """
+            Ahora: \(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))
+            Recibido: \(item.received.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))
+            Canal: \(item.appTitle)\(isWork ? " (trabajo)" : "")
+            Remitente prioritario: \(rules.isPriority(sender) ? "sí" : "no")
+            Mensaje:
+            \(AIProvider.wrap("De: \(sender.isEmpty ? "desconocido" : sender)\n\(subject.isEmpty ? "" : "Asunto: \(subject)\n")Texto: \(body.isEmpty ? "(vacío)" : body)", limit: 1_400))
+            """
+        guard let response = try? await session.respond(to: prompt, generating: MessageVerdict.self, options: GenerationOptions(temperature: 0.1)),
+              let category = MessageCategory(rawValue: response.content.category) else { return nil }
+        let adjusted = rules.adjust(category, sender: sender, text: "\(subject) \(body)")
+        // Lo automático nunca espera respuesta, diga lo que diga la IA.
+        return TriageResult(
+            category: adjusted, summary: response.content.summary,
+            needsReply: adjusted != .noise && response.content.needsReply
+        )
     }
 
     // MARK: Avisos
 
     private static func notify(_ item: MessageItem) {
+        guard item.isOpen else { return }
         let center = CommsCenter.shared
         let focusing = center.phase == .focus
         // Concentrándose, lo personal se guarda para el descanso salvo las excepciones elegidas.

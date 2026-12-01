@@ -60,12 +60,14 @@ enum BackupService {
     private static let groupKeys = [
         "dailyGoalMinutes", "phaseAlerts", "planMode", "planModeSource", "planSchedule.work", "planSchedule.personal",
         "customMethods", "selectedMethodID", "focusProfile",
-        "alertStyle", "alertSoundSet", "alertBreakStart", "alertBreakEnd", "alertRespectMusic", "alertOverlay",
+        "alertStyle", "alertSoundSet", "alertBreakStart", "alertBreakEnd", "alertRespectMusic", "alertDuckMusic", "alertOverlay",
+        "askAfterFocus", "commSettings", "deskAutoOpen", "deskFocusName",
     ]
     private static let localKeys = [
-        "deskDimmed", "deskNightMode", "deskNightStart", "deskNightEnd", "deskKeepAwake", "deskShowsTasks", "deskShowsMusic", "frictionApps", "deskAutoMusic", "planShowsMonth", "spotifyClientID",
+        "deskDimmed", "deskNightMode", "deskNightStart", "deskNightEnd", "deskKeepAwake", "deskShowsTasks", "deskShowsMusic", "frictionApps", "deskAutoMusic", "planShowsMonth", "planShowsList", "spotifyClientID",
         "frictionEnabled", "frictionIntensity", "frictionRules", "adaptiveEnabled", "adaptiveDismissed", "learningResetDate", "prioritySenders", "senderOverrides", "leaveGuardEnabled", "leaveGuardGrace", "leaveGuardStrict", "frictionScope", "frictionPauseSeconds", "frictionPassMinutes", "musicFocusURL", "musicBreakURL", "musicAutoOpen", "messageNotifyLevel",
         "externalCalendars", "calendarSubscriptions", CalendarMirror.enabledKey, "deviceCalendarsAdopted",
+        "allowedApps.work", "allowedApps.personal", "allowedAppsCustom", "allowedAppsLimit", "askFocusRating", "secretary.muted",
     ]
     private static let maxFileSize = 10 * 1024 * 1024
     private static let keep = 14
@@ -277,6 +279,8 @@ enum BackupService {
 
         apply(backup.groupSettings, to: AppGroup.defaults)
         apply(backup.localSettings, to: .standard)
+        PersonalProfile.shared.reload()
+        CommsCenter.shared.settings = CommSettings.load()
         if let chat = backup.chat {
             try? chat.write(to: URL.applicationSupportDirectory.appending(path: "chat.json"), options: .atomic)
         }

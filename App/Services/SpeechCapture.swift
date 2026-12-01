@@ -29,6 +29,10 @@ final class SpeechCapture {
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private var request: SFSpeechAudioBufferRecognitionRequest?
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
+    /// Qué reconocimiento está en marcha, para ignorar los avisos tardíos del anterior.
+    @ObservationIgnored private var recognition = 0
+    /// Cuántas veces se ha cancelado, para notar una cancelación antes de encender el micrófono.
+    @ObservationIgnored private var cancellations = 0
     @ObservationIgnored private var lastChange = Date.now
     @ObservationIgnored private var startedAt = Date.now
     @ObservationIgnored private var finish: CheckedContinuation<String, Never>?
@@ -54,6 +58,7 @@ final class SpeechCapture {
         "recordatorio", "recuérdame", "pasado mañana", "esta tarde", "esta noche", "a primera hora",
         "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo",
         "media hora", "una hora", "dos horas", "tres horas", "minutos", "prioridad alta", "urgente", "fecha límite",
+        "agenda", "qué tengo hoy", "qué tengo mañana", "próxima reunión", "tareas pendientes", "reorganiza", "deshaz",
     ]
 
     /// Escucha hasta el silencio y devuelve lo dictado (vacío si no se dijo nada o se canceló).
@@ -62,7 +67,15 @@ final class SpeechCapture {
     /// la sesión de concentración.
     func listen(keepingMusic: Bool = false) async throws -> String {
         guard !isListening else { return "" }
+        // Ya, y no al encender el micrófono: mientras se espera se vería la frase anterior.
+        transcript = ""
         guard await Self.authorize() else { throw Failure.denied }
+        // Después del permiso: su aviso deja la app inactiva, y eso también cancela la captura rápida.
+        let before = cancellations
+        // Con música, el micrófono deja sonar el aviso; sin ella, hay que esperarlo.
+        if !keepingMusic { await PhaseAlertPlayer.shared.waitUntilDone() }
+        // Si se cerró mientras se pedía permiso o acababa un aviso, el micrófono no llega a encenderse.
+        guard cancellations == before, !Task.isCancelled, !isListening else { return "" }
         guard let recognizer = Self.makeRecognizer(), recognizer.isAvailable else { throw Failure.unavailable }
         self.recognizer = recognizer
         onDevice = false
@@ -89,7 +102,6 @@ final class SpeechCapture {
         }
 
         self.request = request
-        transcript = ""
         committed = ""
         partial = ""
         level = 0
@@ -107,8 +119,11 @@ final class SpeechCapture {
     /// Termina y se queda con lo dictado hasta ahora.
     func stop() { complete(with: transcript) }
 
-    /// Termina sin usar nada.
-    func cancel() { complete(with: "") }
+    /// Termina sin usar nada, o no llega a empezar si aún se esperaba a un aviso.
+    func cancel() {
+        cancellations += 1
+        complete(with: "")
+    }
 
     // MARK: - Interno
 
@@ -124,13 +139,16 @@ final class SpeechCapture {
 
     private func startRecognition(_ request: SFSpeechAudioBufferRecognitionRequest) {
         guard let recognizer else { return }
+        recognition += 1
+        let id = recognition
         task = Self.recognize(with: recognizer, request: request) { [weak self] text, isFinal, failed in
-            Task { @MainActor in self?.received(text, isFinal: isFinal, failed: failed) }
+            Task { @MainActor in self?.received(text, isFinal: isFinal, failed: failed, from: id) }
         }
     }
 
-    private func received(_ text: String?, isFinal: Bool, failed: Bool) {
-        guard isListening else { return }
+    private func received(_ text: String?, isFinal: Bool, failed: Bool, from id: Int) {
+        // Cancelar un reconocimiento también avisa de un error, y podía cortar el siguiente.
+        guard isListening, id == recognition else { return }
         // Sin conexión, el servidor falla enseguida: se sigue escuchando en el dispositivo.
         if failed, !onDevice, transcript.isEmpty, recognizer?.supportsOnDeviceRecognition == true {
             onDevice = true
@@ -185,12 +203,14 @@ final class SpeechCapture {
     private func stopAudio() {
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
+        let previous = previousAudio
+        previousAudio = nil
+        guard !PhaseAlertPlayer.shared.releasesAudioLater() else { return }
         let session = AVAudioSession.sharedInstance()
         try? session.setActive(false, options: .notifyOthersOnDeactivation)
         // El micrófono queda libre y el audio vuelve a como estaba (p. ej. los avisos de fase).
-        if let previous = previousAudio {
+        if let previous {
             try? session.setCategory(previous.category, mode: previous.mode, options: previous.options)
-            previousAudio = nil
         }
     }
 

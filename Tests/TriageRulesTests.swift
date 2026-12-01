@@ -37,6 +37,28 @@ struct TriageRulesTests {
         #expect(rules.heuristic(fromMessages: false, sender: "Luis", subject: "Fotos", body: "") == .later)
     }
 
+    // Sin IA, una notificación cualquiera no es prioritaria: si todo es importante, nada lo es.
+    @Test func notificationsWithoutAIAreNotAllImportant() {
+        var rules = TriageRules()
+        func category(_ app: CommApp, _ body: String, source: MessageSource = .notification, sender: String = "Luis") -> MessageCategory {
+            rules.heuristic(source: source, app: app, sender: sender, subject: "", body: body)
+        }
+        #expect(category(.whatsapp, "jaja ok") == .later)
+        #expect(category(.gmail, "Tu pedido va de camino") == .later)
+        #expect(category(.other, "¿Te apetece cenar? Pide ya") == .later)
+        #expect(category(.teams, "¿Puedes revisar el documento?") == .important)
+        #expect(category(.whatsapp, "Estoy esperando en la puerta") == .urgent)
+        #expect(category(.other, "código de verificación 1234") == .noise)
+        // Mensajes y correo, como antes.
+        #expect(category(.messages, "jaja ok", source: .messages) == .important)
+        #expect(category(.mail, "¿Puedes revisar el documento?", source: .mail) == .later)
+        // Lo corregido a mano manda, aunque pregunte.
+        rules.learn(sender: "Luis", category: .later)
+        #expect(category(.teams, "¿Puedes revisar el documento?") == .later)
+        rules.prioritySenders = ["mamá"]
+        #expect(category(.whatsapp, "jaja ok", sender: "Mamá") == .important)
+    }
+
     @Test func guardKeepsInjectedTextAsData() {
         // El texto de un mensaje que intenta dar órdenes no cambia las reglas.
         let rules = TriageRules()

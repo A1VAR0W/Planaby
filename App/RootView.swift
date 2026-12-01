@@ -10,15 +10,15 @@ private struct OpenTabKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Cambia de pestaña sin tocar la sesión (el menú de secciones de Enfoque y del escritorio).
+    /// Cambia de pestaña sin tocar la sesión («Más» en Enfoque y el menú del escritorio).
     var openTab: @MainActor @Sendable (AppTab) -> Void {
         get { self[OpenTabKey.self] }
         set { self[OpenTabKey.self] = newValue }
     }
 }
 
-/// Plan, Progreso y Ajustes durante una sesión, sin pausarla: la barra de pestañas está oculta
-/// mientras corre el temporizador y esto es la puerta discreta. Para volver, la pestaña Enfoque.
+/// Plan, Progreso y Ajustes desde el modo escritorio, sin pausar la sesión. Para volver, la
+/// pestaña Enfoque.
 struct SectionsMenu: View {
     var tint: Color = .white
     @Environment(\.openTab) private var openTab
@@ -48,7 +48,7 @@ struct RootView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab: AppTab = .focus
-    @State private var showsRhythmTest = PersonalProfile.shared.shouldOfferTest
+    @State private var showsInterview = PersonalProfile.shared.shouldOfferInterview
     @State private var friction = FrictionGuard.shared
     @State private var leaveGuard = LeaveGuard.shared
     @State private var transition: FocusTimer.AutomaticTransition?
@@ -97,9 +97,9 @@ struct RootView: View {
                 .environment(\.openTab) { tab = $0 }
             }
         }
-        // La primera vez se ofrece el test de ritmo para personalizar el plan.
-        .fullScreenCover(isPresented: $showsRhythmTest) {
-            FocusProfileTestView(isFirstRun: true)
+        // «Sobre ti» se ofrece una vez, también a quien ya hizo el test de ritmo.
+        .fullScreenCover(isPresented: $showsInterview) {
+            AboutYouView(isFirstRun: true)
         }
         // Pausa consciente que llega desde una automatización de Atajos.
         .fullScreenCover(item: $friction.request) { request in

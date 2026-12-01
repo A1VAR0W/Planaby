@@ -206,6 +206,17 @@ enum PlanBuilder {
         return clashes(in: draft, saved: saved, range: range)
     }
 
+    /// Con qué coincide algo suelto a esa hora (sin contar `excluding`, que es lo que se mueve).
+    static func clashes(
+        of title: String, at times: EventTimes, excluding: PersistentIdentifier? = nil, context: ModelContext
+    ) -> [OverlapNotice.Clash] {
+        guard EventSchedule.issue(times) == nil else { return [] }
+        let interval = DateInterval(start: times.start, end: times.end)
+        let saved = (try? context.fetch(FetchDescriptor<CalendarEvent>())) ?? []
+        let outside = conflictCandidates(saved: saved, range: interval, excluding: Set([excluding].compactMap { $0 }))
+        return OverlapNotice.clashes([OverlapNotice.Slot(title: title, intervals: [interval])], outside: outside)
+    }
+
     /// Hasta dónde mirar coincidencias: tres semanas, o hasta el final de lo que se propone.
     private static func eventHorizon(_ events: [PlanDraft.Item], after now: Date) -> Date {
         max(events.map(\.end).max() ?? now, now.addingTimeInterval(21 * 24 * 3600))

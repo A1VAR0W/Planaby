@@ -29,6 +29,15 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                NavigationLink {
+                    GuidesView()
+                } label: {
+                    Label("Guías paso a paso", systemImage: "list.number")
+                }
+            } footer: {
+                Text("Todo lo que se prepara fuera de Planaby, explicado de una en una.")
+            }
             focusSection
             planSection
             isolationSection
@@ -140,9 +149,9 @@ struct SettingsView: View {
                 PersonalProfileView()
             } label: {
                 LabeledContent {
-                    Text(PersonalProfile.shared.profile.isCompleted ? PersonalProfile.shared.bestHoursText : "Sin hacer")
+                    Text(PersonalProfile.shared.profile.interviewVersion == nil ? "Sin terminar" : PersonalProfile.shared.bestHoursText)
                 } label: {
-                    Label("Tu ritmo", systemImage: "waveform.path.ecg")
+                    Label("Sobre ti", systemImage: "person.text.rectangle")
                 }
             }
             NavigationLink {
@@ -261,29 +270,8 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
 
-            DisclosureGroup {
-                VStack(alignment: .leading, spacing: Space.s) {
-                    Step(number: 1, text: "Atajos › Automatización › Nueva › Cargador.")
-                    Step(number: 2, text: "Elige «Se conecta» y «Ejecutar inmediatamente».")
-                    Step(number: 3, text: "Añade la acción de Planaby «Abrir modo escritorio».")
-                }
-                .padding(.vertical, Space.xs)
-                Button("Abrir Atajos") {
-                    if let url = URL(string: "shortcuts://") { openURL(url) }
-                }
-                .disabled(IsolationController.shared.isDeep)
-            } label: {
-                Label("Abrir al conectar el cargador", systemImage: "powerplug")
-            }
-
-            DisclosureGroup {
-                Text("Centro de Control › Añadir un control › Planaby › «Concentración». También puedes asignarlo al botón de Acción en Ajustes de iOS.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryText)
-                    .padding(.vertical, Space.xs)
-            } label: {
-                Label("Centro de Control y botón de Acción", systemImage: "switch.2")
-            }
+            GuideLink(guide: .charger)
+            GuideLink(guide: .controls)
         } header: {
             Text("Atajos y Siri")
         } footer: {
@@ -384,24 +372,5 @@ struct SettingsView: View {
         let short = info?["CFBundleShortVersionString"] as? String ?? "—"
         let build = info?["CFBundleVersion"] as? String ?? "—"
         return "\(short) (\(build))"
-    }
-}
-
-private struct Step: View {
-    let number: Int
-    let text: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Text("\(number)")
-                .font(.caption.weight(.bold).monospacedDigit())
-                .foregroundStyle(.black)
-                .frame(width: 20, height: 20)
-                .background(Theme.orange, in: .circle)
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(Theme.secondaryText)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
