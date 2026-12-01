@@ -131,6 +131,8 @@ final class MailInbox {
             )
             if item != nil { added += 1 }
         }
+        // Si se desconectó o se cambió de cuenta mientras tanto, la de antes no vuelve.
+        guard self.account?.username == account.username, self.account?.host == account.host else { return added }
         if let highest = mails.map(\.uid).max() { account.lastUID = max(account.lastUID, highest) }
         save(account)
         lastCheck = .now

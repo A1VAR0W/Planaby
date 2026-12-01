@@ -42,6 +42,7 @@ tocar y respetan «Reducir movimiento». El cristal se queda para los controles.
   escuchar: el micrófono lo espera y no se enciende si cancelas. Si el aviso empieza con la
   secretaria o «Añadir por voz» ya escuchando, puede no oírse.
 - **Copias:** se guardan más ajustes y, al restaurar, se releen el perfil y el filtro de mensajes.
+- **Correo:** si lo desconectas mientras se comprueba, la cuenta ya no vuelve a aparecer.
 - **Spotify:** sigue conectado aunque su botón esté en «Más».
 - **Lectura:** mejor contraste en lo pasado, texto más grande en Enfoque, tarjeta de recordar opaca
   y «Deshacer» con 30 segundos y botón de cerrar. VoiceOver anuncia más filas como botones.
