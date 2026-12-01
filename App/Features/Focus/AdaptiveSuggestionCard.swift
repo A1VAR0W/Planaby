@@ -71,7 +71,7 @@ struct AdaptiveSuggestionCard: View {
                 .font(.subheadline.weight(.medium))
             }
             .padding(Space.m)
-            .glassEffect(.regular, in: .rect(cornerRadius: Theme.cardRadius))
+            .background(Theme.surface, in: .rect(cornerRadius: Theme.cardRadius))
             .transition(.opacity)
         }
     }

@@ -147,6 +147,13 @@ final class PhaseAlertPlayer {
         return true
     }
 
+    /// Espera a que acabe el aviso que esté sonando: al encender el micrófono dejaría de oírse.
+    func waitUntilDone() async {
+        while let player, player.isPlaying, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     /// Quita la atenuación: desactivar la sesión avisando a las demás es lo que hace que iOS
     /// devuelva la música a su volumen. Si en medio empezó un dictado, la sesión ya no es nuestra.
     private func restoreMusic() {

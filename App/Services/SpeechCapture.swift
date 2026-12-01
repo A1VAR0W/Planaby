@@ -31,6 +31,8 @@ final class SpeechCapture {
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
     /// Qué reconocimiento está en marcha, para ignorar los avisos tardíos del anterior.
     @ObservationIgnored private var recognition = 0
+    /// Cuántas veces se ha cancelado, para notar una cancelación antes de encender el micrófono.
+    @ObservationIgnored private var cancellations = 0
     @ObservationIgnored private var lastChange = Date.now
     @ObservationIgnored private var startedAt = Date.now
     @ObservationIgnored private var finish: CheckedContinuation<String, Never>?
@@ -66,8 +68,12 @@ final class SpeechCapture {
     func listen(keepingMusic: Bool = false) async throws -> String {
         guard !isListening else { return "" }
         guard await Self.authorize() else { throw Failure.denied }
-        // Si se cerró mientras se pedía permiso, el micrófono no llega a encenderse.
-        guard !Task.isCancelled, !isListening else { return "" }
+        // Después del permiso: su aviso deja la app inactiva, y eso también cancela la captura rápida.
+        let before = cancellations
+        // Con música, el micrófono deja sonar el aviso; sin ella, hay que esperarlo.
+        if !keepingMusic { await PhaseAlertPlayer.shared.waitUntilDone() }
+        // Si se cerró mientras se pedía permiso o acababa un aviso, el micrófono no llega a encenderse.
+        guard cancellations == before, !Task.isCancelled, !isListening else { return "" }
         guard let recognizer = Self.makeRecognizer(), recognizer.isAvailable else { throw Failure.unavailable }
         self.recognizer = recognizer
         onDevice = false
@@ -112,8 +118,11 @@ final class SpeechCapture {
     /// Termina y se queda con lo dictado hasta ahora.
     func stop() { complete(with: transcript) }
 
-    /// Termina sin usar nada.
-    func cancel() { complete(with: "") }
+    /// Termina sin usar nada, o no llega a empezar si aún se esperaba a un aviso.
+    func cancel() {
+        cancellations += 1
+        complete(with: "")
+    }
 
     // MARK: - Interno
 

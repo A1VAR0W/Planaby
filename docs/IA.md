@@ -120,6 +120,10 @@ noviembre» salía un solo evento y, además, una «Comida» que nadie había pe
 
 ## Cómo funciona ahora
 
+Desde la 1.2, las peticiones sencillas se entienden antes con reglas (`SimpleRequest`), sin IA. Tu
+perfil («Sobre ti») completa lo que no dices, menos el día y la hora de inicio. El orden y los
+ejemplos están en [V1_2.md](V1_2.md).
+
 Cada petición pasa por los mismos pasos. La IA solo interpreta; todo lo demás es código
 determinista y tiene tests.
 

@@ -172,6 +172,7 @@ struct InboxView: View {
         MessageRow(item: item)
             .contentShape(.rect)
             .onTapGesture { item.isOpen ? comms.markReviewed(item) : comms.reopen(item) }
+            .accessibilityAddTraits(.isButton)
             .swipeActions(edge: .leading) {
                 Button("Revisado", systemImage: "checkmark") { comms.markReviewed(item) }
                     .tint(.green)

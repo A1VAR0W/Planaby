@@ -174,6 +174,7 @@ struct PlanView: View {
                             }
                             .contentShape(.rect)
                             .onTapGesture { edit(entry.event) }
+                            .accessibilityAddTraits(.isButton)
                             .swipeActions {
                                 Button("Borrar", systemImage: "trash", role: .destructive) { deletingEvent = entry.event }
                                 Button("Editar", systemImage: "pencil") { edit(entry.event) }
