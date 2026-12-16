@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Tareas y notas, vertical</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+a{color:#FF7A1A}a:hover{color:#FF9A4D}
+button{font-family:inherit;cursor:pointer}
+.card{display:flex;gap:14px;padding:14px 16px;border-radius:20px;background:#141210}
+.chk{flex-shrink:0;width:26px;height:26px;border-radius:13px;border:2px solid #A39C94;background:none;padding:0;margin-top:1px}
+.t{margin:0;font-size:17px;font-weight:600}
+.s{margin:3px 0 0;font-size:13px;color:#A39C94}
+.bar{margin-top:10px;height:5px;border-radius:3px;background:rgba(255,255,255,.08)}
+.lab{margin:20px 4px 8px;font-size:13px;font-weight:600;letter-spacing:.08em;color:#A39C94}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#000;color:#F5F1EC;font-family:Inter,-apple-system,system-ui,sans-serif;position:relative;overflow:hidden">
+<header style="padding:58px 18px 0;display:flex;align-items:center;gap:10px">
+<h1 style="margin:0;flex:1;font-size:30px;font-weight:700;letter-spacing:-.02em">Tareas</h1>
+<button aria-label="Importar o exportar" style="width:44px;height:44px;border-radius:22px;border:1px solid rgba(255,255,255,.12);background:none;color:#F5F1EC;font-size:18px">⋯</button>
+<button aria-label="Nueva tarea" style="width:44px;height:44px;border-radius:22px;border:0;background:#FF7A1A;color:#000;font-size:26px;line-height:1">+</button>
+</header>
+<div role="tablist" aria-label="Ver" style="margin:14px 18px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:3px;border-radius:12px;background:#1E1A17">
+<button role="tab" aria-selected="true" style="min-height:36px;border:0;border-radius:9px;background:#3A322C;color:#F5F1EC;font-size:15px;font-weight:600">Tareas</button>
+<a href="Tareas-horizontal.dc.html" role="tab" style="min-height:36px;border-radius:9px;color:#A39C94;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;text-decoration:none">Notas</a>
+</div>
+
+<div style="padding:0 14px">
+<p class="lab">ESTA SEMANA</p>
+<div style="display:flex;flex-direction:column;gap:10px">
+<a href="Tareas-horizontal.dc.html" class="card" style="text-decoration:none;color:inherit">
+<span class="chk" aria-hidden="true"></span>
+<span style="flex:1;min-width:0"><p class="t">Informe de física</p><p class="s">Viernes 18 · 1 h 50 de 4 h · sigue hoy a las 19:30</p>
+<span class="bar" style="display:block"><span style="display:block;width:46%;height:5px;border-radius:3px;background:#B48CFF"></span></span></span>
+</a>
+<div class="card">
+<button class="chk" aria-label="Completar Entregar práctica 3"></button>
+<span style="flex:1"><p class="t">Entregar práctica 3</p><p class="s" style="color:#FF9A4D">Hoy a las 23:59 · solo fecha límite</p></span>
+</div>
+<div class="card">
+<button class="chk" aria-label="Completar Comprar regalo de Marta"></button>
+<span style="flex:1"><p class="t">Comprar regalo de Marta</p><p class="s">Sábado 19 · Personal</p></span>
+</div>
+</div>
+
+<p class="lab">MÁS ADELANTE</p>
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="card">
+<button class="chk" aria-label="Completar Examen de Cálculo"></button>
+<span style="flex:1;min-width:0"><p class="t">Examen de Cálculo</p><p class="s">8 ene · 10 h repartidas en 8 bloques</p>
+<span style="display:inline-block;margin-top:8px;padding:3px 8px;border-radius:8px;background:rgba(180,140,255,.14);font-size:12px;color:#CDB6FF">Importado de tu plan de estudios</span>
+<span class="bar" style="display:block"><span style="display:block;width:10%;height:5px;border-radius:3px;background:#B48CFF"></span></span></span>
+</div>
+<div class="card">
+<button class="chk" aria-label="Completar Renovar el DNI"></button>
+<span style="flex:1"><p class="t">Renovar el DNI</p><p class="s">31 dic · Personal</p></span>
+</div>
+</div>
+<button style="margin:14px 4px 0;min-height:44px;border:0;background:none;color:#A39C94;font-size:15px;font-weight:600;padding:0">3 hechas esta semana ›</button>
+</div>
+
+<nav aria-label="Pestañas" style="position:absolute;left:0;right:0;bottom:0;height:88px;background:rgba(20,18,16,.92);border-top:1px solid rgba(255,255,255,.07);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-top:8px;box-sizing:border-box;font-size:11px;font-weight:600">
+<a href="Main.dc.html" style="display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:#A39C94"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg>Hoy</a>
+<a href="Calendario-vertical.dc.html" style="display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:#A39C94"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario</a>
+<a href="Tareas-vertical.dc.html" aria-current="page" style="display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:#FF7A1A"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg>Tareas</a>
+<a href="Enfoque-vertical.dc.html" style="display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:#A39C94"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>Enfoque</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

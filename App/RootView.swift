@@ -1,8 +1,23 @@
 import SwiftUI
 
 /// Pestañas principales.
-enum AppTab: Hashable {
+enum AppTab: String, Hashable {
     case focus, plan, stats, settings
+}
+
+/// Capturas de CI: `-screenshot <pestaña> landscape|portrait` abre esa pestaña, sin «Sobre ti»,
+/// en esa orientación (simctl no sabe girar el simulador).
+enum ScreenshotMode {
+    private static let arguments = ProcessInfo.processInfo.arguments
+
+    static let tab: AppTab? = arguments.firstIndex(of: "-screenshot")
+        .flatMap { arguments.indices.contains($0 + 1) ? AppTab(rawValue: arguments[$0 + 1]) : nil }
+
+    static func applyOrientation() {
+        guard tab != nil, arguments.contains("landscape"),
+              let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+    }
 }
 
 private struct OpenTabKey: EnvironmentKey {
@@ -47,8 +62,8 @@ struct RootView: View {
     @Environment(PlanInbox.self) private var inbox
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.scenePhase) private var scenePhase
-    @State private var tab: AppTab = .focus
-    @State private var showsInterview = PersonalProfile.shared.shouldOfferInterview
+    @State private var tab: AppTab = ScreenshotMode.tab ?? .focus
+    @State private var showsInterview = ScreenshotMode.tab == nil && PersonalProfile.shared.shouldOfferInterview
     @State private var friction = FrictionGuard.shared
     @State private var leaveGuard = LeaveGuard.shared
     @State private var transition: FocusTimer.AutomaticTransition?
@@ -212,6 +227,7 @@ struct RootView: View {
             if phase == .active { capture.consumePendingRequest() }
         }
         .task {
+            ScreenshotMode.applyOrientation()
             PlanabyStore.backfillIdentifiers()
             capture.consumePendingRequest()
         }

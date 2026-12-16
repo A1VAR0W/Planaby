@@ -1,0 +1,21 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-16T12:00:00Z"},"title":"Planaby 2.0 — maquetas","launch":{"view":"canvas"},"pages":[],
+"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":390,"h":844,"title":"Hoy · vertical"},
+"Hoy-horizontal.dc.html":{"x":470,"y":0,"w":844,"h":390,"title":"Hoy · horizontal"},
+"Secretario.dc.html":{"x":1394,"y":0,"w":390,"h":844,"title":"Secretario · vertical"},
+"Calendario-vertical.dc.html":{"x":0,"y":1300,"w":390,"h":844,"title":"Calendario · mes y día"},
+"Calendario-horizontal.dc.html":{"x":470,"y":1300,"w":844,"h":390,"title":"Calendario · semana General"},
+"Rutina.dc.html":{"x":1394,"y":1300,"w":390,"h":844,"title":"Rutina · excepción puntual"},
+"Tareas-vertical.dc.html":{"x":0,"y":2600,"w":390,"h":844,"title":"Tareas y notas · vertical"},
+"Tareas-horizontal.dc.html":{"x":470,"y":2600,"w":844,"h":390,"title":"Tarea con notas · horizontal"},
+"Enfoque-vertical.dc.html":{"x":0,"y":3900,"w":390,"h":844,"title":"Enfoque · antes de empezar"},
+"Enfoque-horizontal.dc.html":{"x":470,"y":3900,"w":844,"h":390,"title":"Enfoque · sesión en horizontal"}
+},
+"order":["Main.dc.html","Hoy-horizontal.dc.html","Secretario.dc.html","Calendario-vertical.dc.html","Calendario-horizontal.dc.html","Rutina.dc.html","Tareas-vertical.dc.html","Tareas-horizontal.dc.html","Enfoque-vertical.dc.html","Enfoque-horizontal.dc.html"],
+"notes":{
+"t1":{"x":0,"y":-260,"text":"Hoy y secretario","kind":"title1","maxW":1784},
+"t2":{"x":0,"y":1040,"text":"Calendario, espacios y rutinas","kind":"title1","maxW":1784},
+"t3":{"x":0,"y":2340,"text":"Tareas y notas","kind":"title1","maxW":1314},
+"t4":{"x":0,"y":3640,"text":"Enfoque","kind":"title1","maxW":1314}
+},
+"designSystems":[]}
