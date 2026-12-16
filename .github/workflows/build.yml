@@ -43,7 +43,13 @@ jobs:
             deriveddata-
 
       - name: Install tools
-        run: brew install xcodegen ldid
+        # El Mac de GitHub trae un openssl@1.1 enlazado que choca con el openssl@3 que pide ldid.
+        run: |
+          brew install xcodegen ldid || {
+            brew unlink openssl@1.1 || true
+            brew link --overwrite openssl@3
+            brew install xcodegen ldid
+          }
 
       - name: Generate Xcode project
         run: |

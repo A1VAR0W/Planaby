@@ -66,8 +66,8 @@ struct SpaceSet: Codable, Equatable, Sendable {
 
     func calendarIDs(for filter: SpaceFilter) -> Set<String> {
         switch filter {
-        case .general: Set(CalendarSpaces.flatMap(\.calendarIDs))
-        case .space(let id): Set(CalendarSpaces.first { $0.id == id }?.calendarIDs ?? [])
+        case .general: Set(spaces.flatMap(\.calendarIDs))
+        case .space(let id): Set(spaces.first { $0.id == id }?.calendarIDs ?? [])
         }
     }
 
@@ -104,6 +104,6 @@ struct SpaceSet: Codable, Equatable, Sendable {
         personal.readCalendarIDs = reads(.personal, except: home)
         var work = CalendarSpace(name: "Trabajo", colorHex: CalendarSpace.palette[1], mode: .work)
         work.readCalendarIDs = reads(.work, except: nil)
-        return SpaceSet(CalendarSpaces: [personal, work], readOnlyCalendarIDs: companyCalendarIDs)
+        return SpaceSet(spaces: [personal, work], readOnlyCalendarIDs: companyCalendarIDs)
     }
 }

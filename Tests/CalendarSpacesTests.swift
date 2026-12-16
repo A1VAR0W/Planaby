@@ -17,7 +17,7 @@ struct SpaceSetTests {
     private let personal = CalendarSpace(name: "Personal", colorHex: "#FF7A1A", homeCalendarID: "icloud", readCalendarIDs: ["ics:x"], mode: .personal)
     private let work = CalendarSpace(name: "Trabajo", colorHex: "#5AA9FF", homeCalendarID: "google", readCalendarIDs: ["outlook"], mode: .work)
 
-    private var set: SpaceSet { SpaceSet(CalendarSpaces: [personal, work], readOnlyCalendarIDs: ["outlook"]) }
+    private var set: SpaceSet { SpaceSet(spaces: [personal, work], readOnlyCalendarIDs: ["outlook"]) }
 
     @Test func writesOnlyToHomesThatIOSAllows() {
         let modifiable: Set = ["icloud", "google", "outlook", "other"]
@@ -57,7 +57,7 @@ struct SpaceSetTests {
     @Test func theHomeIsListedOnceEvenIfAlsoRead() {
         var space = personal
         space.readCalendarIDs = ["icloud", "ics:x"]
-        #expect(CalendarSpace.calendarIDs == ["icloud", "ics:x"])
+        #expect(space.calendarIDs == ["icloud", "ics:x"])
     }
 
     @Test func plansFrom12BecomeSpaces() {
@@ -79,10 +79,10 @@ struct SpaceSetTests {
     }
 
     @Test func presets() {
-        #expect(CalendarSpacePreset.personal.spaces().map(\.name) == ["Personal"])
-        #expect(CalendarSpacePreset.workAndPersonal.spaces().map(\.name) == ["Personal", "Trabajo"])
-        #expect(CalendarSpacePreset.workStudiesPersonal.spaces().map(\.name) == ["Personal", "Trabajo", "Estudios"])
-        #expect(Set(CalendarSpacePreset.workStudiesPersonal.spaces().map(\.colorHex)).count == 3)
+        #expect(SpacePreset.personal.spaces().map(\.name) == ["Personal"])
+        #expect(SpacePreset.workAndPersonal.spaces().map(\.name) == ["Personal", "Trabajo"])
+        #expect(SpacePreset.workStudiesPersonal.spaces().map(\.name) == ["Personal", "Trabajo", "Estudios"])
+        #expect(Set(SpacePreset.workStudiesPersonal.spaces().map(\.colorHex)).count == 3)
     }
 }
 
