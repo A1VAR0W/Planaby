@@ -351,7 +351,7 @@ struct SettingsView: View {
 
     private var externalSummary: String {
         let external = ExternalCalendars.shared
-        let count = external.subscriptions.count + (external.usesDeviceCalendars ? external.selection.count : 0)
+        let count = external.subscriptions.count + external.chosenCalendars.count
         return count == 0 ? "Ninguno" : (count == 1 ? "1 en uso" : "\(count) en uso")
     }
 

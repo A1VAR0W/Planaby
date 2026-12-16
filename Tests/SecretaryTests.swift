@@ -48,6 +48,13 @@ struct SecretaryQuestionTests {
         #expect(detect("qué tengo el fin de semana") == agenda(at(5), at(7), "El fin de semana"))
     }
 
+    /// Frase real: el dictado perdió el «Qué».
+    @Test func questionsWithoutTheirFirstWord() {
+        #expect(detect("Eventos, tengo esta semana") == agenda(at(0), at(7), "Esta semana"))
+        #expect(detect("reuniones hay mañana") == agenda(at(3), at(4), "Mañana"))
+        #expect(detect("Citas tengo el viernes") == agenda(at(4), at(5), "El viernes 4 de diciembre"))
+    }
+
     @Test func nextTasksMessagesAndBriefing() {
         #expect(detect("cuál es mi próxima reunión") == .next([], eventsOnly: true))
         #expect(detect("qué tengo ahora") == .next([], eventsOnly: false))
@@ -67,6 +74,7 @@ struct SecretaryQuestionTests {
         "Que tengo reunión mañana a las 10 con Marta", "Que sea el jueves", "Que termine a las 17", "mañana", "a las 5", "el jueves por la tarde", "Reorganiza mi semana",
         "¿Qué tengo mañana? Muévelo al viernes", "Tengo algo que comprar mañana", "Deja libre la tarde", "Agenda una reunión el lunes",
         "Cuando acabe el informe añade una reunión", "¿Cuál es la capital de Francia?",
+        "Reuniones tengo dos con Marta", "Citas tengo que pedir el lunes", "Eventos hay que preparar mañana",
     ])
     func requestsAndAnswersAreNotQuestions(_ text: String) {
         #expect(detect(text) == nil)
@@ -131,6 +139,26 @@ struct SecretaryReplyTests {
         #expect(next(["dentista"]) == "«Dentista» es mañana, de 09:00 a 10:00.")
         #expect(next(["presupuesto"]) == "La tarea «Presupuesto» vence el viernes 4 de diciembre.")
         #expect(next(["fontanero"]).hasPrefix("No encuentro «fontanero»"))
+    }
+
+    /// Sin calendarios externos en el plan, «no tienes nada» tiene que decir dónde ha mirado.
+    @Test func onlyEmptyAnswersSayThatNoCalendarWasRead() {
+        let note = SecretaryReply.onlyPlanaby(.personal)
+        func week(_ items: [AgendaItem]) -> String {
+            SecretaryReply.agenda(
+                items, in: DateInterval(start: at(0), end: at(7)), label: "Esta semana", emptyNote: note, now: now, calendar: calendar
+            )
+        }
+        func next(_ words: [String], _ items: [AgendaItem]) -> String {
+            SecretaryReply.next(words, items: items, tasks: [], eventsOnly: false, emptyNote: note, now: now, calendar: calendar)
+        }
+        #expect(week([]) == "Esta semana ya no tienes nada en la agenda. " + note)
+        #expect(next([], []).hasSuffix(note))
+        #expect(next(["fontanero"], items).hasSuffix(note))
+        #expect(!week(items).contains(note))
+        #expect(!next([], items).contains(note))
+        #expect(note.contains("plan Normal"))
+        #expect(SecretaryReply.spoken(note) == note)
     }
 
     @Test func tasksAndMessages() {

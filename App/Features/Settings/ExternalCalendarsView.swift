@@ -52,7 +52,7 @@ struct ExternalCalendarsView: View {
                     deviceCalendars
                 }
             } footer: {
-                Text("Solo si ya tienes otros calendarios en el Calendario de iOS y quieres que Planaby también los tenga en cuenta.")
+                Text("Para ver en Planaby lo que tienes en el Calendario de iOS. Al dar acceso por primera vez se ponen en Normal, menos los cumpleaños, y puedes cambiarlos uno a uno. Cada calendario se ve solo en su plan: los de Normal no salen en Trabajo. Planaby no lee los recordatorios.")
             }
         }
         .navigationTitle("Calendarios externos")
@@ -73,6 +73,10 @@ struct ExternalCalendarsView: View {
             if external.calendars.isEmpty {
                 Text("No hay calendarios en este iPhone.")
                     .foregroundStyle(Theme.secondaryText)
+            } else if external.chosenCalendars.isEmpty {
+                Button("Usarlos en el plan Normal", systemImage: "calendar.badge.checkmark") {
+                    external.useDeviceCalendars()
+                }
             }
             ForEach(external.calendars) { calendar in
                 Picker(selection: Binding(
