@@ -160,6 +160,10 @@ targets:
       - Shared/Planning/InterviewPage.swift
       - Shared/Planning/SimpleRequest.swift
       - Shared/Planning/DayLayout.swift
+      - Shared/Planning/Spaces.swift
+      - Shared/Planning/CalendarItem.swift
+      - Shared/Planning/RoutineRule.swift
+      - Shared/Planning/CalendarGrid.swift
       - Shared/Design/MotionTiming.swift
       - Shared/Design/SunsetMotion.swift
       - Shared/Engine/RefreshPolicy.swift

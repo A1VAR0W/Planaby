@@ -1,0 +1,109 @@
+import Foundation
+
+/// Un espacio de Planaby: Personal, Trabajo, Estudios… Cada uno guarda sus eventos en un solo
+/// calendario de iOS (su casa, en iCloud o Google) y puede ver otros sin tocarlos. «General» no es
+/// un espacio: es todo junto.
+struct CalendarSpace: Codable, Identifiable, Equatable, Hashable, Sendable {
+    var id = UUID()
+    var name: String
+    /// «#FF7A1A».
+    var colorHex: String
+    /// Dónde se guardan sus eventos. nil: aún no se ha elegido.
+    var homeCalendarID: String?
+    /// Lo que se ve además, sin escribir nunca: el calendario de la empresa, un enlace ICS…
+    var readCalendarIDs: [String] = []
+    /// El plan de la 1.2 al que equivale, para lo que aún va por planes (Concentración, apps permitidas).
+    var mode: PlanMode
+
+    var calendarIDs: [String] {
+        var ids = homeCalendarID.map { [$0] } ?? []
+        for id in readCalendarIDs where !ids.contains(id) { ids.append(id) }
+        return ids
+    }
+
+    static let palette = ["#FF7A1A", "#5AA9FF", "#B48CFF", "#7FD1A8", "#FF6B8B", "#F2C14E"]
+}
+
+/// Lo que se enseña: todo (General) o un espacio.
+enum SpaceFilter: Hashable, Sendable {
+    case general
+    case space(UUID)
+}
+
+/// Cómo se reparte la vida en espacios al empezar. Luego se cambia como se quiera.
+enum SpacePreset: String, CaseIterable, Identifiable, Sendable {
+    case personal, workAndPersonal, workStudiesPersonal
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .personal: "Solo personal"
+        case .workAndPersonal: "Trabajo y personal"
+        case .workStudiesPersonal: "Trabajo, estudios y personal"
+        }
+    }
+
+    func spaces() -> [CalendarSpace] {
+        let personal = CalendarSpace(name: "Personal", colorHex: CalendarSpace.palette[0], mode: .personal)
+        let work = CalendarSpace(name: "Trabajo", colorHex: CalendarSpace.palette[1], mode: .work)
+        let studies = CalendarSpace(name: "Estudios", colorHex: CalendarSpace.palette[2], mode: .work)
+        switch self {
+        case .personal: return [personal]
+        case .workAndPersonal: return [personal, work]
+        case .workStudiesPersonal: return [personal, work, studies]
+        }
+    }
+}
+
+/// Los espacios y los calendarios que Planaby no toca nunca.
+struct SpaceSet: Codable, Equatable, Sendable {
+    var spaces: [CalendarSpace]
+    /// Calendarios de solo lectura aunque iOS diga que se pueden cambiar (Exchange lo dice a menudo).
+    var readOnlyCalendarIDs: Set<String> = []
+
+    static func icsID(_ subscription: UUID) -> String { "ics:" + subscription.uuidString }
+
+    func calendarIDs(for filter: SpaceFilter) -> Set<String> {
+        switch filter {
+        case .general: Set(CalendarSpaces.flatMap(\.calendarIDs))
+        case .space(let id): Set(CalendarSpaces.first { $0.id == id }?.calendarIDs ?? [])
+        }
+    }
+
+    /// El espacio con el que se pinta un calendario: el que vive en él y, si no, el primero que lo lee.
+    func space(showing calendarID: String) -> CalendarSpace? {
+        spaces.first { $0.homeCalendarID == calendarID } ?? spaces.first { $0.readCalendarIDs.contains(calendarID) }
+    }
+
+    /// La puerta de escritura: solo la casa de un espacio que iOS deja cambiar y que no está marcada
+    /// como de solo lectura. Todo lo que guarda o borra en el calendario pasa por aquí.
+    func canWrite(to calendarID: String, modifiable: Set<String>) -> Bool {
+        !readOnlyCalendarIDs.contains(calendarID)
+            && modifiable.contains(calendarID)
+            && spaces.contains { $0.homeCalendarID == calendarID }
+    }
+
+    /// Los espacios donde se puede crear algo ahora mismo.
+    func writableSpaces(modifiable: Set<String>) -> [CalendarSpace] {
+        spaces.filter { space in space.homeCalendarID.map { canWrite(to: $0, modifiable: modifiable) } ?? false }
+    }
+
+    /// Lo que había en la 1.2: el plan Normal pasa a Personal y Trabajo a Trabajo, con los mismos
+    /// calendarios. Personal guarda en el calendario por defecto del iPhone si no es de la empresa.
+    static func legacy(
+        selection: [String: PlanMode], subscriptions: [(id: UUID, mode: PlanMode)],
+        defaultCalendarID: String?, companyCalendarIDs: Set<String>
+    ) -> SpaceSet {
+        func reads(_ mode: PlanMode, except home: String?) -> [String] {
+            selection.filter { $0.value == mode && $0.key != home }.map(\.key).sorted()
+                + subscriptions.filter { $0.mode == mode }.map { icsID($0.id) }
+        }
+        let home = defaultCalendarID.flatMap { companyCalendarIDs.contains($0) ? nil : $0 }
+        var personal = CalendarSpace(name: "Personal", colorHex: CalendarSpace.palette[0], homeCalendarID: home, mode: .personal)
+        personal.readCalendarIDs = reads(.personal, except: home)
+        var work = CalendarSpace(name: "Trabajo", colorHex: CalendarSpace.palette[1], mode: .work)
+        work.readCalendarIDs = reads(.work, except: nil)
+        return SpaceSet(CalendarSpaces: [personal, work], readOnlyCalendarIDs: companyCalendarIDs)
+    }
+}
