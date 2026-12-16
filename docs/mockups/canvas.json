@@ -9,13 +9,15 @@
 "Tareas-vertical.dc.html":{"x":0,"y":2600,"w":390,"h":844,"title":"Tareas y notas · vertical"},
 "Tareas-horizontal.dc.html":{"x":470,"y":2600,"w":844,"h":390,"title":"Tarea con notas · horizontal"},
 "Enfoque-vertical.dc.html":{"x":0,"y":3900,"w":390,"h":844,"title":"Enfoque · antes de empezar"},
-"Enfoque-horizontal.dc.html":{"x":470,"y":3900,"w":844,"h":390,"title":"Enfoque · sesión en horizontal"}
+"Enfoque-horizontal.dc.html":{"x":470,"y":3900,"w":844,"h":390,"title":"Enfoque · sesión en horizontal"},
+"Secretario-horizontal.dc.html":{"x":1864,"y":0,"w":844,"h":390,"title":"Secretario · horizontal"},
+"Notas.dc.html":{"x":1394,"y":2600,"w":390,"h":844,"title":"Notas sueltas"}
 },
-"order":["Main.dc.html","Hoy-horizontal.dc.html","Secretario.dc.html","Calendario-vertical.dc.html","Calendario-horizontal.dc.html","Rutina.dc.html","Tareas-vertical.dc.html","Tareas-horizontal.dc.html","Enfoque-vertical.dc.html","Enfoque-horizontal.dc.html"],
+"order":["Main.dc.html","Hoy-horizontal.dc.html","Secretario.dc.html","Calendario-vertical.dc.html","Calendario-horizontal.dc.html","Rutina.dc.html","Tareas-vertical.dc.html","Tareas-horizontal.dc.html","Enfoque-vertical.dc.html","Enfoque-horizontal.dc.html","Secretario-horizontal.dc.html","Notas.dc.html"],
 "notes":{
-"t1":{"x":0,"y":-260,"text":"Hoy y secretario","kind":"title1","maxW":1784},
+"t1":{"x":0,"y":-260,"text":"Hoy y secretario","kind":"title1","maxW":2708},
 "t2":{"x":0,"y":1040,"text":"Calendario, espacios y rutinas","kind":"title1","maxW":1784},
-"t3":{"x":0,"y":2340,"text":"Tareas y notas","kind":"title1","maxW":1314},
+"t3":{"x":0,"y":2340,"text":"Tareas y notas","kind":"title1","maxW":1784},
 "t4":{"x":0,"y":3640,"text":"Enfoque","kind":"title1","maxW":1314}
 },
 "designSystems":[]}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Notas</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+a{color:#FF7A1A}a:hover{color:#FF9A4D}
+button{font-family:inherit;cursor:pointer}
+.note{display:block;padding:14px;border-radius:20px;background:#141210;text-decoration:none;color:#F5F1EC}
+.note b{display:block;font-size:16px;font-weight:600}
+.note span{display:block;font-size:14px;line-height:1.4;color:#C9C2BA;margin-top:4px}
+.note small{display:block;font-size:12px;color:#8A837C;margin-top:8px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#000;color:#F5F1EC;font-family:Inter,-apple-system,system-ui,sans-serif;position:relative;overflow:hidden">
+<header style="padding:58px 18px 0;display:flex;align-items:center;gap:10px">
+<h1 style="margin:0;flex:1;font-size:30px;font-weight:700;letter-spacing:-.02em">Notas</h1>
+<button aria-label="Nueva nota" style="width:44px;height:44px;border-radius:22px;border:0;background:#FF7A1A;color:#000;font-size:26px;line-height:1">+</button>
+</header>
+<div role="tablist" aria-label="Ver" style="margin:14px 18px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:3px;border-radius:12px;background:#1E1A17">
+<a href="Tareas-vertical.dc.html" role="tab" style="min-height:36px;border-radius:9px;color:#A39C94;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;text-decoration:none">Tareas</a>
+<button role="tab" aria-selected="true" style="min-height:36px;border:0;border-radius:9px;background:#3A322C;color:#F5F1EC;font-size:15px;font-weight:600">Notas</button>
+</div>
+
+<div style="margin:14px 14px 0;padding:14px 16px;border-radius:20px;border:1px solid rgba(255,122,26,.35)">
+<label for="quick" style="display:block;font-size:12px;font-weight:600;letter-spacing:.08em;color:#FF9A4D">NOTA RÁPIDA</label>
+<input id="quick" placeholder="Apunta algo antes de que se te olvide" style="width:100%;margin-top:6px;background:none;border:0;outline:0;color:#F5F1EC;font:inherit;font-size:16px">
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px 14px 0">
+<a href="Notas.dc.html" class="note"><b>Idea para el TFG</b><span>Comparar tres métodos de concentración con datos reales de mis sesiones.</span><small>Fijada · ayer</small></a>
+<a href="Notas.dc.html" class="note"><b>Revisión Q4</b><span>Preguntar por el presupuesto del primer trimestre.</span><small>De un evento · hoy</small></a>
+<a href="Notas.dc.html" class="note"><b>Compra</b><span>Leche, café, pilas para el ratón.</span><small>Lunes</small></a>
+<a href="Notas.dc.html" class="note"><b>Pizarra de física</b><span>Foto con texto leído: «g = 9,81 m/s²…»</span><small>1 adjunto · 12 dic</small></a>
+</div>
+
+<nav aria-label="Pestañas" style="position:absolute;left:0;right:0;bottom:0;height:88px;background:rgba(20,18,16,.92);border-top:1px solid rgba(255,255,255,.07);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-top:8px;box-sizing:border-box;font-size:11px;font-weight:600">
+<a href="Main.dc.html" style="display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:#A39C94"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg>Hoy</a>
+<a href="Calendario-vertical.dc.html" style="display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:#A39C94"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario</a>
+<a href="Tareas-vertical.dc.html" aria-current="page" style="display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:#FF7A1A"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg>Tareas</a>
+<a href="Enfoque-vertical.dc.html" style="display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:#A39C94"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>Enfoque</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

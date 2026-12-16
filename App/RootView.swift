@@ -13,7 +13,7 @@ enum ScreenshotMode {
     static let tab: AppTab? = arguments.firstIndex(of: "-screenshot")
         .flatMap { arguments.indices.contains($0 + 1) ? AppTab(rawValue: arguments[$0 + 1]) : nil }
 
-    static func applyOrientation() {
+    @MainActor static func applyOrientation() {
         guard tab != nil, arguments.contains("landscape"),
               let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
