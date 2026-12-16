@@ -94,12 +94,14 @@ struct CalendarTimeline: View {
     }
 
     private func hourLabels(_ lower: Int, _ upper: Int) -> some View {
-        ZStack(alignment: .topLeading) {
+        // Filas de verdad (no `.offset`): así `scrollTo` encuentra cada hora.
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(stride(from: lower, to: upper, by: 60)), id: \.self) { minute in
                 Text(String(format: "%02d", (minute / 60) % 24))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(Theme.secondaryText)
-                    .offset(y: CGFloat(minute - lower) * perMinute - 6)
+                    .offset(y: -6)
+                    .frame(width: 44, height: hourHeight, alignment: .topLeading)
                     .id(minute / 60)
             }
         }

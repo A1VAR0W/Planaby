@@ -84,6 +84,7 @@ struct CalendarScreen: View {
             external.refreshStatus()
             external.syncIfNeeded()
         }
+        .onChange(of: external.isAuthorized) { spaces.prepare() }
         .confirmationDialog(routine?.title ?? "", isPresented: Binding(get: { routine != nil }, set: { if !$0 { routine = nil } }), titleVisibility: .visible, presenting: routine) { item in
             Button("Cambiar solo este día") { edit(item, span: .thisEvent) }
             Button("Cambiar este y los siguientes") { edit(item, span: .futureEvents) }

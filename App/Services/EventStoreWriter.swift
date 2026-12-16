@@ -81,7 +81,7 @@ enum EventStoreWriter {
 
     /// La repetición que se tocó, no la primera de la serie (`event(withIdentifier:)` da la primera).
     private static func resolve(_ item: CalendarItem) throws -> EKEvent {
-        guard case .eventKit(let eventID, _, let occurrence) = item.source else { throw WriteError.readOnly }
+        guard case .eventKit(let eventID, let occurrence) = item.source else { throw WriteError.readOnly }
         let predicate = store.predicateForEvents(
             withStart: occurrence.addingTimeInterval(-60), end: occurrence.addingTimeInterval(60), calendars: nil
         )

@@ -48,6 +48,7 @@ struct TodayView: View {
         .sheet(item: Binding(get: { chat.map(ChatOpening.init) }, set: { chat = $0?.talking })) { opening in
             NavigationStack { PlanChatView(startsTalking: opening.talking) }
         }
+        .onChange(of: external.isAuthorized) { spaces.prepare() }
         .onAppear {
             spaces.prepare()
             external.refreshStatus()

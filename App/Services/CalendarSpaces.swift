@@ -43,9 +43,8 @@ final class CalendarSpaces {
     func prepare() {
         if set.spaces.isEmpty {
             set = SpaceSet.legacy(
-                selection: Dictionary(uniqueKeysWithValues: external.chosenCalendars.compactMap { info in
-                    external.mode(for: info.id).map { (info.id, $0) }
-                }),
+                // Lo elegido en la 1.2 aunque aún no haya permiso para ver esos calendarios.
+                selection: external.selection,
                 subscriptions: external.subscriptions.map { (id: $0.id, mode: $0.mode) },
                 defaultCalendarID: external.isAuthorized ? store.defaultCalendarForNewEvents?.calendarIdentifier : nil,
                 companyCalendarIDs: companyCalendarIDs
@@ -173,7 +172,7 @@ final class CalendarSpaces {
                     isAllDay: event.isAllDay, colorHex: space?.colorHex ?? "#A39C94", spaceName: space?.name ?? "",
                     calendarTitle: calendar.title, isRoutine: event.hasRecurrenceRules,
                     isEditable: set.canWrite(to: id, modifiable: writable),
-                    source: .eventKit(eventID: event.eventIdentifier ?? event.calendarItemIdentifier, calendarID: id, occurrence: event.startDate)
+                    source: .eventKit(eventID: event.eventIdentifier ?? event.calendarItemIdentifier, occurrence: event.startDate)
                 ))
             }
         }

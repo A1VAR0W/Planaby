@@ -5,7 +5,7 @@ import Foundation
 struct CalendarItem: Identifiable, Equatable, Sendable {
     enum Source: Equatable, Sendable {
         /// `eventID` es el `eventIdentifier` de EventKit; `occurrence`, el inicio de esta repetición.
-        case eventKit(eventID: String, calendarID: String, occurrence: Date)
+        case eventKit(eventID: String, occurrence: Date)
         case subscription(UUID)
         /// De la 1.2, solo para leer hasta que se pase a un calendario.
         case legacy
