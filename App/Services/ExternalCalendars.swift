@@ -58,7 +58,8 @@ final class ExternalCalendars {
     private(set) var isSyncing = false
     @ObservationIgnored private var cache: [UUID: [ICSOccurrence]] = [:]
 
-    @ObservationIgnored private let store = EKEventStore()
+    /// El único almacén de EventKit de la app para leer y escribir (escribe solo `EventStoreWriter`).
+    @ObservationIgnored let store = EKEventStore()
     @ObservationIgnored private var observer: NSObjectProtocol?
     private static let key = "externalCalendars"
     private static let subscriptionsKey = "calendarSubscriptions"
@@ -142,6 +143,22 @@ final class ExternalCalendars {
     /// Si hay algún calendario externo que leer en este plan.
     func reads(_ mode: PlanMode) -> Bool {
         subscriptions.contains { $0.mode == mode } || calendars.contains { selection[$0.id] == mode }
+    }
+
+    /// Lo que leen el planificador y la secretaria de la 1.2: los calendarios de los espacios.
+    func replaceSelection(_ new: [String: PlanMode]) {
+        guard new != selection else { return }
+        selection = new
+        UserDefaults.standard.set(selection.mapValues(\.rawValue), forKey: Self.key)
+        revision += 1
+    }
+
+    /// Tras escribir en el calendario: las vistas vuelven a leer aunque iOS tarde en avisar.
+    func noteChange() { revision += 1 }
+
+    /// Las apariciones guardadas de una suscripción ICS en un intervalo.
+    func occurrences(of subscription: UUID, in interval: DateInterval) -> [ICSOccurrence] {
+        (cache[subscription] ?? []).filter { $0.end > interval.start && $0.start < interval.end }
     }
 
     func setMode(_ mode: PlanMode?, for calendarID: String) {

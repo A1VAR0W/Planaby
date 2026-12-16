@@ -77,7 +77,7 @@ targets:
           - spotify
         NSMicrophoneUsageDescription: Planaby usa el micrófono para que hables con la secretaria y dictes tareas y citas.
         NSSpeechRecognitionUsageDescription: Planaby convierte lo que dices en texto para contestarte y crear tareas y citas.
-        NSCalendarsFullAccessUsageDescription: Planaby lee los calendarios que elijas para no colocar bloques encima de tus citas.
+        NSCalendarsFullAccessUsageDescription: Planaby enseña tus calendarios y guarda tus eventos solo en los de tus espacios. En el de tu empresa nunca escribe.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

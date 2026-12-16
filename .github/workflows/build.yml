@@ -119,6 +119,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Solo EventStoreWriter guarda o borra en el Calendario de iOS (la copia de la 1.2 se va en la fase 2).
+      - name: Calendar write gate
+        run: |
+          if grep -rnE '\.(save|remove)\([^)]*span:' App Shared | grep -vE 'EventStoreWriter\.swift|CalendarMirror\.swift'; then
+            echo "::error::Solo EventStoreWriter puede escribir en el calendario"
+            exit 1
+          fi
+
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
@@ -168,7 +176,7 @@ jobs:
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
           mkdir -p shots
           # Pestañas que entiende `-screenshot` (ScreenshotMode en RootView.swift).
-          for route in focus plan stats settings; do
+          for route in today calendar plan focus stats settings; do
             for orientation in portrait landscape; do
               xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
               xcrun simctl launch "$UDID" "$BUNDLE" -screenshot "$route" "$orientation"

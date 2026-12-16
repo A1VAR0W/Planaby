@@ -1,0 +1,146 @@
+import EventKit
+import SwiftUI
+
+/// Crear o cambiar un evento o una rutina en la casa de un espacio.
+struct EventEditor: View {
+    struct Request: Identifiable {
+        let id = UUID()
+        /// nil: algo nuevo.
+        var item: CalendarItem?
+        var draft: EventStoreWriter.Draft
+        /// En una rutina: solo ese día o también los siguientes.
+        var span: EKSpan
+    }
+
+    let request: Request
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: EventStoreWriter.Draft
+    @State private var choice: RoutineRule.Choice
+    @State private var problem: String?
+    @State private var confirmsDelete = false
+    private let spaces = CalendarSpaces.shared
+
+    init(request: Request) {
+        self.request = request
+        _draft = State(initialValue: request.draft)
+        _choice = State(initialValue: request.draft.rule?.choice ?? .never)
+    }
+
+    private var isNew: Bool { request.item == nil }
+    private var isRoutine: Bool { request.draft.rule != nil }
+    /// Cambiar solo un día de una rutina no cambia cómo se repite ni dónde vive.
+    private var isSingleDay: Bool { isRoutine && request.span == .thisEvent }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Título", text: $draft.title)
+                    .font(.headline)
+                    .submitLabel(.done)
+            }
+            Section {
+                Toggle("Todo el día", isOn: $draft.isAllDay)
+                if draft.isAllDay {
+                    DatePicker("Día", selection: $draft.start, displayedComponents: .date)
+                } else {
+                    EventTimeFields(start: $draft.start, end: $draft.end)
+                }
+            }
+            Section {
+                if isSingleDay {
+                    LabeledContent("Repetir", value: "Solo cambia este día")
+                } else if draft.ruleIsSimple {
+                    Picker("Repetir", selection: $choice) {
+                        ForEach(RoutineRule.Choice.allCases) { Text($0.title).tag($0) }
+                    }
+                    if let rule = rule {
+                        Text(rule.summary(start: draft.start)).font(.footnote).foregroundStyle(Theme.secondaryText)
+                    }
+                } else if let rule = request.draft.rule {
+                    LabeledContent("Repetir", value: rule.summary(start: draft.start))
+                    Text("Se hizo en otra app y se mantiene tal cual.").font(.footnote).foregroundStyle(Theme.secondaryText)
+                }
+                if !isSingleDay {
+                    Picker("Espacio", selection: $draft.calendarID) {
+                        ForEach(spaces.writableSpaces) { space in
+                            Text(space.name).tag(space.homeCalendarID)
+                        }
+                    }
+                }
+            } footer: {
+                if !isSingleDay, let title = spaces.calendarTitle(draft.calendarID) {
+                    Text("Se guarda en «\(title)».")
+                }
+            }
+            Section("Notas") {
+                TextField("Notas", text: $draft.notes, axis: .vertical)
+                    .lineLimit(3...8)
+            }
+            if !isNew {
+                Section {
+                    Button(deleteTitle, role: .destructive) { confirmsDelete = true }
+                }
+            }
+        }
+        .navigationTitle(isNew ? "Nuevo" : (isSingleDay ? "Solo este día" : "Editar"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancelar") { dismiss() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Guardar") { save() }
+                    .disabled(draft.title.trimmingCharacters(in: .whitespaces).isEmpty || draft.calendarID == nil)
+            }
+        }
+        .confirmationDialog(deleteTitle, isPresented: $confirmsDelete, titleVisibility: .visible) {
+            Button(deleteTitle, role: .destructive) { remove() }
+        }
+        .alert("No se ha podido guardar", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("Vale", role: .cancel) {}
+        } message: {
+            Text(problem ?? "")
+        }
+    }
+
+    /// La repetición elegida. Si no se toca la opción, la de antes tal cual (con sus días).
+    private var rule: RoutineRule? {
+        if choice == (request.draft.rule?.choice ?? .never) { return request.draft.rule }
+        return RoutineRule.make(choice, start: draft.start)
+    }
+
+    private var deleteTitle: String {
+        if isSingleDay { return "Saltar solo este día" }
+        return isRoutine && request.span == .futureEvents ? "Borrar este y los siguientes" : "Borrar"
+    }
+
+    private func save() {
+        var saved = draft
+        if draft.isAllDay {
+            let calendar = Calendar.current
+            saved.start = calendar.startOfDay(for: draft.start)
+            saved.end = calendar.date(byAdding: .day, value: 1, to: saved.start).map { $0.addingTimeInterval(-1) } ?? saved.start
+        }
+        if !isSingleDay, saved.ruleIsSimple { saved.rule = rule }
+        do {
+            if let item = request.item {
+                try EventStoreWriter.update(item, to: saved, from: request.draft, span: request.span)
+            } else {
+                try EventStoreWriter.create(saved)
+            }
+            dismiss()
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    private func remove() {
+        guard let item = request.item else { return }
+        do {
+            try EventStoreWriter.delete(item, span: request.span)
+            dismiss()
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+}
