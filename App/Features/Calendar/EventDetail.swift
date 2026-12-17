@@ -1,4 +1,5 @@
 import EventKit
+import SwiftData
 import SwiftUI
 
 /// Al tocar un evento: dónde vive, cuándo, cómo se repite, el aviso y sus notas. «Editar» arriba y
@@ -10,6 +11,9 @@ struct EventDetail: View {
     var onClose: () -> Void
     @State private var draft: EventStoreWriter.Draft?
     @State private var confirmsDelete = false
+    @Query(sort: \Note.updatedAt, order: .reverse) private var allNotes: [Note]
+    @State private var openNote: Note?
+    @Environment(\.modelContext) private var context
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
@@ -59,6 +63,7 @@ struct EventDetail: View {
                                 .background(Theme.surface, in: .rect(cornerRadius: 16))
                         }
                     }
+                    eventNotes
                     if !item.isEditable {
                         Label(lockNote, systemImage: "lock.fill")
                             .font(.footnote)
@@ -93,6 +98,42 @@ struct EventDetail: View {
         .task(id: item.id) {
             draft = item.isEditable ? try? EventStoreWriter.draft(for: item) : nil
         }
+        .sheet(item: $openNote) { note in
+            NavigationStack { NoteEditor(note: note) }
+        }
+    }
+
+    /// Notas de Planaby unidas a este evento; también en los de Outlook, que no se tocan.
+    private var eventNotes: some View {
+        let key = Self.noteKey(item)
+        let own = allNotes.filter { $0.eventID == key && $0.deletedAt == nil }
+        return VStack(alignment: .leading, spacing: Space.xs) {
+            Text("Tus notas").font(Theme.eyebrow).foregroundStyle(Theme.secondaryText)
+            ForEach(own) { note in
+                Button { openNote = note } label: {
+                    Label(note.heading, systemImage: note.attachments.isEmpty ? "note.text" : "paperclip")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+            }
+            Button {
+                let note = Note(title: item.title, spaceID: CalendarSpaces.shared.spaceSet.spaces.first { $0.name == item.spaceName }?.id, eventID: key)
+                context.insert(note)
+                openNote = note
+            } label: {
+                Label("Añadir una nota", systemImage: "plus").frame(minHeight: 44)
+            }
+            .foregroundStyle(Theme.orange)
+        }
+    }
+
+    /// Lo que une una nota a un evento: el de todas sus repeticiones, si las tiene.
+    static func noteKey(_ item: CalendarItem) -> String {
+        switch item.source {
+        case .eventKit(let eventID, _): eventID
+        case .planaby(let uid, _): AppEvents.blockPrefix + uid.uuidString
+        default: item.id
+        }
     }
 
     private func row(_ title: String, _ value: String) -> some View {
@@ -122,7 +163,7 @@ struct EventDetail: View {
         switch minutes {
         case 0: "A la hora"
         case 1440: "1 día antes"
-        default: "\(minutes) min antes"
+        default: "\(FocusStats.format(TimeInterval(minutes * 60))) antes"
         }
     }
 

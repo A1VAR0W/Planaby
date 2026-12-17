@@ -28,6 +28,8 @@ struct TaskEditor: View {
     @State private var notes = ""
     @State private var confirmingDelete = false
     @State private var loaded = false
+    @Query(sort: \Note.updatedAt, order: .reverse) private var allNotes: [Note]
+    @State private var openNote: Note?
 
     private var task: PlanTask? {
         if case .edit(let task) = request { return task }
@@ -88,9 +90,25 @@ struct TaskEditor: View {
                 }
             }
 
-            Section("Notas") {
+            Section {
                 TextField("Pasos, enlaces, lo que necesites", text: $notes, axis: .vertical)
                     .lineLimit(3...10)
+                if let task {
+                    ForEach(allNotes.filter { $0.taskUID == task.uid && $0.deletedAt == nil }) { note in
+                        Button { openNote = note } label: {
+                            Label(note.heading, systemImage: note.attachments.isEmpty ? "note.text" : "paperclip")
+                        }
+                    }
+                    Button("Añadir una nota", systemImage: "plus") {
+                        let note = Note(spaceID: task.spaceID, taskUID: task.stableID)
+                        context.insert(note)
+                        openNote = note
+                    }
+                }
+            } header: {
+                Text("Notas")
+            } footer: {
+                if task != nil { Text("Las notas con fotos o archivos se guardan solas, aunque canceles la tarea.") }
             }
 
             if let task, focus {
@@ -119,6 +137,7 @@ struct TaskEditor: View {
                 }
             }
         }
+        .navigationDestination(item: $openNote) { NoteEditor(note: $0) }
         .navigationTitle(task == nil ? "Nueva tarea" : "Tarea")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
