@@ -67,7 +67,9 @@ struct LegacyMigrationView: View {
                             .confirmationDialog("¿Pasar \(LegacyMigrationPlan.text(preview.summary))?", isPresented: $confirming, titleVisibility: .visible) {
                                 Button("Pasar a mis calendarios", action: migrate)
                             } message: {
-                                Text("Se escriben en tus calendarios y se quitan de la 1.2. Si algo falla no se cambia nada.")
+                                Text("Se escriben en tus calendarios y se quitan de la 1.2."
+                                     + (removesMirror && CalendarMirror.shared.isEnabled ? " También se borra el calendario «Planaby» del iPhone." : "")
+                                     + " Si algo falla no se cambia nada.")
                             }
                     } footer: {
                         if !external.isAuthorized { Text("Conecta tus calendarios en Calendario para poder pasarlos.") }

@@ -157,6 +157,7 @@ struct CalendarScreen: View {
                             .foregroundStyle(Theme.orange)
                     }
                 }
+                .buttonStyle(.plain)
                 .accessibilityHint("Elegir mes y año")
                 .popover(isPresented: $showsMonthPicker) {
                     MonthYearPicker(day: Binding(get: { day }, set: { go(to: $0) }), onDone: { showsMonthPicker = false })

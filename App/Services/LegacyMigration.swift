@@ -60,7 +60,7 @@ enum LegacyMigration {
 
         // Antes de tocar nada, la copia fija (la primera se conserva si se repite).
         let backupURL = BackupService.folder.appending(path: backupName)
-        if !FileManager.default.fileExists(atPath: backupURL.path()) {
+        if !FileManager.default.fileExists(atPath: backupURL.path(percentEncoded: false)) {
             do { try BackupService.writeBackup(context: context, name: backupName) } catch { throw Problem.backup(error) }
         }
 
@@ -74,7 +74,7 @@ enum LegacyMigration {
         let ids = try EventStoreWriter.createAll(drafts)
 
         let tasks = Dictionary(
-            ((try? context.fetch(FetchDescriptor<PlanTask>())) ?? []).compactMap { task in task.uid.map { ($0, task) } },
+            ((try? context.fetch(FetchDescriptor<PlanTask>())) ?? []).map { ($0.stableID, $0) },
             uniquingKeysWith: { first, _ in first }
         )
         for (item, id) in zip(items, ids) where !id.isEmpty {
@@ -86,7 +86,8 @@ enum LegacyMigration {
             }
         }
         for row in rows { context.delete(row.event) }
-        try? context.save()
+        // Ya están en el calendario: si esto falla hay que decirlo (al repetir saldrían dos veces).
+        try context.save()
 
         // El calendario «Planaby» era una copia de la 1.2: con todo ya en tus calendarios, sobra.
         if removesMirror, CalendarMirror.shared.isEnabled { CalendarMirror.shared.disable() }
@@ -100,7 +101,7 @@ enum LegacyMigration {
             (event, LegacyMigrationPlan.Legacy(
                 title: event.title, notes: event.notes, start: event.start, end: event.end, isAllDay: event.isAllDay,
                 mode: event.mode, kind: event.kind, recurrence: event.recurrence, reminderMinutes: event.reminderMinutes,
-                taskUID: event.task?.uid
+                taskUID: event.task?.stableID
             ))
         }
     }
