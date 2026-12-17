@@ -7,7 +7,8 @@ name: Build IPA
 #           una PR o una rama de trabajo nunca publican.
 on:
   push:
-    branches: [main]
+    # release/*: cada subida deja un IPA «dev» para probar con un toque (ver el trabajo dev).
+    branches: [main, 'release/**']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -26,6 +27,7 @@ concurrency:
 jobs:
   build:
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release/')
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -43,13 +45,7 @@ jobs:
             deriveddata-
 
       - name: Install tools
-        # El Mac de GitHub trae un openssl@1.1 enlazado que choca con el openssl@3 que pide ldid.
-        run: |
-          brew install xcodegen ldid || {
-            brew unlink openssl@1.1 || true
-            brew link --overwrite openssl@3
-            brew install xcodegen ldid
-          }
+        run: bash .github/install-tools.sh ldid
 
       - name: Generate Xcode project
         run: |
@@ -121,6 +117,7 @@ jobs:
   # Va en paralelo con la compilación; la publicación espera a los dos.
   test:
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release/')
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -137,10 +134,11 @@ jobs:
         with:
           xcode-version: latest-stable
 
+      - name: Install tools
+        run: bash .github/install-tools.sh
+
       - name: Generate Xcode project
-        run: |
-          brew install xcodegen
-          xcodegen generate
+        run: xcodegen generate
 
       - name: Planner unit tests
         run: |
@@ -154,6 +152,7 @@ jobs:
   # iPhone. Nunca frena la publicación: si falla, solo faltan las capturas.
   screenshots:
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release/')
     # Desde cero, el simulador compila MLX (Qwen) entero: unos 50 min en Intel. Con la caché, mucho menos.
     timeout-minutes: 90
     continue-on-error: true
@@ -172,10 +171,11 @@ jobs:
         with:
           xcode-version: latest-stable
 
+      - name: Install tools
+        run: bash .github/install-tools.sh
+
       - name: Generate Xcode project
-        run: |
-          brew install xcodegen
-          xcodegen generate
+        run: xcodegen generate
 
       - name: Build, launch and capture
         run: |
@@ -250,3 +250,34 @@ jobs:
             Planaby.ipa
             metadata.json
             distribution/icon.png
+
+  # Cada subida a release/*: el IPA queda en la release «dev», siempre en la misma dirección, para
+  # instalarlo con un toque en LiveContainer o SideStore. Sin metadata.json: la fuente de SideStore
+  # (distribution/sync.py) no la recoge y nadie recibe una versión a medias.
+  dev:
+    needs: [build, test]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download the IPA built by this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} --repo ${{ github.repository }} --name Planaby-ipa
+
+      - name: Update the dev release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev
+          name: Planaby en desarrollo
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          body: |
+            Build ${{ github.run_number }} de `${{ github.ref_name }}` (${{ github.sha }}).
+            IPA: https://github.com/${{ github.repository }}/releases/download/dev/Planaby.ipa
+          files: Planaby.ipa
