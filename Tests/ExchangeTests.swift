@@ -79,8 +79,8 @@ struct ExchangeTests {
             (nil, "Nueva", start.addingTimeInterval(3600)),
         ]
         let fresh = ImportDedup.fresh(items, existing: existing, existingUIDs: [known], uid: { $0.0 }, key: { ImportDedup.key($0.1, $0.2) })
-        #expect(fresh.map(\.1) == ["Nueva", "Nueva"])
-        #expect(fresh.map(\.2) == [start, start.addingTimeInterval(3600)])
+        #expect(fresh.map { $0.1 } == ["Nueva", "Nueva"])
+        #expect(fresh.map { $0.2 } == [start, start.addingTimeInterval(3600)])
     }
 
     // MARK: - Exportar

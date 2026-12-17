@@ -2,6 +2,7 @@ import PhotosUI
 import QuickLook
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Una nota: título, texto, su espacio, la tarea a la que va unida y sus adjuntos. Se guarda sola
 /// al escribir; si se cierra vacía, desaparece.

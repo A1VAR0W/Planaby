@@ -200,8 +200,13 @@ struct BackupsView: View {
 
     private func export(markdown: Bool) {
         let export = ExportFolder.make(context: context)
-        let data = markdown ? Data(export.markdown().utf8) : try? export.json()
-        guard let data else { return }
+        let data: Data
+        if markdown {
+            data = Data(export.markdown().utf8)
+        } else {
+            guard let json = try? export.json() else { return }
+            data = json
+        }
         exportType = markdown ? BackupDocument.markdown : .json
         exportName = "Planaby \(Date.now.formatted(.iso8601.year().month().day()))"
         exporting = BackupDocument(data: data)

@@ -90,9 +90,9 @@ struct PlanabyExport: Codable, Equatable {
         var lines = ["# Planaby · \(Self.day(exported, calendar: calendar))", ""]
         let open = tasks.filter { !$0.done }
         lines.append("## Tareas pendientes")
-        if open.isEmpty { lines.append("", "Ninguna.") }
+        if open.isEmpty { lines += ["", "Ninguna."] }
         for group in Self.grouped(open.map { ($0.space, $0) }) {
-            lines.append("", "### \(group.name)")
+            lines += ["", "### \(group.name)"]
             for task in group.items {
                 var parts = ["hasta el \(Self.day(task.deadline, calendar: calendar)) a las \(Self.time(task.deadline, calendar: calendar))"]
                 if let minutes = task.focusMinutes { parts.append("\(Self.duration(minutes)) de concentración") }
@@ -103,14 +103,14 @@ struct PlanabyExport: Codable, Equatable {
         }
         let done = tasks.filter(\.done)
         if !done.isEmpty {
-            lines.append("", "## Hechas")
+            lines += ["", "## Hechas"]
             lines.append(contentsOf: done.map { "- [x] \($0.title)" })
         }
-        lines.append("", "## Notas")
-        if notes.isEmpty { lines.append("", "Ninguna.") }
+        lines += ["", "## Notas"]
+        if notes.isEmpty { lines += ["", "Ninguna."] }
         let titles = Dictionary(tasks.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
         for note in notes {
-            lines.append("", Self.markdown(of: note, taskTitle: note.task.flatMap { titles[$0] }, level: 3))
+            lines += ["", Self.markdown(of: note, taskTitle: note.task.flatMap { titles[$0] }, level: 3)]
         }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -122,12 +122,12 @@ struct PlanabyExport: Codable, Equatable {
         if let space = note.space { about.append(space) }
         if let taskTitle { about.append("tarea «\(taskTitle)»") }
         if note.pinned { about.append("fijada") }
-        if !about.isEmpty { lines.append("", "_\(about.joined(separator: " · "))_") }
+        if !about.isEmpty { lines += ["", "_\(about.joined(separator: " · "))_"] }
         let body = note.body.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !body.isEmpty, body != note.title { lines.append("", body) }
+        if !body.isEmpty, body != note.title { lines += ["", body] }
         for file in note.attachments {
             let text = file.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            lines.append("", "> Adjunto: \(file.name)" + (text.isEmpty ? "" : " — texto leído:"))
+            lines += ["", "> Adjunto: \(file.name)" + (text.isEmpty ? "" : " — texto leído:")]
             lines.append(contentsOf: text.split(separator: "\n").map { "> \($0)" })
         }
         return lines.joined(separator: "\n")

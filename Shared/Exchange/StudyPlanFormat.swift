@@ -143,6 +143,6 @@ enum StudyPlanFormat {
         let components = DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: hour, minute: minute)
         guard let date = calendar.date(from: components) else { return nil }
         let back = calendar.dateComponents([.year, .month, .day], from: date)
-        return (back.year, back.month, back.day) == (parts[0], parts[1], parts[2]) ? date : nil
+        return back.year == parts[0] && back.month == parts[1] && back.day == parts[2] ? date : nil
     }
 }
