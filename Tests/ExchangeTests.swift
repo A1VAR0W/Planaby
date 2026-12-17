@@ -61,7 +61,7 @@ struct ExchangeTests {
         let result = StudyPlanFormat.parse(text, calendar: calendar)
         #expect(result.problems.count == 2)
         #expect(result.entries.first?.date == nil)
-        #expect(!result.entries.contains(where: \.isExam))
+        #expect(!result.entries.contains { $0.isExam })
         #expect(StudyPlanFormat.parse("no es json", calendar: calendar).problems.count == 1)
     }
 
