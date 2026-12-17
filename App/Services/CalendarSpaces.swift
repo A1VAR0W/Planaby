@@ -27,6 +27,8 @@ final class CalendarSpaces {
     private static let filterKey = "calendarSpaceFilter"
     /// Ya se dio casa al primer espacio con el calendario por defecto del iPhone.
     private static let homeKey = "calendarSpacesAdoptedHome"
+    /// Suscripciones ICS que ya pasaron a un espacio: si luego se quitan de él, no vuelven solas.
+    private static let adoptedSubscriptionsKey = "calendarSpacesAdoptedSubscriptions"
 
     private init() {
         spaceSet = UserDefaults.standard.data(forKey: Self.key)
@@ -51,8 +53,13 @@ final class CalendarSpaces {
             )
             save()
         }
+        // Los del iPhone siempre: `commit()` mantiene la selección igual que los espacios.
         var chosen = external.selection
-        for subscription in external.subscriptions { chosen[SpaceSet.icsID(subscription.id)] = subscription.mode }
+        var adopted = Set(UserDefaults.standard.stringArray(forKey: Self.adoptedSubscriptionsKey) ?? [])
+        for subscription in external.subscriptions where adopted.insert(SpaceSet.icsID(subscription.id)).inserted {
+            chosen[SpaceSet.icsID(subscription.id)] = subscription.mode
+        }
+        UserDefaults.standard.set(adopted.sorted(), forKey: Self.adoptedSubscriptionsKey)
         if spaceSet.adopt(chosen) { save() }
         guard external.isAuthorized, !UserDefaults.standard.bool(forKey: Self.homeKey) else { return }
         UserDefaults.standard.set(true, forKey: Self.homeKey)
