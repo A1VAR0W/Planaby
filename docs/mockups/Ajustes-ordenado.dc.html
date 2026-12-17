@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ajustes ordenados</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+h2{margin:16px 4px 6px;font-size:13px;font-weight:600;color:#A39C94}
+.l{border-radius:16px;background:#1E1A17;overflow:hidden}
+.r{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 14px;border-bottom:1px solid rgba(255,255,255,.06);font-size:15px}
+.r:last-child{border:0}
+.i{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-size:14px;flex:none}
+.t{flex:1}
+.v{font-size:13px;color:#A39C94}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#141210;color:#F5F1EC;font-family:Inter,-apple-system,system-ui,sans-serif;position:relative;overflow:hidden;padding:56px 16px 30px">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<p style="margin:0;font-size:28px;font-weight:700">Ajustes</p>
+<span style="color:#FF7A1A;font-size:17px;font-weight:600">Listo</span>
+</div>
+<div style="margin-top:12px;display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:12px;background:#1E1A17;color:#8A837C;font-size:15px">⌕ Buscar en Ajustes</div>
+
+<h2>Tu tiempo</h2>
+<div class="l">
+<div class="r"><span class="i" style="background:#5AA9FF;color:#000">▦</span><span class="t">Espacios y calendarios</span><span class="v">Personal, Trabajo ›</span></div>
+<div class="r"><span class="i" style="background:#FF7A1A;color:#000">◷</span><span class="t">Tu horario</span><span class="v">L–J 9–18:15 ›</span></div>
+<div class="r"><span class="i" style="background:#9CCBFF;color:#000">☀︎</span><span class="t">Vacaciones y festivos</span><span class="v">Te quedan 8 ›</span></div>
+</div>
+
+<h2>Concentración</h2>
+<div class="l">
+<div class="r"><span class="i" style="background:#FF7A1A;color:#000">◎</span><span class="t">Método y objetivo</span><span class="v">Pomodoro ›</span></div>
+<div class="r"><span class="i" style="background:#B48CFF;color:#000">⊘</span><span class="t">Distracciones y apps</span><span class="v">›</span></div>
+<div class="r"><span class="i" style="background:#7FD1A8;color:#000">♪</span><span class="t">Música</span><span class="v">Spotify ›</span></div>
+<div class="r"><span class="i" style="background:#2A231E">▭</span><span class="t">Modo escritorio</span><span class="v">›</span></div>
+</div>
+
+<h2>Avisos y atajos</h2>
+<div class="l">
+<div class="r"><span class="i" style="background:#FF6B8B;color:#000">◔</span><span class="t">Notificaciones</span><span class="v">›</span></div>
+<div class="r"><span class="i" style="background:#2A231E">⌘</span><span class="t">Atajos y Siri</span><span class="v">›</span></div>
+</div>
+
+<h2>Tus datos</h2>
+<div class="l">
+<div class="r"><span class="i" style="background:#F2C14E;color:#000">⇪</span><span class="t">Copias, importar y exportar</span><span class="v">Hoy 9:00 ›</span></div>
+<div class="r"><span class="i" style="background:#2A231E">i</span><span class="t">Acerca de</span><span class="v">2.0 ›</span></div>
+</div>
+
+<p style="margin:14px 4px 0;font-size:12px;line-height:1.45;color:#8A837C">Cada fila abre una pantalla con lo suyo y una frase que dice para qué sirve. Lo de la 1.2 que ya no aplica (plan Normal, calendario espejo) desaparece. «Tu horario» y «Vacaciones» también se abren desde Calendario (+ y pulsación larga en un día).</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

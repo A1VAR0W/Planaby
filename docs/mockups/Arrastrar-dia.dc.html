@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Arrastrar un evento</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+.h{position:absolute;left:20px;font-size:12px;color:#8A837C;font-variant-numeric:tabular-nums}
+.line{position:absolute;left:56px;right:16px;height:1px;background:rgba(255,255,255,.08)}
+.ev{position:absolute;left:64px;right:20px;border-radius:12px;padding:8px 12px;box-sizing:border-box}
+.ev b{display:block;font-size:15px}
+.ev span{font-size:13px;color:#A39C94;font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#000;color:#F5F1EC;font-family:Inter,-apple-system,system-ui,sans-serif;position:relative;overflow:hidden">
+<div style="position:absolute;top:56px;left:20px;right:20px;display:flex;justify-content:space-between;align-items:center">
+<p style="margin:0;font-size:28px;font-weight:700">Jueves 17</p>
+<span style="font-size:15px;color:#FF7A1A;font-weight:600">Día ⌄</span>
+</div>
+
+<!-- Horas -->
+<div class="h" style="top:132px">9</div><div class="line" style="top:140px"></div>
+<div class="h" style="top:212px">10</div><div class="line" style="top:220px"></div>
+<div class="h" style="top:292px">11</div><div class="line" style="top:300px"></div>
+<div class="h" style="top:372px">12</div><div class="line" style="top:380px"></div>
+<div class="h" style="top:452px">13</div><div class="line" style="top:460px"></div>
+<div class="h" style="top:532px">14</div><div class="line" style="top:540px"></div>
+<div class="h" style="top:612px">15</div><div class="line" style="top:620px"></div>
+
+<!-- Outlook: no se mueve -->
+<div class="ev" style="top:142px;height:76px;background:repeating-linear-gradient(135deg,#1E1A17 0 8px,#24201c 8px 16px);border-left:3px solid #5AA9FF"><b>Reunión de equipo 🔒</b><span>9:00–10:00 · Outlook</span></div>
+
+<!-- Hueco donde estaba -->
+<div class="ev" style="top:302px;height:76px;border:2px dashed rgba(255,122,26,.45)"></div>
+
+<!-- Guías cada 15 min -->
+<div style="position:absolute;left:56px;right:16px;top:400px;height:1px;background:rgba(255,122,26,.35)"></div>
+<div style="position:absolute;left:56px;right:16px;top:420px;height:1px;background:rgba(255,122,26,.35)"></div>
+<div style="position:absolute;left:56px;right:16px;top:440px;height:1px;background:rgba(255,122,26,.35)"></div>
+
+<!-- Levantado -->
+<div class="ev" style="top:400px;height:80px;left:60px;right:14px;background:#3A2414;border-left:3px solid #FF7A1A;box-shadow:0 16px 36px rgba(0,0,0,.7),0 0 0 1px rgba(255,122,26,.6);transform:rotate(-1.2deg) scale(1.03)"><b>Realizar «Informe»</b><span>12:15–13:15</span></div>
+<div style="position:absolute;left:4px;top:390px;padding:4px 8px;border-radius:10px;background:#FF7A1A;color:#000;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums">12:15</div>
+
+<!-- Borde para cambiar de día -->
+<div style="position:absolute;right:0;top:140px;bottom:200px;width:26px;background:linear-gradient(90deg,transparent,rgba(255,122,26,.25));display:flex;align-items:center;justify-content:center;color:#FF7A1A;font-size:16px">›</div>
+
+<div style="position:absolute;left:20px;right:20px;bottom:30px;padding:14px 16px;border-radius:18px;background:#1E1A17">
+<p style="margin:0 0 6px;font-size:15px;font-weight:600">Mantén pulsado y arrastra</p>
+<p style="margin:0;font-size:13px;line-height:1.45;color:#A39C94">Se levanta con una vibración y encaja cada 15 min. Llévalo al borde para pasar al día siguiente. Al soltar en una rutina: «Solo este día» o «Este y los siguientes». Lo de Outlook no se mueve. Deshacer en el aviso de abajo.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

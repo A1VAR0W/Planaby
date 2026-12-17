@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Añadir vacaciones desde el calendario</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+.g{display:grid;grid-template-columns:repeat(7,1fr);row-gap:10px;text-align:center;font-size:17px;font-variant-numeric:tabular-nums}
+.g span{height:40px;line-height:40px}
+.v{background:rgba(90,169,255,.18);color:#9CCBFF}
+.vl{border-radius:20px 0 0 20px}.vr{border-radius:0 20px 20px 0}
+.f{color:#FF7A1A;font-weight:700}
+.m{display:flex;align-items:center;gap:14px;min-height:52px;padding:0 16px;font-size:16px;border-bottom:1px solid rgba(255,255,255,.07)}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#000;color:#F5F1EC;font-family:Inter,-apple-system,system-ui,sans-serif;position:relative;overflow:hidden;padding:56px 16px 30px">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<p style="margin:0;font-size:28px;font-weight:700">Agosto</p>
+<span style="width:44px;height:44px;border-radius:22px;background:#FF7A1A;color:#000;display:grid;place-items:center;font-size:26px;font-weight:600">+</span>
+</div>
+<div class="g" style="margin-top:20px;color:#8A837C;font-size:13px"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+<div class="g">
+<span class="v vl">2</span><span class="v">3</span><span class="v">4</span><span class="v">5</span><span class="v">6</span><span class="v">7</span><span class="v vr">8</span>
+<span class="v vl">9</span><span class="v">10</span><span class="v">11</span><span class="v">12</span><span class="v vr">13</span><span>14</span><span class="f">15</span>
+<span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span><span>22</span>
+</div>
+<p style="margin:12px 4px 0;font-size:13px;color:#A39C94"><span style="color:#5AA9FF">▬</span> Vacaciones de verano · 10 días &nbsp; <span style="color:#FF7A1A">●</span> Festivo</p>
+
+<!-- Menú del + -->
+<div style="position:absolute;right:16px;top:108px;width:260px;border-radius:18px;background:#2A231E;box-shadow:0 20px 50px rgba(0,0,0,.7);overflow:hidden">
+<div class="m"><span>◷</span>Evento</div>
+<div class="m"><span>↻</span>Rutina</div>
+<div class="m"><span>✓</span>Tarea</div>
+<div class="m" style="border:0;color:#9CCBFF"><span>☀︎</span>Vacaciones o festivo</div>
+</div>
+
+<!-- Pulsación larga en un día -->
+<div style="position:absolute;left:16px;right:16px;bottom:30px;border-radius:18px;background:#1E1A17;padding:14px 16px">
+<p style="margin:0 0 4px;font-size:15px;font-weight:600">Mantén pulsado un día</p>
+<p style="margin:0 0 10px;font-size:13px;color:#A39C94">Lunes 16 de agosto</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<span style="padding:8px 12px;border-radius:14px;background:rgba(90,169,255,.18);color:#9CCBFF;font-size:14px;font-weight:600">Vacaciones</span>
+<span style="padding:8px 12px;border-radius:14px;background:rgba(255,122,26,.16);color:#FF9A4D;font-size:14px;font-weight:600">Festivo</span>
+<span style="padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.08);font-size:14px;font-weight:600">Otro horario</span>
+</div>
+<p style="margin:10px 0 0;font-size:12px;color:#8A837C">Arrastra por varios días para marcarlos de una vez. Te quedan 8 días de vacaciones.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
