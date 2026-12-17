@@ -12,8 +12,13 @@ struct ModeScheduleView: View {
     @State private var pickingDate = false
     @State private var newDate = Calendar.current.startOfDay(for: .now)
 
-    init(mode: PlanMode) {
+    /// Abierto desde el calendario: empieza cambiando ese día.
+    var startingOn: Date?
+    @State private var opened = false
+
+    init(mode: PlanMode, startingOn: Date? = nil) {
         self.mode = mode
+        self.startingOn = startingOn
         _availability = State(initialValue: ModeController.shared.availability(for: mode))
     }
 
@@ -96,6 +101,13 @@ struct ModeScheduleView: View {
         .navigationTitle("Tu horario")
         // Al volver de «Días libres» se lee lo que allí se guardó, para no pisarlo.
         .onAppear { availability = modes.availability(for: mode) }
+        .task {
+            guard let startingOn, !opened else { return }
+            opened = true
+            // Tras abrirse esta hoja; dos a la vez, iOS no enseña la segunda.
+            try? await Task.sleep(for: .milliseconds(450))
+            editing = .date(Calendar.current.startOfDay(for: startingOn))
+        }
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { target in
             DayHoursEditor(target: target, availability: $availability, tint: mode.tint)

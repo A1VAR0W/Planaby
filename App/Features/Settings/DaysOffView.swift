@@ -21,8 +21,13 @@ struct DaysOffView: View {
     @State private var reading = false
     @State private var problem: String?
 
-    init(mode: PlanMode) {
+    /// Abierto desde el calendario: empieza añadiendo ese día.
+    var startingOn: Date?
+    @State private var opened = false
+
+    init(mode: PlanMode, startingOn: Date? = nil) {
         self.mode = mode
+        self.startingOn = startingOn
         _availability = State(initialValue: ModeController.shared.availability(for: mode))
     }
 
@@ -62,6 +67,14 @@ struct DaysOffView: View {
                         .onDelete { offsets in remove(offsets.map { past[$0] }) }
                 }
             }
+        }
+        .task {
+            guard let startingOn, !opened else { return }
+            opened = true
+            // Tras abrirse esta hoja; dos a la vez, iOS no enseña la segunda.
+            try? await Task.sleep(for: .milliseconds(450))
+            let key = Availability.dayKey(startingOn)
+            editing = DaysOffEntry(start: key, end: key, kind: .vacation, name: "Vacaciones")
         }
         .navigationTitle("Días libres")
         .navigationBarTitleDisplayMode(.inline)
@@ -204,9 +217,7 @@ struct DaysOffView: View {
 
     /// Guarda y recoloca: esos días se quitan los bloques y las rutinas del modo.
     private func save() {
-        modes.setAvailability(availability, for: mode)
-        FocusBlockScheduler.run(context: context)
-        ReminderScheduler.shared.reschedule()
+        modes.apply(availability, for: mode, context: context)
     }
 
     private func show(_ entries: [DaysOffEntry], from source: String) {

@@ -2,7 +2,8 @@ import AppIntents
 import SwiftUI
 import UserNotifications
 
-/// Pestaña Ajustes. Cada hito añadirá aquí su sección (planes y modos, bloqueo, mensajes, Spotify).
+/// Ajustes, en cuatro grupos según lo que se busca: tu tiempo, concentración, avisos y atajos, y tus
+/// datos. Lo largo (música, modo escritorio, notificaciones) va en su propia pantalla.
 struct SettingsView: View {
     @Environment(FocusTimer.self) private var timer
     @Environment(MethodLibrary.self) private var library
@@ -24,30 +25,23 @@ struct SettingsView: View {
     @AppStorage(MusicLinks.Keys.autoOpen) private var musicAutoOpen = false
 
     @State private var notificationStatus: UNAuthorizationStatus?
+    @State private var query = ""
 
     private static let updatesURL = URL(string: "https://chat-ink.tail552c89.ts.net/planaby/")!
 
     var body: some View {
         Form {
-            Section {
-                NavigationLink {
-                    GuidesView()
-                } label: {
-                    Label("Guías paso a paso", systemImage: "list.number")
-                }
-            } footer: {
-                Text("Todo lo que se prepara fuera de Planaby, explicado de una en una.")
+            if query.isEmpty {
+                timeSection
+                focusSection
+                alertsSection
+                dataSection
+                aboutSection
+            } else {
+                results
             }
-            focusSection
-            planSection
-            isolationSection
-            musicSection
-            dataSection
-            notificationsSection
-            deskSection
-            shortcutsSection
-            aboutSection
         }
+        .searchable(text: $query, prompt: "Buscar en Ajustes")
         .navigationTitle("Ajustes")
         .task { await refreshNotificationStatus() }
         .onChange(of: scenePhase) { _, phase in
@@ -87,6 +81,25 @@ struct SettingsView: View {
                 Label("Al terminar", systemImage: "flag.checkered")
             }
             .onChange(of: askAfterFocus) { _, asks in timer.setAsksAfterFocus(asks) }
+            NavigationLink {
+                IsolationSettingsView()
+            } label: {
+                Label("Distracciones y apps", systemImage: "moon.fill")
+            }
+            NavigationLink {
+                Form { musicSection }.navigationTitle("Música")
+            } label: {
+                LabeledContent {
+                    Text(SpotifyController.shared.isConnected ? "Spotify" : "")
+                } label: {
+                    Label("Música", systemImage: "music.note")
+                }
+            }
+            NavigationLink {
+                Form { deskSection }.navigationTitle("Modo escritorio")
+            } label: {
+                Label("Modo escritorio", systemImage: "platter.filled.bottom.iphone")
+            }
         } header: {
             Text("Concentración")
         } footer: {
@@ -99,25 +112,30 @@ struct SettingsView: View {
     private var dataSection: some View {
         let mirror = CalendarMirror.shared
         return Section {
-            Toggle(isOn: Binding(
-                get: { mirror.isEnabled },
-                set: { $0 ? mirror.enable() : mirror.disable() }
-            )) {
-                Label("Sincronizar con el Calendario de iOS", systemImage: "calendar")
-            }
-            NavigationLink {
-                LegacyMigrationView()
-            } label: {
-                Label("Pasar a la 2.0", systemImage: "arrow.right.circle")
-            }
             NavigationLink {
                 BackupsView()
             } label: {
                 LabeledContent {
                     Text(BackupService.lastAutomaticBackup?.formatted(.relative(presentation: .named)) ?? "Ninguna")
                 } label: {
-                    Label("Copias de seguridad", systemImage: "externaldrive.badge.checkmark")
+                    Label("Copias, importar y exportar", systemImage: "externaldrive.badge.checkmark")
                 }
+            }
+            NavigationLink {
+                LegacyMigrationView()
+            } label: {
+                Label("Pasar a la 2.0", systemImage: "arrow.right.circle")
+            }
+            // De la 1.2: solo se ve mientras siga activo, para poder quitarlo.
+            if mirror.isEnabled {
+                Button(role: .destructive) { mirror.disable() } label: {
+                    Label("Quitar el calendario «Planaby» de la 1.2", systemImage: "calendar.badge.minus")
+                }
+            }
+            NavigationLink {
+                GuidesView()
+            } label: {
+                Label("Guías paso a paso", systemImage: "list.number")
             }
         } header: {
             Text("Tus datos")
@@ -127,27 +145,50 @@ struct SettingsView: View {
             } else if let note = PlanabyStore.recoveryNote {
                 Text(note).foregroundStyle(Theme.orange)
             } else {
-                Text("Tus eventos del Calendario del iPhone aparecen en Planaby (plan Normal; elige cuáles en Calendarios externos) y el plan Normal de Planaby se copia a un calendario «Planaby» del iPhone. El plan de Trabajo nunca sale de Planaby. Al desactivarlo se quita ese calendario. Planaby guarda todo al cerrarse y hace una copia de seguridad cada día.")
+                Text("Planaby guarda todo al cerrarse y hace una copia de seguridad cada día. Las guías explican lo que se prepara fuera de Planaby.")
             }
         }
     }
 
-    private var planSection: some View {
+    /// Lo que decide cuándo haces cada cosa: espacios, horarios, días libres y lo que Planaby sabe de ti.
+    private var timeSection: some View {
         Section {
-            Picker(selection: Binding(get: { modes.mode }, set: { modes.set($0) })) {
-                ForEach(PlanMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            } label: {
-                Label("Modo", systemImage: modes.mode.symbol)
-            }
             NavigationLink {
-                LocalModelView()
+                SpacesView()
             } label: {
                 LabeledContent {
-                    Text(LocalModel.shared.isActive ? LocalModel.shared.choice.title : "Apple Intelligence")
+                    Text(CalendarSpaces.shared.spaceSet.spaces.map(\.name).joined(separator: ", "))
                 } label: {
-                    Label("IA de planificación", systemImage: "sparkles")
+                    Label("Espacios y calendarios", systemImage: "square.grid.2x2")
+                }
+            }
+            ForEach(PlanMode.allCases) { mode in
+                NavigationLink {
+                    ModeScheduleView(mode: mode)
+                } label: {
+                    LabeledContent {
+                        Text(modes.availability(for: mode).summary()).lineLimit(1)
+                    } label: {
+                        Label(Self.scheduleTitle(mode), systemImage: "clock")
+                    }
+                }
+            }
+            NavigationLink {
+                DaysOffView(mode: .work)
+            } label: {
+                LabeledContent {
+                    Text(vacationSummary)
+                } label: {
+                    Label("Vacaciones y festivos", systemImage: "sun.max")
+                }
+            }
+            NavigationLink {
+                ExternalCalendarsView()
+            } label: {
+                LabeledContent {
+                    Text(externalSummary)
+                } label: {
+                    Label("Calendarios externos", systemImage: "calendar.badge.clock")
                 }
             }
             NavigationLink {
@@ -160,29 +201,91 @@ struct SettingsView: View {
                 }
             }
             NavigationLink {
-                ExternalCalendarsView()
+                LocalModelView()
             } label: {
                 LabeledContent {
-                    Text(externalSummary)
+                    Text(LocalModel.shared.isActive ? LocalModel.shared.choice.title : "Apple Intelligence")
                 } label: {
-                    Label("Calendarios externos", systemImage: "calendar.badge.clock")
+                    Label("IA de planificación", systemImage: "sparkles")
                 }
             }
-            ForEach(PlanMode.allCases) { mode in
-                NavigationLink {
-                    ModeScheduleView(mode: mode)
-                } label: {
-                    LabeledContent {
-                        Text(Self.scheduleSummary(modes.availability(for: mode)))
-                    } label: {
-                        Label("Horario de \(mode.title)", systemImage: "clock")
-                    }
+            Picker(selection: Binding(get: { modes.mode }, set: { modes.set($0) })) {
+                ForEach(PlanMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
                 }
+            } label: {
+                Label("Modo ahora", systemImage: modes.mode.symbol)
             }
         } header: {
-            Text("Plan")
+            Text("Tu tiempo")
         } footer: {
-            Text("En modo Normal se silencian los recordatorios de Trabajo. Para cambiar de modo con una Concentración del iPhone: Ajustes de iOS › Concentración › (p. ej. Trabajo) › Filtros › Planaby.")
+            Text("«Vacaciones y festivos» y «Otro horario» también se abren desde el Calendario: botón + o mantén pulsado un día. En modo Normal se silencian los avisos de Trabajo.")
+        }
+    }
+
+    private var alertsSection: some View {
+        Section("Avisos y atajos") {
+            NavigationLink {
+                Form { notificationsSection }.navigationTitle("Notificaciones")
+            } label: {
+                LabeledContent {
+                    Text(notificationStatus == .denied ? "Desactivadas" : "")
+                } label: {
+                    Label("Notificaciones", systemImage: "bell")
+                }
+            }
+            NavigationLink {
+                Form { shortcutsSection }.navigationTitle("Atajos y Siri")
+            } label: {
+                Label("Atajos y Siri", systemImage: "command")
+            }
+        }
+    }
+
+    /// Lo que se busca: cada pantalla con palabras con las que la gente la llama.
+    private struct Entry: Identifiable {
+        let title: String
+        let words: String
+        let symbol: String
+        let view: AnyView
+        var id: String { title }
+    }
+
+    private var entries: [Entry] {
+        [
+            Entry(title: "Espacios y calendarios", words: "personal trabajo estudios iphone outlook color", symbol: "square.grid.2x2", view: AnyView(SpacesView())),
+            Entry(title: Self.scheduleTitle(.work), words: "horas oficina trayecto días semana bloques", symbol: "clock", view: AnyView(ModeScheduleView(mode: .work))),
+            Entry(title: Self.scheduleTitle(.personal), words: "horas días semana bloques", symbol: "clock", view: AnyView(ModeScheduleView(mode: .personal))),
+            Entry(title: "Vacaciones y festivos", words: "días libres descanso saldo importar foto calendario laboral escolar", symbol: "sun.max", view: AnyView(DaysOffView(mode: .work))),
+            Entry(title: "Calendarios externos", words: "ics suscripción google icloud outlook", symbol: "calendar.badge.clock", view: AnyView(ExternalCalendarsView())),
+            Entry(title: "Sobre ti", words: "perfil horas buenas entrevista", symbol: "person.text.rectangle", view: AnyView(PersonalProfileView())),
+            Entry(title: "IA de planificación", words: "modelo qwen apple intelligence", symbol: "sparkles", view: AnyView(LocalModelView())),
+            Entry(title: "Método de concentración", words: "pomodoro tiempo descanso enfoque", symbol: "timer", view: AnyView(MethodPickerView(dismissesOnSelect: false))),
+            Entry(title: "Distracciones y apps", words: "aislamiento bloquear apps concentración salir", symbol: "moon.fill", view: AnyView(IsolationSettingsView())),
+            Entry(title: "Música", words: "spotify apple music youtube lista", symbol: "music.note", view: AnyView(Form { musicSection }.navigationTitle("Música"))),
+            Entry(title: "Modo escritorio", words: "standby cargar pantalla noche", symbol: "platter.filled.bottom.iphone", view: AnyView(Form { deskSection }.navigationTitle("Modo escritorio"))),
+            Entry(title: "Notificaciones", words: "avisos sonido fase permiso", symbol: "bell", view: AnyView(Form { notificationsSection }.navigationTitle("Notificaciones"))),
+            Entry(title: "Atajos y Siri", words: "shortcuts voz control", symbol: "command", view: AnyView(Form { shortcutsSection }.navigationTitle("Atajos y Siri"))),
+            Entry(title: "Copias, importar y exportar", words: "copia seguridad backup restaurar datos", symbol: "externaldrive.badge.checkmark", view: AnyView(BackupsView())),
+            Entry(title: "Pasar a la 2.0", words: "migrar 1.2 eventos antiguos", symbol: "arrow.right.circle", view: AnyView(LegacyMigrationView())),
+            Entry(title: "Guías paso a paso", words: "ayuda configurar", symbol: "list.number", view: AnyView(GuidesView())),
+        ]
+    }
+
+    @ViewBuilder
+    private var results: some View {
+        let found = entries.filter { "\($0.title) \($0.words)".localizedStandardContains(query) }
+        Section {
+            if found.isEmpty {
+                Text("No hay nada con «\(query)».").foregroundStyle(Theme.secondaryText)
+            }
+            ForEach(found) { entry in
+                NavigationLink {
+                    entry.view
+                } label: {
+                    Label(entry.title, systemImage: entry.symbol)
+                }
+            }
         }
     }
 
@@ -284,18 +387,6 @@ struct SettingsView: View {
         }
     }
 
-    private var isolationSection: some View {
-        Section {
-            NavigationLink {
-                IsolationSettingsView()
-            } label: {
-                Label("Aislamiento y avisos", systemImage: "moon.fill")
-            }
-        } footer: {
-            Text("La Concentración, tus apps y qué pasa si sales de Planaby.")
-        }
-    }
-
     private var musicSection: some View {
         Section {
             NavigationLink {
@@ -360,11 +451,14 @@ struct SettingsView: View {
         return count == 0 ? "Ninguno" : (count == 1 ? "1 en uso" : "\(count) en uso")
     }
 
-    private static func scheduleSummary(_ availability: Availability) -> String {
-        let start = availability.startMinute, end = availability.endMinute
-        let text = String(format: "%d:%02d–%d:%02d", start / 60, start % 60, end / 60, end % 60)
-        let special = availability.dayHours?.count ?? 0
-        return special == 0 ? text : text + " · \(special) con otro horario"
+    private static func scheduleTitle(_ mode: PlanMode) -> String {
+        mode == .work ? "Horario de trabajo y estudios" : "Horario personal"
+    }
+
+    private var vacationSummary: String {
+        let year = Calendar.current.component(.year, from: .now)
+        guard let left = modes.availability(for: .work).vacationBalance(year: year, today: .now).left else { return "" }
+        return left >= 0 ? "Te quedan \(left)" : "Te pasas \(-left)"
     }
 
     private static func hourLabel(_ hour: Int) -> String {

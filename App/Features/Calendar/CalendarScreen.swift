@@ -22,6 +22,8 @@ struct CalendarScreen: View {
     @Query(sort: \CalendarEvent.start) private var legacy: [CalendarEvent]
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.modelContext) private var context
+    @Environment(ModeController.self) private var modes
     @State private var spaces = CalendarSpaces.shared
     private let external = ExternalCalendars.shared
     @State private var day = Calendar.current.startOfDay(for: .now)
@@ -39,6 +41,39 @@ struct CalendarScreen: View {
     @State private var forward = true
     @State private var showsSpaces = false
     @State private var problem: String?
+    /// Una rutina soltada en otra hora: ¿solo ese día o también los siguientes?
+    @State private var pendingMove: PendingMove?
+    /// Lo último movido, para «Deshacer».
+    @State private var undo: UndoMove?
+    /// Mientras se arrastra un evento no se pasa de página.
+    @State private var lastDrag = Date.distantPast
+    @State private var movingEvent = false
+    @State private var dayOff: DayOffTarget?
+
+    struct PendingMove: Identifiable {
+        let item: CalendarItem
+        let start: Date
+        /// Otro día u horas distintas por día: solo se puede mover ese día.
+        let onlyThisDay: Bool
+        var id: String { item.id }
+    }
+
+    struct UndoMove: Identifiable, Equatable {
+        let id = UUID()
+        let item: CalendarItem
+        let moved: EventStoreWriter.Draft
+        let original: EventStoreWriter.Draft
+    }
+
+    enum DayOffTarget: Identifiable {
+        case add(Date), hours(Date)
+        var id: String {
+            switch self {
+            case .add(let date): "add-\(date.timeIntervalSinceReferenceDate)"
+            case .hours(let date): "hours-\(date.timeIntervalSinceReferenceDate)"
+            }
+        }
+    }
 
     private var isLandscape: Bool { verticalSizeClass == .compact }
     private var scope: Scope { chosenScope ?? (isLandscape ? .week : .month) }
@@ -68,11 +103,11 @@ struct CalendarScreen: View {
                 case .month:
                     if isLandscape {
                         HStack(alignment: .top, spacing: Space.m) {
-                            MonthGrid(day: $day, items: items).frame(maxWidth: 340)
+                            monthGrid(items).frame(maxWidth: 340)
                             timeline([day], items)
                         }
                     } else {
-                        MonthGrid(day: $day, items: items)
+                        monthGrid(items)
                         timeline([day], items)
                     }
                 }
@@ -80,6 +115,8 @@ struct CalendarScreen: View {
             .id(pageKey)
             .transition(pageTransition)
             .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { value in
+                // Soltar un evento arrastrado no cambia de semana.
+                guard !movingEvent, Date.now.timeIntervalSince(lastDrag) > 0.5 else { return }
                 guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
                 move(value.translation.width < 0 ? 1 : -1)
             })
@@ -129,6 +166,38 @@ struct CalendarScreen: View {
         }
         .sheet(isPresented: $showsSpaces) {
             NavigationStack { SpacesView() }
+        }
+        .confirmationDialog(pendingMove.map { "Mover «\($0.item.title)»" } ?? "", isPresented: Binding(get: { pendingMove != nil }, set: { if !$0 { pendingMove = nil } }), titleVisibility: .visible, presenting: pendingMove) { move in
+            Button("Solo este día") { commitMove(move.item, to: move.start, span: .thisEvent) }
+            if !move.onlyThisDay {
+                Button("Este y los siguientes") { commitMove(move.item, to: move.start, span: .futureEvents) }
+            }
+        } message: { move in
+            Text(move.onlyThisDay
+                 ? "Es una rutina. A otro día o con horas distintas por día, se mueve solo este."
+                 : "Es una rutina. Lo que cambies solo hoy no toca los demás días.")
+        }
+        .overlay(alignment: .bottom) {
+            if let undo { undoToast(undo) }
+        }
+        .animation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion), value: undo)
+        .task(id: undo?.id) {
+            guard undo != nil else { return }
+            try? await Task.sleep(for: .seconds(5))
+            undo = nil
+        }
+        .sheet(item: $dayOff) { target in
+            NavigationStack {
+                Group {
+                    switch target {
+                    case .add(let date): DaysOffView(mode: .work, startingOn: date)
+                    case .hours(let date): ModeScheduleView(mode: .work, startingOn: date)
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dayOff = nil } }
+                }
+            }
         }
         .alert("No se ha podido", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("Espacios") { showsSpaces = true }
@@ -185,6 +254,8 @@ struct CalendarScreen: View {
                     Button { create(at: nil) } label: { Label("Evento", systemImage: "calendar") }
                     Button { create(at: nil, routine: true) } label: { Label("Rutina", systemImage: "repeat") }
                     Button { newTask = true } label: { Label("Tarea", systemImage: "checklist") }
+                    Divider()
+                    Button { dayOff = .add(day) } label: { Label("Vacaciones o festivo", systemImage: "sun.max") }
                 } label: {
                     Image(systemName: "plus").font(.headline)
                 }
@@ -290,7 +361,39 @@ struct CalendarScreen: View {
     }
 
     private func timeline(_ days: [Date], _ items: [CalendarItem]) -> some View {
-        CalendarTimeline(days: days, items: items, onTap: select, onCreate: { create(at: $0) })
+        CalendarTimeline(days: days, items: items, onTap: select, onCreate: { create(at: $0) }, onMove: moveEvent, onDragging: { dragging in
+            movingEvent = dragging
+            lastDrag = .now
+        })
+    }
+
+    /// El mes, con los días libres del horario de Trabajo en General y en los espacios de trabajo.
+    private func monthGrid(_ items: [CalendarItem]) -> some View {
+        var showsDaysOff = true
+        if case .space(let id) = spaces.filter { showsDaysOff = spaces.spaceSet.spaces.first { $0.id == id }?.mode == .work }
+        let daysOff = showsDaysOff ? (modes.availability(for: .work).dates ?? [:]).compactMapValues { $0.hours == nil ? $0.kind : nil } : [:]
+        return MonthGrid(day: $day, items: items, daysOff: daysOff, onAction: mark)
+    }
+
+    private func undoToast(_ undo: UndoMove) -> some View {
+        HStack(spacing: Space.m) {
+            Text("Movido a \(undo.moved.start.formatted(.dateTime.weekday(.abbreviated).day().hour().minute()))")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            Button("Deshacer") {
+                perform { try EventStoreWriter.update(undo.item, to: undo.original, from: undo.moved, span: .thisEvent) }
+                self.undo = nil
+            }
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(Theme.orange)
+        }
+        .padding(.horizontal, Space.m)
+        .frame(height: 48)
+        .background(Theme.surface, in: .capsule)
+        .padding(.horizontal, Space.m)
+        .padding(.bottom, Space.s)
+        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
     }
 
     // MARK: - Acciones
@@ -365,6 +468,61 @@ struct CalendarScreen: View {
             let draft = try EventStoreWriter.draft(for: item)
             editing = EventEditor.Request(item: item, draft: draft, span: span)
         }
+    }
+
+    // MARK: - Mover y días libres
+
+    /// Soltado en otra hora u otro día. Una rutina pregunta; lo demás se guarda al momento.
+    private func moveEvent(_ item: CalendarItem, to start: Date) {
+        if item.isRoutine {
+            let calendar = Calendar.current
+            let otherDay = !calendar.isDate(start, inSameDayAs: item.start)
+            let perDayTimes = (try? EventStoreWriter.draft(for: item))?.rule?.times != nil
+            pendingMove = PendingMove(item: item, start: start, onlyThisDay: otherDay || perDayTimes)
+        } else {
+            commitMove(item, to: start, span: .thisEvent)
+        }
+    }
+
+    private func commitMove(_ item: CalendarItem, to start: Date, span: EKSpan) {
+        perform {
+            let original = try EventStoreWriter.draft(for: item)
+            var moved = original
+            moved.start = start
+            moved.end = start.addingTimeInterval(original.end.timeIntervalSince(original.start))
+            try EventStoreWriter.update(item, to: moved, from: original, span: span)
+            // En la vista de un día, el evento pasado a otro día se sigue.
+            if scope == .day, !Calendar.current.isDate(start, inSameDayAs: day) { go(to: Calendar.current.startOfDay(for: start)) }
+            // Deshacer solo lo suelto: en una rutina, el día movido ya es otro evento.
+            guard !item.isRoutine else { return }
+            var after = item
+            after.start = moved.start
+            after.end = moved.end
+            switch item.source {
+            case .eventKit(let id, _): after.source = .eventKit(eventID: id, occurrence: moved.start)
+            case .planaby(let uid, _): after.source = .planaby(uid: uid, occurrence: moved.start)
+            default: return
+            }
+            undo = UndoMove(item: after, moved: moved, original: original)
+        }
+    }
+
+    /// Mantener pulsado un día del mes.
+    private func mark(_ date: Date, _ action: MonthGrid.DayAction) {
+        let key = Availability.dayKey(date)
+        var rules = modes.availability(for: .work)
+        switch action {
+        case .hours:
+            dayOff = .hours(date)
+            return
+        case .vacation, .holiday:
+            let kind: Availability.DayOffKind = action == .vacation ? .vacation : .holiday
+            rules.removeDaysOff(DaysOffEntry(start: key, end: key, kind: kind, name: ""))
+            rules.addDaysOff([DaysOffEntry(start: key, end: key, kind: kind, name: kind.title)], replacingHours: true)
+        case .clear:
+            rules.removeDaysOff(DaysOffEntry(start: key, end: key, kind: .vacation, name: ""))
+        }
+        modes.apply(rules, for: .work, context: context)
     }
 
     private func create(at start: Date?, routine: Bool = false) {

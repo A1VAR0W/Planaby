@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftData
 import WidgetKit
 
 /// Modo actual (Trabajo o Normal) y franjas disponibles de cada uno. Se guarda en el App Group.
@@ -45,6 +46,13 @@ final class ModeController {
 
     func availability(for mode: PlanMode) -> Availability {
         schedules[mode] ?? (mode == .work ? .work : .personal)
+    }
+
+    /// Guarda el horario y recoloca lo que depende de él: bloques de tareas y avisos.
+    func apply(_ availability: Availability, for mode: PlanMode, context: ModelContext) {
+        setAvailability(availability, for: mode)
+        FocusBlockScheduler.run(context: context)
+        ReminderScheduler.shared.reschedule()
     }
 
     func setAvailability(_ availability: Availability, for mode: PlanMode) {
