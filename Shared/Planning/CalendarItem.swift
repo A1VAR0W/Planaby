@@ -23,6 +23,8 @@ struct CalendarItem: Identifiable, Equatable, Sendable {
     /// Pasa la puerta de escritura: es de la casa de un espacio.
     var isEditable: Bool
     var source: Source
+    /// Las notas del evento (las mismas que en el Calendario del iPhone).
+    var notes = ""
 
     var interval: DateInterval { DateInterval(start: start, end: max(start, end)) }
 }

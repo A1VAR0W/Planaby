@@ -16,6 +16,8 @@ struct EventEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: EventStoreWriter.Draft
     @State private var choice: RoutineRule.Choice
+    /// Los días de una rutina semanal (1 domingo … 7 sábado).
+    @State private var weekdays: Set<Int>
     @State private var problem: String?
     @State private var confirmsDelete = false
     private let spaces = CalendarSpaces.shared
@@ -24,15 +26,42 @@ struct EventEditor: View {
         self.request = request
         _draft = State(initialValue: request.draft)
         _choice = State(initialValue: request.draft.rule?.choice ?? .never)
+        _weekdays = State(initialValue: Self.initialWeekdays(request.draft))
     }
+
+    private static func initialWeekdays(_ draft: EventStoreWriter.Draft) -> Set<Int> {
+        if let rule = draft.rule, rule.frequency == .weekly, !rule.weekdays.isEmpty { return rule.weekdays }
+        return [Calendar.current.component(.weekday, from: draft.start)]
+    }
+
+    /// De lunes a domingo, como se lee una semana en España.
+    private static let week: [(day: Int, letter: String, name: String)] = [
+        (2, "L", "Lunes"), (3, "M", "Martes"), (4, "X", "Miércoles"), (5, "J", "Jueves"),
+        (6, "V", "Viernes"), (7, "S", "Sábado"), (1, "D", "Domingo"),
+    ]
 
     private var isNew: Bool { request.item == nil }
     private var isRoutine: Bool { request.draft.rule != nil }
     /// Cambiar solo un día de una rutina no cambia cómo se repite ni dónde vive.
-    private var isSingleDay: Bool { isRoutine && request.span == .thisEvent }
+    private var isSingleDay: Bool { !isNew && isRoutine && request.span == .thisEvent }
+    private var isWeekly: Bool { choice == .weekly || choice == .workdays }
 
     var body: some View {
         Form {
+            if isNew {
+                Section {
+                    Picker("Qué creas", selection: Binding(
+                        get: { choice != .never },
+                        set: { choice = $0 ? .weekly : .never }
+                    )) {
+                        Text("Evento").tag(false)
+                        Text("Rutina").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                }
+            }
             Section {
                 TextField("Título", text: $draft.title)
                     .font(.headline)
@@ -53,6 +82,7 @@ struct EventEditor: View {
                     Picker("Repetir", selection: $choice) {
                         ForEach(RoutineRule.Choice.allCases) { Text($0.title).tag($0) }
                     }
+                    if isWeekly { dayChips }
                     if let rule = rule {
                         Text(rule.summary(start: draft.start)).font(.footnote).foregroundStyle(Theme.secondaryText)
                     }
@@ -72,6 +102,17 @@ struct EventEditor: View {
                     Text("Se guarda en «\(title)».")
                 }
             }
+            Section {
+                Picker("Aviso", selection: $draft.alarmMinutes) {
+                    Text("Sin aviso").tag(Int?.none)
+                    Text("A la hora").tag(Int?.some(0))
+                    ForEach([5, 10, 15, 30, 60], id: \.self) { Text("\($0) min antes").tag(Int?.some($0)) }
+                    Text("1 día antes").tag(Int?.some(1440))
+                    if let other = draft.alarmMinutes, ![0, 5, 10, 15, 30, 60, 1440].contains(other) {
+                        Text("\(other) min antes").tag(Int?.some(other))
+                    }
+                }
+            }
             Section("Notas") {
                 TextField("Notas", text: $draft.notes, axis: .vertical)
                     .lineLimit(3...8)
@@ -83,6 +124,12 @@ struct EventEditor: View {
                             Button(deleteTitle, role: .destructive) { remove() }
                         }
                 }
+            }
+        }
+        .onChange(of: choice) { _, new in
+            if new == .workdays { weekdays = RoutineRule.workdays }
+            if new == .weekly, weekdays == RoutineRule.workdays {
+                weekdays = [Calendar.current.component(.weekday, from: draft.start)]
             }
         }
         .navigationTitle(isNew ? "Nuevo" : (isSingleDay ? "Solo este día" : "Editar"))
@@ -103,10 +150,38 @@ struct EventEditor: View {
         }
     }
 
-    /// La repetición elegida. Si no se toca la opción, la de antes tal cual (con sus días).
+    /// La repetición elegida. Si no se toca nada, la de antes tal cual.
     private var rule: RoutineRule? {
-        if choice == (request.draft.rule?.choice ?? .never) { return request.draft.rule }
-        return RoutineRule.make(choice, start: draft.start)
+        let untouched = choice == (request.draft.rule?.choice ?? .never) && weekdays == Self.initialWeekdays(request.draft)
+        if untouched, !isNew { return request.draft.rule }
+        guard isWeekly else { return RoutineRule.make(choice, start: draft.start) }
+        var rule = request.draft.rule.flatMap { $0.frequency == .weekly ? $0 : nil } ?? RoutineRule(frequency: .weekly)
+        rule.weekdays = weekdays
+        return rule
+    }
+
+    /// L M X J V S D: los días en que se repite. Siempre queda al menos uno.
+    private var dayChips: some View {
+        HStack(spacing: 6) {
+            ForEach(Self.week, id: \.day) { entry in
+                let isOn = weekdays.contains(entry.day)
+                Button {
+                    if isOn, weekdays.count > 1 { weekdays.remove(entry.day) } else { weekdays.insert(entry.day) }
+                    choice = weekdays == RoutineRule.workdays ? .workdays : .weekly
+                } label: {
+                    Text(entry.letter)
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 38, height: 38)
+                        .foregroundStyle(isOn ? .black : Theme.secondaryText)
+                        .background(isOn ? Theme.orange : Theme.surface, in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(entry.name)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 2)
     }
 
     private var deleteTitle: String {

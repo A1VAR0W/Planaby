@@ -216,7 +216,8 @@ final class CalendarSpaces {
                     isAllDay: event.isAllDay, colorHex: space?.colorHex ?? "#A39C94", spaceName: space?.name ?? "",
                     calendarTitle: calendar.title, isRoutine: event.hasRecurrenceRules,
                     isEditable: spaceSet.canWrite(to: id, modifiable: writable),
-                    source: .eventKit(eventID: event.eventIdentifier ?? event.calendarItemIdentifier, occurrence: event.startDate)
+                    source: .eventKit(eventID: event.eventIdentifier ?? event.calendarItemIdentifier, occurrence: event.startDate),
+                    notes: event.notes ?? ""
                 ))
             }
         }

@@ -29,7 +29,14 @@ struct CalendarScreen: View {
     @State private var editing: EventEditor.Request?
     /// Una rutina tocada: ¿solo este día o también los siguientes?
     @State private var routine: CalendarItem?
-    @State private var reading: CalendarItem?
+    /// El evento tocado: hoja abajo en vertical, panel a la derecha en horizontal.
+    @State private var detail: CalendarItem?
+    /// Lo que se hace al cerrarse la hoja del detalle (nunca dos hojas a la vez).
+    @State private var afterDetail: (() -> Void)?
+    @State private var showsMonthPicker = false
+    @State private var newTask = false
+    /// Hacia dónde se desliza al cambiar de mes, semana o día.
+    @State private var forward = true
     @State private var showsSpaces = false
     @State private var problem: String?
 
@@ -70,15 +77,40 @@ struct CalendarScreen: View {
                     }
                 }
             }
+            .id(pageKey)
+            .transition(pageTransition)
             .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { value in
                 guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
                 move(value.translation.width < 0 ? 1 : -1)
             })
         }
+        .clipped()
         .padding(.horizontal, Space.m)
         .background(Color.black)
         .toolbarVisibility(.hidden, for: .navigationBar)
         .animation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion), value: scope)
+        .overlay(alignment: .trailing) {
+            if isLandscape, let item = detail {
+                detailView(item)
+                    .frame(width: 380)
+                    .frame(maxHeight: .infinity)
+                    .background(Color(red: 0.08, green: 0.07, blue: 0.06))
+                    .overlay(alignment: .leading) { Rectangle().fill(Theme.hairline).frame(width: 0.5) }
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+            }
+        }
+        .animation(Motion.adaptive(Motion.panel, reduceMotion: reduceMotion), value: detail?.id)
+        .sheet(item: Binding(get: { isLandscape ? nil : detail }, set: { if $0 == nil { detail = nil } }), onDismiss: {
+            afterDetail?()
+            afterDetail = nil
+        }) { item in
+            detailView(item)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $newTask) {
+            NavigationStack { TaskEditor(request: .new) }
+        }
         .onAppear {
             spaces.prepare()
             external.refreshStatus()
@@ -94,9 +126,6 @@ struct CalendarScreen: View {
         }
         .sheet(item: $editing) { request in
             NavigationStack { EventEditor(request: request) }
-        }
-        .sheet(item: $reading) { item in
-            EventReadOnlySheet(item: item).presentationDetents([.medium])
         }
         .sheet(isPresented: $showsSpaces) {
             NavigationStack { SpacesView() }
@@ -116,16 +145,28 @@ struct CalendarScreen: View {
             HStack(spacing: Space.s) {
                 Button { move(-1) } label: { Image(systemName: "chevron.left") }
                     .accessibilityLabel("Anterior")
-                Text(title)
-                    .font(.title2.bold())
-                    .contentTransition(.numericText())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                Button { showsMonthPicker = true } label: {
+                    HStack(spacing: 4) {
+                        Text(title)
+                            .font(.title2.bold())
+                            .contentTransition(.numericText())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Theme.orange)
+                    }
+                }
+                .accessibilityHint("Elegir mes y año")
+                .popover(isPresented: $showsMonthPicker) {
+                    MonthYearPicker(day: Binding(get: { day }, set: { go(to: $0) }), onDone: { showsMonthPicker = false })
+                        .presentationCompactAdaptation(.popover)
+                }
                 Button { move(1) } label: { Image(systemName: "chevron.right") }
                     .accessibilityLabel("Siguiente")
                 Spacer(minLength: Space.xs)
                 if !visibleDays.contains(where: Calendar.current.isDateInToday) || scope == .month && !Calendar.current.isDateInToday(day) {
-                    Button("Hoy") { day = Calendar.current.startOfDay(for: .now) }
+                    Button("Hoy") { go(to: Calendar.current.startOfDay(for: .now)) }
                         .buttonStyle(.glass)
                 }
                 Menu {
@@ -139,10 +180,17 @@ struct CalendarScreen: View {
                 }
                 .buttonStyle(.glass)
                 .accessibilityLabel("Vista: \(scope.title)")
-                Button { create(at: nil) } label: { Image(systemName: "plus").font(.headline) }
-                    .buttonStyle(.glassProminent)
-                    .tint(Theme.orange)
-                    .accessibilityLabel("Añadir evento")
+                Menu {
+                    Button { create(at: nil) } label: { Label("Evento", systemImage: "calendar") }
+                    Button { create(at: nil, routine: true) } label: { Label("Rutina", systemImage: "repeat") }
+                    Button { newTask = true } label: { Label("Tarea", systemImage: "checklist") }
+                } label: {
+                    Image(systemName: "plus").font(.headline)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.glassProminent)
+                .tint(Theme.orange)
+                .accessibilityLabel("Añadir")
             }
             .buttonStyle(.plain)
             .padding(.top, Space.s)
@@ -168,7 +216,9 @@ struct CalendarScreen: View {
     private var title: String {
         switch scope {
         case .month, .day:
-            let style: Date.FormatStyle = scope == .day ? .dateTime.weekday(.wide).day().month(.wide) : .dateTime.month(.wide)
+            let otherYear = Calendar.current.component(.year, from: day) != Calendar.current.component(.year, from: .now)
+            var style: Date.FormatStyle = scope == .day ? .dateTime.weekday(.wide).day().month(.wide) : .dateTime.month(.wide)
+            if otherYear { style = style.year() }
             let text = day.formatted(style)
             return text.prefix(1).uppercased() + text.dropFirst()
         case .week:
@@ -224,16 +274,62 @@ struct CalendarScreen: View {
         case .week: .weekOfYear
         case .month: .month
         }
-        if let next = Calendar.current.date(byAdding: component, value: step, to: day) { day = next }
+        if let next = Calendar.current.date(byAdding: component, value: step, to: day) { go(to: next) }
+    }
+
+    /// Cambia de día, semana o mes deslizando hacia el lado que toca.
+    private func go(to next: Date) {
+        forward = next > day
+        withAnimation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion)) { day = next }
+    }
+
+    /// Solo cambia al pasar a otro mes, semana o día (elegir un día del mismo mes no desliza).
+    private var pageKey: String {
+        let calendar = Calendar.current
+        switch scope {
+        case .day: return "d\(day.timeIntervalSinceReferenceDate)"
+        case .week: return "w\(CalendarGrid.week(of: day).first?.timeIntervalSinceReferenceDate ?? 0)"
+        case .month:
+            let parts = calendar.dateComponents([.year, .month], from: day)
+            return "m\(parts.year ?? 0)-\(parts.month ?? 0)"
+        }
+    }
+
+    private var pageTransition: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)
+        )
     }
 
     private func select(_ item: CalendarItem) {
-        if !item.isEditable {
-            reading = item
-        } else if item.isRoutine {
-            routine = item
+        detail = item
+    }
+
+    private func detailView(_ item: CalendarItem) -> some View {
+        EventDetail(
+            item: item,
+            onEdit: {
+                closeDetail {
+                    if item.isRoutine { routine = item } else { edit(item, span: .thisEvent) }
+                }
+            },
+            onDelete: { span in
+                closeDetail { perform { try EventStoreWriter.delete(item, span: span) } }
+            },
+            onClose: { closeDetail(nil) }
+        )
+    }
+
+    /// En vertical espera a que se cierre la hoja para abrir otra; en horizontal, al momento.
+    private func closeDetail(_ then: (() -> Void)?) {
+        if isLandscape {
+            detail = nil
+            then?()
         } else {
-            edit(item, span: .thisEvent)
+            afterDetail = then
+            detail = nil
         }
     }
 
@@ -244,7 +340,7 @@ struct CalendarScreen: View {
         }
     }
 
-    private func create(at start: Date?) {
+    private func create(at start: Date?, routine: Bool = false) {
         let writable = spaces.writableSpaces
         var current: CalendarSpace?
         if case .space(let id) = spaces.filter { current = writable.first(where: { $0.id == id }) }
@@ -259,48 +355,15 @@ struct CalendarScreen: View {
             let hour = calendar.component(.hour, from: .now) + 1
             return calendar.date(bySettingHour: min(hour, 23), minute: 0, second: 0, of: day) ?? day
         }()
+        let rule = routine ? RoutineRule(frequency: .weekly, weekdays: [calendar.component(.weekday, from: begin)]) : nil
         editing = EventEditor.Request(
-            item: nil, draft: EventStoreWriter.Draft(start: begin, end: begin.addingTimeInterval(3600), calendarID: space.homeCalendarID),
+            item: nil,
+            draft: EventStoreWriter.Draft(start: begin, end: begin.addingTimeInterval(3600), calendarID: space.homeCalendarID, rule: rule),
             span: .thisEvent
         )
     }
 
     private func perform(_ action: () throws -> Void) {
         do { try action() } catch { problem = error.localizedDescription }
-    }
-}
-
-/// Lo que no se puede cambiar desde Planaby: la empresa, un enlace ICS o un evento de la 1.2.
-struct EventReadOnlySheet: View {
-    let item: CalendarItem
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.m) {
-            HStack(spacing: Space.s) {
-                Circle().fill(Color(hex: item.colorHex)).frame(width: 10, height: 10)
-                Text(item.spaceName.isEmpty ? item.calendarTitle : "\(item.spaceName) · \(item.calendarTitle)")
-                    .font(Theme.eyebrow)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            Text(item.title).font(.title2.bold())
-            Text(item.isAllDay
-                 ? item.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
-                 : "\(item.start.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))–\(item.end.formatted(date: .omitted, time: .shortened))")
-                .foregroundStyle(Theme.secondaryText)
-            Label(note, systemImage: "lock.fill")
-                .font(.footnote)
-                .foregroundStyle(Theme.secondaryText)
-            Spacer()
-        }
-        .padding(Space.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var note: String {
-        switch item.source {
-        case .legacy: "Es de Planaby 1.2. Se podrá pasar a un calendario en la próxima versión."
-        case .subscription: "Viene de un enlace de calendario: solo se lee."
-        case .eventKit: "Este calendario solo se lee. Planaby nunca escribe en él."
-        }
     }
 }

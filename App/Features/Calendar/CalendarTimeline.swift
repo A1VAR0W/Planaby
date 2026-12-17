@@ -8,6 +8,8 @@ struct CalendarTimeline: View {
     var onCreate: (Date) -> Void
 
     private let hourHeight: CGFloat = 56
+    /// En la semana las horas ocupan menos para dejar sitio a los siete días.
+    private var labelWidth: CGFloat { days.count > 1 ? 30 : 44 }
     private var perMinute: CGFloat { hourHeight / 60 }
 
     var body: some View {
@@ -50,7 +52,7 @@ struct CalendarTimeline: View {
     private var header: some View {
         HStack(spacing: 0) {
             // Con alto fijo: un Color sin él se estira y dejaba un hueco enorme sobre la semana.
-            Color.clear.frame(width: 44, height: 1)
+            Color.clear.frame(width: labelWidth, height: 1)
             ForEach(days, id: \.self) { day in
                 let isToday = Calendar.current.isDateInToday(day)
                 VStack(spacing: 2) {
@@ -77,7 +79,7 @@ struct CalendarTimeline: View {
                 Text("Todo el día")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(Theme.secondaryText)
-                    .frame(width: 44, alignment: .leading)
+                    .frame(width: labelWidth, alignment: .leading)
                 ForEach(Array(layouts.enumerated()), id: \.offset) { _, layout in
                     VStack(spacing: 2) {
                         ForEach(layout.allDay, id: \.self) { id in
@@ -102,11 +104,11 @@ struct CalendarTimeline: View {
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(Theme.secondaryText)
                     .offset(y: -6)
-                    .frame(width: 44, height: hourHeight, alignment: .topLeading)
+                    .frame(width: labelWidth, height: hourHeight, alignment: .topLeading)
                     .id(minute / 60)
             }
         }
-        .frame(width: 44, height: CGFloat(upper - lower) * perMinute, alignment: .topLeading)
+        .frame(width: labelWidth, height: CGFloat(upper - lower) * perMinute, alignment: .topLeading)
         .accessibilityHidden(true)
     }
 
@@ -160,9 +162,10 @@ struct CalendarBlock: View {
             Rectangle().fill(color).frame(width: 3)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 3) {
-                    if !item.isEditable { Image(systemName: "lock.fill").font(.system(size: 8)) }
-                    if item.isRoutine { Image(systemName: "repeat").font(.system(size: 8)) }
-                    Text(item.title).font(.system(size: compact ? 11 : 13, weight: .semibold)).lineLimit(compact ? 2 : 1)
+                    // En la semana cada día es estrecho: solo el título (el rayado ya dice que no es tuyo).
+                    if !compact, !item.isEditable { Image(systemName: "lock.fill").font(.system(size: 8)) }
+                    if !compact, item.isRoutine { Image(systemName: "repeat").font(.system(size: 8)) }
+                    Text(item.title).font(.system(size: compact ? 11 : 13, weight: .semibold)).lineLimit(compact ? 3 : 1)
                 }
                 if !compact, !item.isAllDay {
                     Text("\(item.start.formatted(date: .omitted, time: .shortened))–\(item.end.formatted(date: .omitted, time: .shortened))")
@@ -170,7 +173,7 @@ struct CalendarBlock: View {
                         .foregroundStyle(Theme.secondaryText)
                 }
             }
-            .padding(.horizontal, 5)
+            .padding(.horizontal, compact ? 3 : 5)
             .padding(.vertical, 3)
             Spacer(minLength: 0)
         }
