@@ -45,6 +45,11 @@ enum EventStoreWriter {
         ExternalCalendars.shared.noteChange()
     }
 
+    /// Varios eventos nuevos en un solo guardado (pasar la 1.2): o todos o ninguno.
+    static func createAll(_ drafts: [Draft]) throws -> [String] {
+        try applyBlocks(create: drafts, remove: [])
+    }
+
     /// Bloques de concentración: se quitan y se crean en un solo guardado. Si algo falla no se
     /// guarda nada (ni medio reparto). Devuelve los identificadores de los creados, en orden.
     static func applyBlocks(create drafts: [Draft], remove ids: [String]) throws -> [String] {

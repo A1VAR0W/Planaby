@@ -106,6 +106,11 @@ struct SettingsView: View {
                 Label("Sincronizar con el Calendario de iOS", systemImage: "calendar")
             }
             NavigationLink {
+                LegacyMigrationView()
+            } label: {
+                Label("Pasar a la 2.0", systemImage: "arrow.right.circle")
+            }
+            NavigationLink {
                 BackupsView()
             } label: {
                 LabeledContent {

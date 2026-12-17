@@ -58,7 +58,7 @@ struct CalendarScreen: View {
 
         VStack(spacing: Space.s) {
             header
-            if !external.isAuthorized { accessCard }
+            if !external.isAuthorized { accessCard } else if !legacy.isEmpty { migrationCard }
             Group {
                 switch scope {
                 case .day:
@@ -260,6 +260,27 @@ struct CalendarScreen: View {
                 .tint(Theme.orange)
         }
         .card()
+    }
+
+    /// Quedan eventos guardados en Planaby 1.2: se ven con candado hasta pasarlos.
+    private var migrationCard: some View {
+        NavigationLink {
+            LegacyMigrationView()
+        } label: {
+            HStack(spacing: Space.m) {
+                Image(systemName: "arrow.right.circle.fill").font(.title2).foregroundStyle(Theme.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Pasa tus eventos de la 1.2").font(.headline)
+                    Text("Van a tus calendarios y se pueden cambiar. Antes se guarda una copia.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(Theme.secondaryText)
+            }
+            .card()
+        }
+        .buttonStyle(.plain)
     }
 
     private func timeline(_ days: [Date], _ items: [CalendarItem]) -> some View {
