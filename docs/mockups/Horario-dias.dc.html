@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Horario de cada día</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+button{font-family:inherit;cursor:pointer}
+.seg{flex:1;min-height:40px;border:0;border-radius:20px;background:none;color:#A39C94;font-size:15px;font-weight:600}
+.day{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 14px;border-radius:16px;background:#1E1A17;margin-top:8px}
+.date{width:46px;flex:none}
+.date b{display:block;font-size:13px;font-weight:600;color:#A39C94;text-transform:uppercase;letter-spacing:.04em}
+.date span{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.hours{flex:1;font-size:16px;font-variant-numeric:tabular-nums}
+.tag{font-size:12px;font-weight:600;padding:4px 8px;border-radius:10px}
+.usual{color:#A39C94;background:rgba(255,255,255,.06)}
+.changed{color:#000;background:#FF7A1A}
+.free{color:#8A837C}
+.chev{color:#8A837C;font-size:18px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#141210;color:#F5F1EC;font-family:Inter,-apple-system,system-ui,sans-serif;position:relative;overflow:hidden;padding:56px 20px 30px">
+<header style="display:flex;align-items:center;justify-content:space-between">
+<button style="min-height:44px;border:0;background:none;color:#FF7A1A;font-size:17px">‹ Trabajo</button>
+<p style="margin:0;font-size:17px;font-weight:600">Cuándo trabajas</p>
+<span style="width:80px"></span>
+</header>
+
+<div role="tablist" aria-label="Tipo de horario" style="display:flex;gap:4px;margin-top:14px;padding:4px;border-radius:24px;background:#000">
+<button role="tab" class="seg">Igual cada semana</button>
+<button role="tab" aria-selected="true" class="seg" style="background:#2A231E;color:#F5F1EC">Cada día distinto</button>
+</div>
+<p style="margin:12px 2px 0;font-size:14px;line-height:1.4;color:#A39C94">Pon las horas de cada día. Los bloques de tus tareas de Trabajo solo van ahí. Un día sin tocar usa tu horario de siempre.</p>
+
+<div style="display:flex;align-items:center;justify-content:space-between;margin-top:18px">
+<button aria-label="Semana anterior" style="width:44px;height:44px;border:0;border-radius:22px;background:#1E1A17;color:#F5F1EC;font-size:18px">‹</button>
+<p style="margin:0;font-size:16px;font-weight:600">21–27 dic</p>
+<button aria-label="Semana siguiente" style="width:44px;height:44px;border:0;border-radius:22px;background:#1E1A17;color:#F5F1EC;font-size:18px">›</button>
+</div>
+
+<div role="list">
+<div role="listitem" class="day"><div class="date"><b>Lun</b><span>21</span></div><div class="hours">9:00–14:00</div><span class="tag usual">De siempre</span><span class="chev">›</span></div>
+<div role="listitem" class="day" style="outline:1px solid #FF7A1A"><div class="date"><b>Mar</b><span>22</span></div><div class="hours">16:00–20:00</div><span class="tag changed">Cambiado</span><span class="chev">›</span></div>
+<div role="listitem" class="day"><div class="date"><b>Mié</b><span>23</span></div><div class="hours">9:00–14:00 · 17:00–19:00</div><span class="chev">›</span></div>
+<div role="listitem" class="day"><div class="date"><b>Jue</b><span>24</span></div><div class="hours free">Libre</div><span class="tag changed">Cambiado</span><span class="chev">›</span></div>
+<div role="listitem" class="day"><div class="date"><b>Vie</b><span>25</span></div><div class="hours free">Libre</div><span class="tag changed">Cambiado</span><span class="chev">›</span></div>
+<div role="listitem" class="day"><div class="date"><b>Sáb</b><span>26</span></div><div class="hours">10:00–12:00</div><span class="tag changed">Cambiado</span><span class="chev">›</span></div>
+<div role="listitem" class="day"><div class="date"><b>Dom</b><span>27</span></div><div class="hours free">Libre</div><span class="chev">›</span></div>
+</div>
+
+<button style="width:100%;min-height:48px;margin-top:14px;border:1px solid rgba(255,255,255,.14);border-radius:24px;background:none;color:#F5F1EC;font-size:15px;font-weight:600">Copiar esta semana a la siguiente</button>
+
+<!-- Hoja al tocar un día -->
+<div style="position:absolute;left:0;right:0;bottom:0;padding:10px 20px 30px;border-radius:28px 28px 0 0;background:#2A231E;box-shadow:0 -12px 40px rgba(0,0,0,.6)">
+<div aria-hidden="true" style="width:36px;height:5px;border-radius:3px;background:rgba(255,255,255,.25);margin:0 auto 12px"></div>
+<p style="margin:0;font-size:17px;font-weight:700">Martes 22</p>
+<div style="display:flex;gap:8px;margin-top:12px">
+<button style="flex:1;min-height:40px;border:0;border-radius:14px;background:rgba(255,255,255,.08);color:#F5F1EC;font-size:14px;font-weight:600">De siempre</button>
+<button aria-pressed="true" style="flex:1;min-height:40px;border:0;border-radius:14px;background:#FF7A1A;color:#000;font-size:14px;font-weight:600">Otras horas</button>
+<button style="flex:1;min-height:40px;border:0;border-radius:14px;background:rgba(255,255,255,.08);color:#F5F1EC;font-size:14px;font-weight:600">Libre</button>
+</div>
+<div style="display:flex;align-items:center;justify-content:space-between;min-height:48px;margin-top:6px;font-size:16px"><span>Tramo</span><span style="display:flex;gap:6px;align-items:center"><button style="min-height:36px;padding:0 12px;border-radius:12px;border:0;background:rgba(255,255,255,.08);color:#F5F1EC;font-size:16px">16:00</button><span style="color:#8A837C">a</span><button style="min-height:36px;padding:0 12px;border-radius:12px;border:0;background:rgba(255,255,255,.08);color:#F5F1EC;font-size:16px">20:00</button></span></div>
+<button style="min-height:40px;border:0;background:none;color:#FF7A1A;font-size:15px;padding:0">+ Añadir otro tramo</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
