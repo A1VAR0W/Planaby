@@ -262,6 +262,10 @@ final class TaskAttachment {
     var extractedText: String
     var created: Date
     var task: PlanTask?
+    // Desde la 2.0: de una nota, y con identificador para sincronizar.
+    var note: Note? = nil
+    var uid: UUID? = nil
+    var updatedAt: Date? = nil
 
     init(name: String, kind: AttachmentKind, fileName: String, extractedText: String) {
         self.name = name
@@ -269,9 +273,46 @@ final class TaskAttachment {
         self.fileName = fileName
         self.extractedText = extractedText
         created = .now
+        uid = UUID()
+        updatedAt = .now
     }
 
     var kind: AttachmentKind { AttachmentKind(rawValue: kindRaw) ?? .other }
+}
+
+/// Una nota: suelta, o unida a una tarea (`taskUID`) o a un evento (`eventID`: el `eventIdentifier`
+/// de EventKit o «planaby:<uid>»). Con sus adjuntos (fotos con el texto leído, PDF).
+@Model
+final class Note {
+    var uid: UUID = UUID()
+    var title: String = ""
+    var body: String = ""
+    var isPinned: Bool = false
+    var spaceID: UUID? = nil
+    var taskUID: UUID? = nil
+    var eventID: String? = nil
+    var created: Date = Date.now
+    var updatedAt: Date = Date.now
+    /// Borrada: se guarda la marca para que al sincronizar no vuelva.
+    var deletedAt: Date? = nil
+    @Relationship(deleteRule: .cascade, inverse: \TaskAttachment.note)
+    var attachments: [TaskAttachment] = []
+
+    init(title: String = "", body: String = "", spaceID: UUID? = nil, taskUID: UUID? = nil, eventID: String? = nil) {
+        self.title = title
+        self.body = body
+        self.spaceID = spaceID
+        self.taskUID = taskUID
+        self.eventID = eventID
+    }
+
+    /// El título, o la primera línea del texto si no tiene.
+    var heading: String {
+        let own = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !own.isEmpty { return own }
+        let first = body.split(whereSeparator: \.isNewline).first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
+        return first.isEmpty ? "Nota sin título" : first
+    }
 }
 
 extension Recurrence {

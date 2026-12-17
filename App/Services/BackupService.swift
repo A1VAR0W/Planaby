@@ -23,6 +23,13 @@ struct PlanabyBackup: Codable {
     var captures: [CaptureBackup]?
     /// Bloques de concentración de la 2.0 (sus eventos están en el calendario del espacio).
     var blocks: [Block]?
+    /// Notas de la 2.0 (sus adjuntos van en `attachments` con `noteUID`).
+    var notes: [NoteItem]?
+
+    struct NoteItem: Codable {
+        var uid: UUID, title: String, body: String, isPinned: Bool, spaceID: UUID?, taskUID: UUID?, eventID: String?
+        var created: Date, updatedAt: Date, deletedAt: Date?
+    }
 
     struct Block: Codable {
         var taskUID: UUID, eventID: String, start: Date, end: Date
@@ -59,6 +66,8 @@ struct PlanabyBackup: Codable {
     struct Attachment: Codable {
         var name: String, kindRaw: String, fileName: String, extractedText: String, created: Date
         var taskRef: Int?, data: Data?
+        // 2.0.
+        var noteUID: UUID?, uid: UUID?, updatedAt: Date?
     }
 }
 
@@ -107,6 +116,7 @@ enum BackupService {
         let distractions = (try? context.fetch(FetchDescriptor<DistractionRecord>())) ?? []
         let captures = (try? context.fetch(FetchDescriptor<CapturedTask>())) ?? []
         let blocks = (try? context.fetch(FetchDescriptor<ScheduledBlock>())) ?? []
+        let notes = (try? context.fetch(FetchDescriptor<Note>())) ?? []
 
         return PlanabyBackup(
             created: .now,
@@ -137,7 +147,8 @@ enum BackupService {
                 let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
                 return PlanabyBackup.Attachment(name: file.name, kindRaw: file.kindRaw, fileName: file.fileName, extractedText: file.extractedText,
                              created: file.created, taskRef: file.task.flatMap { refs[$0.persistentModelID] },
-                             data: size <= maxFileSize ? try? Data(contentsOf: url) : nil)
+                             data: size <= maxFileSize ? try? Data(contentsOf: url) : nil,
+                             noteUID: file.note?.uid, uid: file.uid, updatedAt: file.updatedAt)
             },
             groupSettings: settings(groupKeys, from: AppGroup.defaults),
             localSettings: settings(localKeys, from: .standard),
@@ -147,7 +158,11 @@ enum BackupService {
                       kindRaw: $0.kindRaw, motiveRaw: $0.motiveRaw, awaySeconds: $0.awaySeconds)
             },
             captures: captures.map { CaptureBackup($0) },
-            blocks: blocks.map { PlanabyBackup.Block(taskUID: $0.taskUID, eventID: $0.eventID, start: $0.start, end: $0.end) }
+            blocks: blocks.map { PlanabyBackup.Block(taskUID: $0.taskUID, eventID: $0.eventID, start: $0.start, end: $0.end) },
+            notes: notes.map {
+                PlanabyBackup.NoteItem(uid: $0.uid, title: $0.title, body: $0.body, isPinned: $0.isPinned, spaceID: $0.spaceID,
+                      taskUID: $0.taskUID, eventID: $0.eventID, created: $0.created, updatedAt: $0.updatedAt, deletedAt: $0.deletedAt)
+            }
         )
     }
 
@@ -219,7 +234,8 @@ enum BackupService {
         try writeBackup(context: context, name: "Antes de restaurar \(Int(Date.now.timeIntervalSince1970)).json")
 
         // Fuera lo actual (los bloques y adjuntos se borran con su tarea).
-        for file in (try? context.fetch(FetchDescriptor<TaskAttachment>())) ?? [] {
+        // Los de las notas se quedan si la copia no trae notas (es de antes de que existieran).
+        for file in (try? context.fetch(FetchDescriptor<TaskAttachment>())) ?? [] where backup.notes != nil || file.note == nil {
             AttachmentStore.delete(file.fileName)
             context.delete(file)
         }
@@ -231,6 +247,21 @@ enum BackupService {
         // rápida no borra lo apuntado desde entonces.
         if backup.captures != nil {
             for capture in (try? context.fetch(FetchDescriptor<CapturedTask>())) ?? [] { context.delete(capture) }
+        }
+        // Igual con las notas: una copia de antes de que existieran no las borra.
+        var notes: [UUID: Note] = [:]
+        if let items = backup.notes {
+            for note in (try? context.fetch(FetchDescriptor<Note>())) ?? [] { context.delete(note) }
+            for item in items {
+                let note = Note(title: item.title, body: item.body, spaceID: item.spaceID, taskUID: item.taskUID, eventID: item.eventID)
+                note.uid = item.uid
+                note.isPinned = item.isPinned
+                note.created = item.created
+                note.updatedAt = item.updatedAt
+                note.deletedAt = item.deletedAt
+                context.insert(note)
+                notes[item.uid] = note
+            }
         }
 
         var tasks: [Int: PlanTask] = [:]
@@ -276,8 +307,11 @@ enum BackupService {
                 fileName: item.fileName, extractedText: item.extractedText
             )
             attachment.created = item.created
+            if let uid = item.uid { attachment.uid = uid }
+            attachment.updatedAt = item.updatedAt
             context.insert(attachment)
             attachment.task = item.taskRef.flatMap { tasks[$0] }
+            attachment.note = item.noteUID.flatMap { notes[$0] }
         }
         for item in backup.sessions {
             let record = FocusSessionRecord(CompletedSession(
