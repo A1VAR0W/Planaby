@@ -117,7 +117,7 @@ struct EventDetail: View {
                 .buttonStyle(.plain)
             }
             Button {
-                let note = Note(title: item.title, spaceID: CalendarSpaces.shared.spaceSet.spaces.first { $0.name == item.spaceName }?.id, eventID: key)
+                let note = Note(spaceID: CalendarSpaces.shared.spaceSet.spaces.first { $0.name == item.spaceName }?.id, eventID: key)
                 context.insert(note)
                 openNote = note
             } label: {

@@ -14,6 +14,8 @@ struct StudyPlanImportView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Query private var existing: [PlanTask]
+    /// Los eventos de los espacios «Solo en Planaby» (y los de la 1.2), para no repetir exámenes.
+    @Query private var stored: [CalendarEvent]
     @State private var text = ""
     @State private var result: StudyPlanFormat.Result?
     @State private var chosen: Set<UUID> = []
@@ -159,7 +161,7 @@ struct StudyPlanImportView: View {
             let title = Self.title(entry)
             if entry.isExam, let start = entry.date {
                 let end = start.addingTimeInterval(TimeInterval((entry.minutes ?? 120) * 60))
-                let around = CalendarSpaces.shared.items(in: DateInterval(start: start, end: end), legacy: [], filter: .space(space.id))
+                let around = CalendarSpaces.shared.items(in: DateInterval(start: start, end: end), legacy: stored, filter: .space(space.id))
                 guard !around.contains(where: { ImportDedup.key($0.title, $0.start) == ImportDedup.key(title, start) }) else { continue }
                 drafts.append(EventStoreWriter.Draft(title: title, start: start, end: end, calendarID: space.storeID))
             } else {
@@ -189,6 +191,8 @@ struct StudyPlanImportView: View {
 struct ICSImportView: View {
     let text: String
     @Environment(\.dismiss) private var dismiss
+    @Query private var stored: [CalendarEvent]
+    @State private var events: [ICSOccurrence] = []
     @State private var spaceID: UUID?
     @State private var message: String?
 
@@ -202,12 +206,7 @@ struct ICSImportView: View {
         return DateInterval(start: start, end: Calendar.current.date(byAdding: .year, value: 1, to: start) ?? start)
     }
 
-    private var events: [ICSOccurrence] {
-        ICSCalendar.occurrences(in: text, from: window.start, to: window.end).filter { !$0.title.isEmpty }
-    }
-
     var body: some View {
-        let events = events
         Form {
             Section {
                 Picker("Espacio", selection: Binding(get: { space?.id }, set: { spaceID = $0 })) {
@@ -217,7 +216,7 @@ struct ICSImportView: View {
                 Text(events.isEmpty ? "No hay eventos desde hoy hasta dentro de un año." : "\(events.count) eventos desde hoy hasta dentro de un año. Lo que ya esté en el espacio no se repite.")
             }
             Section("Primeros") {
-                ForEach(events.prefix(8), id: \.uid) { event in
+                ForEach(Array(events.prefix(8).enumerated()), id: \.offset) { _, event in
                     LabeledContent(event.title, value: event.start.formatted(.dateTime.day().month().hour().minute()))
                 }
             }
@@ -227,17 +226,18 @@ struct ICSImportView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Añadir", action: { add(events) }).disabled(events.isEmpty || space == nil)
+                Button("Añadir", action: add).disabled(events.isEmpty || space == nil)
             }
         }
+        .task { events = ICSCalendar.occurrences(in: text, from: window.start, to: window.end).filter { !$0.title.isEmpty } }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("Vale", role: .cancel) {}
         }
     }
 
-    private func add(_ events: [ICSOccurrence]) {
+    private func add() {
         guard let space else { return }
-        let have = Set(CalendarSpaces.shared.items(in: window, legacy: [], filter: .space(space.id)).map { ImportDedup.key($0.title, $0.start) })
+        let have = Set(CalendarSpaces.shared.items(in: window, legacy: stored, filter: .space(space.id)).map { ImportDedup.key($0.title, $0.start) })
         let fresh = ImportDedup.fresh(events, existing: have, key: { ImportDedup.key($0.title, $0.start) })
         let drafts = fresh.map {
             EventStoreWriter.Draft(title: $0.title, start: $0.start, end: $0.end, isAllDay: $0.isAllDay, calendarID: space.storeID)

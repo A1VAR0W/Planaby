@@ -246,8 +246,15 @@ enum BackupService {
         for item in freshTasks { tasks[item.ref] = insert(item, context: context) }
 
         let haveEvents = (try? context.fetch(FetchDescriptor<CalendarEvent>())) ?? []
+        var haveKeys = Set(haveEvents.map { ImportDedup.key($0.title, $0.start) })
+        // «Pasar a la 2.0» borra los eventos de la 1.2 al llevarlos al calendario: lo que ya está allí
+        // tampoco se vuelve a añadir (si no, al pasarlos otra vez saldrían dos veces).
+        if let first = backup.events.map(\.start).min(), let last = backup.events.map(\.end).max(), first < last {
+            let shown = CalendarSpaces.shared.items(in: DateInterval(start: first, end: last), legacy: haveEvents, filter: .general)
+            haveKeys.formUnion(shown.map { ImportDedup.key($0.title, $0.start) })
+        }
         let freshEvents = ImportDedup.fresh(
-            backup.events, existing: Set(haveEvents.map { ImportDedup.key($0.title, $0.start) }),
+            backup.events, existing: haveKeys,
             existingUIDs: Set(haveEvents.compactMap(\.uid)), uid: \.uid, key: { ImportDedup.key($0.title, $0.start) }
         )
         for item in freshEvents { insert(item, task: item.taskRef.flatMap { tasks[$0] }, context: context) }
