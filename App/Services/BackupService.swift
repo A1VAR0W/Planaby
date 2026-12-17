@@ -183,6 +183,7 @@ enum BackupService {
         if (try? writeBackup(context: context)) != nil {
             UserDefaults.standard.set(Date.now, forKey: lastBackupKey)
         }
+        try? ExportFolder.write(context: context)
     }
 
     /// Copias guardadas, de la más reciente a la más antigua.
@@ -224,6 +225,112 @@ enum BackupService {
     }
 
     /// Sustituye todo por el contenido de la copia. Antes guarda una copia de lo actual.
+    /// Añade de una copia (de la 1.2 u otra) lo que aún no está: tareas, eventos antiguos, notas y sus
+    /// adjuntos. No borra ni cambia nada; importarla dos veces no repite. Los eventos de la 1.2 se
+    /// pasan después al calendario desde «Pasar a la 2.0».
+    static func merge(from url: URL, context: ModelContext) throws -> (tasks: Int, events: Int, notes: Int) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url),
+              let backup = try? JSONDecoder().decode(PlanabyBackup.self, from: data) else {
+            throw RestoreError.unreadable
+        }
+        try writeBackup(context: context, name: "Antes de importar \(Int(Date.now.timeIntervalSince1970)).json")
+
+        let haveTasks = (try? context.fetch(FetchDescriptor<PlanTask>())) ?? []
+        let freshTasks = ImportDedup.fresh(
+            backup.tasks, existing: Set(haveTasks.map { ImportDedup.key($0.title, $0.deadline) }),
+            existingUIDs: Set(haveTasks.compactMap(\.uid)), uid: \.uid, key: { ImportDedup.key($0.title, $0.deadline) }
+        )
+        var tasks: [Int: PlanTask] = [:]
+        for item in freshTasks { tasks[item.ref] = insert(item, context: context) }
+
+        let haveEvents = (try? context.fetch(FetchDescriptor<CalendarEvent>())) ?? []
+        let freshEvents = ImportDedup.fresh(
+            backup.events, existing: Set(haveEvents.map { ImportDedup.key($0.title, $0.start) }),
+            existingUIDs: Set(haveEvents.compactMap(\.uid)), uid: \.uid, key: { ImportDedup.key($0.title, $0.start) }
+        )
+        for item in freshEvents { insert(item, task: item.taskRef.flatMap { tasks[$0] }, context: context) }
+
+        let haveNotes = Set(((try? context.fetch(FetchDescriptor<Note>())) ?? []).map(\.uid))
+        var notes: [UUID: Note] = [:]
+        for item in backup.notes ?? [] where !haveNotes.contains(item.uid) && notes[item.uid] == nil {
+            notes[item.uid] = insert(item, context: context)
+        }
+        // Solo los adjuntos de lo que se acaba de añadir.
+        for item in backup.attachments {
+            let task = item.taskRef.flatMap { tasks[$0] }
+            let note = item.noteUID.flatMap { notes[$0] }
+            if task != nil || note != nil { insert(item, task: task, note: note, context: context) }
+        }
+        try context.save()
+        FocusBlockScheduler.run(context: context)
+        return (freshTasks.count, freshEvents.count, notes.count)
+    }
+
+    @discardableResult
+    private static func insert(_ item: PlanabyBackup.TaskItem, context: ModelContext) -> PlanTask {
+        let task = PlanTask(
+            title: item.title, mode: PlanMode(rawValue: item.modeRaw) ?? .work, deadline: item.deadline,
+            estimatedMinutes: item.estimatedMinutes, priority: item.priority, difficulty: item.difficulty, notes: item.notes
+        )
+        task.isDone = item.isDone
+        task.created = item.created
+        task.completedAt = item.completedAt
+        if let uid = item.uid { task.uid = uid }
+        task.nextStep = item.nextStep ?? ""
+        task.blockedNote = item.blockedNote ?? ""
+        task.blockedAt = item.blockedAt
+        task.schedulesBlocks = item.schedulesBlocks ?? false
+        task.spaceID = item.spaceID
+        task.updatedAt = item.updatedAt
+        task.deletedAt = item.deletedAt
+        context.insert(task)
+        return task
+    }
+
+    private static func insert(_ item: PlanabyBackup.Event, task: PlanTask?, context: ModelContext) {
+        let event = CalendarEvent(
+            title: item.title, notes: item.notes, start: item.start, end: item.end, isAllDay: item.isAllDay,
+            mode: PlanMode(rawValue: item.modeRaw) ?? .personal, kind: EventKind(rawValue: item.kindRaw) ?? .event,
+            recurrence: Recurrence(rawValue: item.recurrenceRaw) ?? .none, reminderMinutes: item.reminderMinutes
+        )
+        if let uid = item.uid { event.uid = uid }
+        event.spaceID = item.spaceID
+        event.ruleData = item.ruleData
+        event.skippedDays = item.skippedDays ?? []
+        if let updatedAt = item.updatedAt { event.updatedAt = updatedAt }
+        context.insert(event)
+        event.task = task
+    }
+
+    private static func insert(_ item: PlanabyBackup.NoteItem, context: ModelContext) -> Note {
+        let note = Note(title: item.title, body: item.body, spaceID: item.spaceID, taskUID: item.taskUID, eventID: item.eventID)
+        note.uid = item.uid
+        note.isPinned = item.isPinned
+        note.created = item.created
+        note.updatedAt = item.updatedAt
+        note.deletedAt = item.deletedAt
+        context.insert(note)
+        return note
+    }
+
+    private static func insert(_ item: PlanabyBackup.Attachment, task: PlanTask?, note: Note?, context: ModelContext) {
+        if let data = item.data {
+            try? data.write(to: AttachmentStore.url(for: item.fileName), options: .atomic)
+        }
+        let attachment = TaskAttachment(
+            name: item.name, kind: AttachmentKind(rawValue: item.kindRaw) ?? .other,
+            fileName: item.fileName, extractedText: item.extractedText
+        )
+        attachment.created = item.created
+        if let uid = item.uid { attachment.uid = uid }
+        attachment.updatedAt = item.updatedAt
+        context.insert(attachment)
+        attachment.task = task
+        attachment.note = note
+    }
+
     static func restore(from url: URL, context: ModelContext) throws {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -252,66 +359,14 @@ enum BackupService {
         var notes: [UUID: Note] = [:]
         if let items = backup.notes {
             for note in (try? context.fetch(FetchDescriptor<Note>())) ?? [] { context.delete(note) }
-            for item in items {
-                let note = Note(title: item.title, body: item.body, spaceID: item.spaceID, taskUID: item.taskUID, eventID: item.eventID)
-                note.uid = item.uid
-                note.isPinned = item.isPinned
-                note.created = item.created
-                note.updatedAt = item.updatedAt
-                note.deletedAt = item.deletedAt
-                context.insert(note)
-                notes[item.uid] = note
-            }
+            for item in items { notes[item.uid] = insert(item, context: context) }
         }
 
         var tasks: [Int: PlanTask] = [:]
-        for item in backup.tasks {
-            let task = PlanTask(
-                title: item.title, mode: PlanMode(rawValue: item.modeRaw) ?? .work, deadline: item.deadline,
-                estimatedMinutes: item.estimatedMinutes, priority: item.priority, difficulty: item.difficulty, notes: item.notes
-            )
-            task.isDone = item.isDone
-            task.created = item.created
-            task.completedAt = item.completedAt
-            if let uid = item.uid { task.uid = uid }
-            task.nextStep = item.nextStep ?? ""
-            task.blockedNote = item.blockedNote ?? ""
-            task.blockedAt = item.blockedAt
-            task.schedulesBlocks = item.schedulesBlocks ?? false
-            task.spaceID = item.spaceID
-            task.updatedAt = item.updatedAt
-            task.deletedAt = item.deletedAt
-            context.insert(task)
-            tasks[item.ref] = task
-        }
-        for item in backup.events {
-            let event = CalendarEvent(
-                title: item.title, notes: item.notes, start: item.start, end: item.end, isAllDay: item.isAllDay,
-                mode: PlanMode(rawValue: item.modeRaw) ?? .personal, kind: EventKind(rawValue: item.kindRaw) ?? .event,
-                recurrence: Recurrence(rawValue: item.recurrenceRaw) ?? .none, reminderMinutes: item.reminderMinutes
-            )
-            if let uid = item.uid { event.uid = uid }
-            event.spaceID = item.spaceID
-            event.ruleData = item.ruleData
-            event.skippedDays = item.skippedDays ?? []
-            if let updatedAt = item.updatedAt { event.updatedAt = updatedAt }
-            context.insert(event)
-            event.task = item.taskRef.flatMap { tasks[$0] }
-        }
+        for item in backup.tasks { tasks[item.ref] = insert(item, context: context) }
+        for item in backup.events { insert(item, task: item.taskRef.flatMap { tasks[$0] }, context: context) }
         for item in backup.attachments {
-            if let data = item.data {
-                try? data.write(to: AttachmentStore.url(for: item.fileName), options: .atomic)
-            }
-            let attachment = TaskAttachment(
-                name: item.name, kind: AttachmentKind(rawValue: item.kindRaw) ?? .other,
-                fileName: item.fileName, extractedText: item.extractedText
-            )
-            attachment.created = item.created
-            if let uid = item.uid { attachment.uid = uid }
-            attachment.updatedAt = item.updatedAt
-            context.insert(attachment)
-            attachment.task = item.taskRef.flatMap { tasks[$0] }
-            attachment.note = item.noteUID.flatMap { notes[$0] }
+            insert(item, task: item.taskRef.flatMap { tasks[$0] }, note: item.noteUID.flatMap { notes[$0] }, context: context)
         }
         for item in backup.sessions {
             let record = FocusSessionRecord(CompletedSession(
@@ -361,6 +416,8 @@ enum BackupService {
 /// Envoltorio para exportar una copia con el selector de Archivos.
 struct BackupDocument: FileDocument {
     static let readableContentTypes: [UTType] = [.json]
+    static let markdown = UTType(filenameExtension: "md", conformingTo: .plainText) ?? .plainText
+    static let writableContentTypes: [UTType] = [.json, markdown]
     let data: Data
 
     init(data: Data) { self.data = data }

@@ -214,7 +214,7 @@ private struct TaskLinkPicker: View {
                             Text("Hasta el \(task.deadline.formatted(.dateTime.day().month()))").font(.caption).foregroundStyle(Theme.secondaryText)
                         }
                         Spacer()
-                        if task.uid == note.taskUID { Image(systemName: "checkmark").foregroundStyle(Theme.orange) }
+                        if note.taskUID != nil, task.uid == note.taskUID { Image(systemName: "checkmark").foregroundStyle(Theme.orange) }
                     }
                 }
             }

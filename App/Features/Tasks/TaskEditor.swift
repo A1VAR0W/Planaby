@@ -94,7 +94,7 @@ struct TaskEditor: View {
                 TextField("Pasos, enlaces, lo que necesites", text: $notes, axis: .vertical)
                     .lineLimit(3...10)
                 if let task {
-                    ForEach(allNotes.filter { $0.taskUID == task.uid && $0.deletedAt == nil }) { note in
+                    ForEach(allNotes.filter { task.uid != nil && $0.taskUID == task.uid && $0.deletedAt == nil }) { note in
                         Button { openNote = note } label: {
                             Label(note.heading, systemImage: note.attachments.isEmpty ? "note.text" : "paperclip")
                         }
