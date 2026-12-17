@@ -79,6 +79,9 @@ struct EventEditor: View {
             if !isNew {
                 Section {
                     Button(deleteTitle, role: .destructive) { confirmsDelete = true }
+                        .confirmationDialog(deleteTitle, isPresented: $confirmsDelete, titleVisibility: .visible) {
+                            Button(deleteTitle, role: .destructive) { remove() }
+                        }
                 }
             }
         }
@@ -92,9 +95,6 @@ struct EventEditor: View {
                 Button("Guardar") { save() }
                     .disabled(draft.title.trimmingCharacters(in: .whitespaces).isEmpty || draft.calendarID == nil)
             }
-        }
-        .confirmationDialog(deleteTitle, isPresented: $confirmsDelete, titleVisibility: .visible) {
-            Button(deleteTitle, role: .destructive) { remove() }
         }
         .alert("No se ha podido guardar", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("Vale", role: .cancel) {}

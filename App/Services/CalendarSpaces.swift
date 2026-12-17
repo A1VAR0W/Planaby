@@ -51,6 +51,9 @@ final class CalendarSpaces {
             )
             save()
         }
+        var chosen = external.selection
+        for subscription in external.subscriptions { chosen[SpaceSet.icsID(subscription.id)] = subscription.mode }
+        if spaceSet.adopt(chosen) { save() }
         guard external.isAuthorized, !UserDefaults.standard.bool(forKey: Self.homeKey) else { return }
         UserDefaults.standard.set(true, forKey: Self.homeKey)
         spaceSet.readOnlyCalendarIDs.formUnion(companyCalendarIDs)
@@ -75,11 +78,12 @@ final class CalendarSpaces {
         return Set(store.calendars(for: .event).filter(isCompany).map(\.calendarIdentifier))
     }
 
-    /// Calendarios del iPhone que se pueden leer, sin cumpleaños ni la copia «Planaby» de la 1.2.
+    /// Calendarios del iPhone que se pueden leer, sin la copia «Planaby» de la 1.2. Los cumpleaños
+    /// se pueden ver; nunca son casa porque iOS no deja escribir en ellos.
     var readChoices: [EKCalendar] {
         guard external.isAuthorized else { return [] }
         return store.calendars(for: .event)
-            .filter { $0.type != .birthday && $0.title != "Planaby" && $0.calendarIdentifier != CalendarMirror.shared.calendarID }
+            .filter { $0.title != "Planaby" && $0.calendarIdentifier != CalendarMirror.shared.calendarID }
             .sorted { ($0.source?.title ?? "", $0.title) < ($1.source?.title ?? "", $1.title) }
     }
 

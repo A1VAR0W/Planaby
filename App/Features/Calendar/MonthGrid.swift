@@ -23,7 +23,7 @@ struct MonthGrid: View {
                         if let date = weeks[week][index] {
                             cell(date)
                         } else {
-                            Color.clear.frame(maxWidth: .infinity, minHeight: 44)
+                            Color.clear.frame(maxWidth: .infinity).frame(height: 44)
                         }
                     }
                 }

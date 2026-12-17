@@ -78,6 +78,21 @@ struct SpaceSetTests {
         #expect(company.spaces[0].homeCalendarID == nil)
     }
 
+    /// La 2.0.87 creaba los espacios antes de que «Conectar» eligiera los calendarios: quedaban
+    /// vacíos. Lo elegido después llega al espacio de su plan, sin repetir lo que ya está.
+    @Test func calendarsChosenLaterReachTheirSpace() {
+        var set = SpaceSet.legacy(selection: [:], subscriptions: [], defaultCalendarID: nil, companyCalendarIDs: [])
+        set.spaces[0].homeCalendarID = "trabajo-icloud"
+        #expect(set.adopt(["trabajo-icloud": .personal, "casa": .personal, "outlook": .work, "ics:x": .work]))
+        #expect(set.spaces[0].calendarIDs == ["trabajo-icloud", "casa"])
+        #expect(set.spaces[1].readCalendarIDs == ["ics:x", "outlook"])
+        #expect(!set.adopt(["casa": .personal, "outlook": .work]))
+        // Sin espacio de ese plan, al primero.
+        var personalOnly = SpaceSet(spaces: SpacePreset.personal.spaces())
+        #expect(personalOnly.adopt(["outlook": .work]))
+        #expect(personalOnly.spaces[0].readCalendarIDs == ["outlook"])
+    }
+
     @Test func presets() {
         #expect(SpacePreset.personal.spaces().map(\.name) == ["Personal"])
         #expect(SpacePreset.workAndPersonal.spaces().map(\.name) == ["Personal", "Trabajo"])

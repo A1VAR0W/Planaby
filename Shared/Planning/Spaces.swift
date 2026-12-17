@@ -84,6 +84,20 @@ struct SpaceSet: Codable, Equatable, Sendable {
             && spaces.contains { $0.homeCalendarID == calendarID }
     }
 
+    /// Los calendarios elegidos para leer que aún no están en ningún espacio pasan al primero de su
+    /// plan. Así llegan los que se eligen tras crear los espacios (al dar permiso, en Ajustes) y se
+    /// arregla la 2.0.87, que creaba los espacios antes de que el permiso los eligiera. true si cambia.
+    mutating func adopt(_ selection: [String: PlanMode]) -> Bool {
+        let used = Set(spaces.flatMap(\.calendarIDs))
+        var changed = false
+        for (id, mode) in selection.sorted(by: { $0.key < $1.key }) where !used.contains(id) {
+            guard let index = spaces.firstIndex(where: { $0.mode == mode }) ?? spaces.indices.first else { break }
+            spaces[index].readCalendarIDs.append(id)
+            changed = true
+        }
+        return changed
+    }
+
     /// Los espacios donde se puede crear algo ahora mismo.
     func writableSpaces(modifiable: Set<String>) -> [CalendarSpace] {
         spaces.filter { space in space.homeCalendarID.map { canWrite(to: $0, modifiable: modifiable) } ?? false }

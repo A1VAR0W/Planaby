@@ -25,7 +25,7 @@ struct CalendarScreen: View {
     @State private var spaces = CalendarSpaces.shared
     private let external = ExternalCalendars.shared
     @State private var day = Calendar.current.startOfDay(for: .now)
-    @State private var chosenScope: Scope?
+    @State private var chosenScope = ScreenshotMode.scope.flatMap(Scope.init(rawValue:))
     @State private var editing: EventEditor.Request?
     /// Una rutina tocada: ¿solo este día o también los siguientes?
     @State private var routine: CalendarItem?
@@ -149,7 +149,7 @@ struct CalendarScreen: View {
 
             ScrollView(.horizontal) {
                     HStack(spacing: Space.s) {
-                        chip("General", color: .white, filter: .general)
+                        chip("General", color: nil, filter: .general)
                         ForEach(spaces.spaceSet.spaces) { space in
                             chip(space.name, color: Color(hex: space.colorHex), filter: .space(space.id))
                         }
@@ -179,11 +179,11 @@ struct CalendarScreen: View {
         }
     }
 
-    private func chip(_ name: String, color: Color, filter: SpaceFilter) -> some View {
+    private func chip(_ name: String, color: Color?, filter: SpaceFilter) -> some View {
         let isOn = spaces.filter == filter
         return Button { spaces.filter = filter } label: {
             HStack(spacing: 6) {
-                Circle().fill(color).frame(width: 8, height: 8)
+                if let color { Circle().fill(color).frame(width: 8, height: 8) }
                 Text(name).font(.system(size: 13, weight: .semibold))
             }
             .padding(.horizontal, 10)

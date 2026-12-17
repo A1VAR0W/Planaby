@@ -49,7 +49,8 @@ struct CalendarTimeline: View {
 
     private var header: some View {
         HStack(spacing: 0) {
-            Color.clear.frame(width: 44)
+            // Con alto fijo: un Color sin él se estira y dejaba un hueco enorme sobre la semana.
+            Color.clear.frame(width: 44, height: 1)
             ForEach(days, id: \.self) { day in
                 let isToday = Calendar.current.isDateInToday(day)
                 VStack(spacing: 2) {

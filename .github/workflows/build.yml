@@ -159,6 +159,13 @@ jobs:
               xcrun simctl io "$UDID" screenshot "shots/$route-$orientation.png"
             done
           done
+          # El Calendario en vertical también en día y semana (por defecto abre el mes).
+          for scope in day week; do
+            xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
+            xcrun simctl launch "$UDID" "$BUNDLE" -screenshot calendar portrait -scope "$scope"
+            sleep 15
+            xcrun simctl io "$UDID" screenshot "shots/calendar-$scope-portrait.png"
+          done
 
       # También si se corta por tiempo: la próxima vez sigue donde se quedó.
       - name: Save DerivedData cache

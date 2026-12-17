@@ -22,6 +22,10 @@ enum ScreenshotMode {
     static let tab: AppTab? = arguments.firstIndex(of: "-screenshot")
         .flatMap { arguments.indices.contains($0 + 1) ? AppTab(rawValue: arguments[$0 + 1]) : nil }
 
+    /// `-scope day|week|month`: la vista del Calendario, para capturar también día y semana.
+    static let scope: String? = arguments.firstIndex(of: "-scope")
+        .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+
     @MainActor static func applyOrientation() {
         guard tab != nil, arguments.contains("landscape"),
               let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }

@@ -35,6 +35,18 @@ struct SecretaryQuestionTests {
         #expect(detect(text) == agenda(at(2), at(3), "Hoy"))
     }
 
+    /// «¿Tengo algo hoy?» «¿Y mañana?»: la 2.0.87 contestaba que no había nada que planificar.
+    @Test func andTomorrowFollowsThePreviousQuestion() {
+        let today = agenda(at(2), at(3), "Hoy")
+        #expect(SecretaryQuestion.detect("Y mañana?", after: today, now: now, calendar: calendar) == agenda(at(3), at(4), "Mañana"))
+        #expect(SecretaryQuestion.detect("y el viernes", after: today, now: now, calendar: calendar) == agenda(at(4), at(5), "El viernes 4 de diciembre"))
+        #expect(SecretaryQuestion.detect("¿Y mañana?", after: .tasks(nil, label: ""), now: now, calendar: calendar)
+            == .tasks(DateInterval(start: at(3), end: at(4)), label: "Mañana"))
+        // Sin pregunta antes, o sin «y», «mañana» sigue siendo una respuesta al asistente.
+        #expect(SecretaryQuestion.detect("Y mañana?", after: nil, now: now, calendar: calendar) == nil)
+        #expect(SecretaryQuestion.detect("mañana", after: today, now: now, calendar: calendar) == nil)
+    }
+
     @Test func daysPartsAndWeeks() {
         #expect(detect("Qué tengo mañana por la tarde") == agenda(at(3, 14), at(3, 21), "Mañana por la tarde"))
         #expect(detect("qué tengo mañana por la mañana") == agenda(at(3, 6), at(3, 14), "Mañana por la mañana"))

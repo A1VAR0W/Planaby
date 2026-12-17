@@ -56,6 +56,18 @@ enum SecretaryQuestion: Equatable {
     private static let known = [eventWords, taskWords, pendingWords, messageWords, nextWords]
         .reduce(filler) { $0.union($1) }
 
+    /// «¿Y mañana?», «y el viernes» justo después de una pregunta: la misma con otra fecha. Solo si
+    /// empieza por «y», para que «mañana» a secas siga contestando al asistente.
+    static func detect(
+        _ text: String, after previous: SecretaryQuestion?, now: Date = .now, calendar: Calendar = .current
+    ) -> SecretaryQuestion? {
+        if let question = detect(text, now: now, calendar: calendar) { return question }
+        let words = ProposalText.words(text)
+        guard let previous, words.first == "y", words.count > 1 else { return nil }
+        let asks = if case .tasks = previous { "que tareas tengo" } else { "que tengo" }
+        return detect(([asks] + words.dropFirst()).joined(separator: " "), now: now, calendar: calendar)
+    }
+
     static func detect(_ text: String, now: Date = .now, calendar: Calendar = .current) -> SecretaryQuestion? {
         var words = ProposalText.words(text)
         if briefings.contains(words.filter { !["planaby", "secretaria"].contains($0) }.joined(separator: " ")) { return .briefing }
@@ -172,7 +184,7 @@ enum SecretaryReply {
 
     /// Al no encontrar nada en un plan sin calendarios externos. También se lee en voz alta.
     static func onlyPlanaby(_ mode: PlanMode) -> String {
-        "Solo he mirado en Planaby: el plan \(mode.title) no usa calendarios externos. En Ajustes, en Calendarios externos, eliges el plan de cada uno."
+        "Solo he mirado en Planaby: el plan \(mode.title) no usa calendarios externos. En Calendario, con el botón de Espacios, eliges qué ve cada uno."
     }
 
     /// «hoy», «mañana» o «el jueves 3 de diciembre».
