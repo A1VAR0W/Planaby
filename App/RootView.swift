@@ -112,7 +112,7 @@ struct RootView: View {
                             NavigationStack { CalendarScreen() }.modifier(ShellChrome())
                         }
                         Tab("Tareas", systemImage: "checklist", value: AppTab.plan) {
-                            NavigationStack { PlanView() }.modifier(ShellChrome())
+                            NavigationStack { TasksScreen() }.modifier(ShellChrome())
                         }
                         Tab("Enfoque", systemImage: "timer", value: AppTab.focus) {
                             NavigationStack { FocusView() }.modifier(ShellChrome())
@@ -233,9 +233,9 @@ struct RootView: View {
                 capture.sessionEnded(start: old)
             }
         }
-        // Lo dictado a Siri ("Planifica con Planaby") se abre en el chat del plan.
+        // Lo dictado a Siri ("Planifica con Planaby") se abre en el chat, desde Hoy.
         .onChange(of: inbox.pending, initial: true) { _, pending in
-            if pending != nil { tab = .plan }
+            if pending != nil { tab = .today }
         }
         // El control del Centro de Control deja la petición en el App Group si no estaba la app.
         .onChange(of: scenePhase) { _, phase in
