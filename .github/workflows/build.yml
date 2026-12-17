@@ -253,3 +253,34 @@ jobs:
             Planaby.ipa
             metadata.json
             distribution/icon.png
+
+  # Cada build de prueba (PR) deja su IPA en la release «dev», siempre en la misma dirección, para
+  # instalarlo en LiveContainer. Sin metadata.json: la fuente de SideStore (distribution/sync.py)
+  # no la recoge y nadie recibe una versión a medias.
+  dev:
+    needs: [build, test]
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download the IPA built by this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} --repo ${{ github.repository }} --name Planaby-ipa
+
+      - name: Update the dev release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev
+          name: Planaby de prueba
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          body: |
+            Build ${{ github.run_number }} de `${{ github.head_ref }}` (${{ github.event.pull_request.head.sha }}).
+            LiveContainer: livecontainer://install?url=https://github.com/${{ github.repository }}/releases/download/dev/Planaby.ipa
+          files: Planaby.ipa
