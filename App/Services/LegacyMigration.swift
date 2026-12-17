@@ -26,11 +26,14 @@ enum LegacyMigration {
         /// Plan → título del calendario donde irá.
         var destinations: [PlanMode: String]
         var missingHome: [PlanMode]
+        /// Lo de los espacios «Solo en Planaby»: ya está en su sitio y se queda.
+        var kept: Int
     }
 
     static func preview(context: ModelContext) -> Preview {
-        let items = LegacyMigrationPlan.items(legacy(context: context).map { $0.input })
         let spaces = CalendarSpaces.shared
+        let all = (try? context.fetch(FetchDescriptor<CalendarEvent>())) ?? []
+        let items = LegacyMigrationPlan.items(legacy(context: context).map { $0.input }, keeping: keptModes)
         var destinations: [PlanMode: String] = [:]
         var missing: [PlanMode] = []
         for mode in Set(items.map(\.mode)).sorted(by: { $0.rawValue < $1.rawValue }) {
@@ -40,7 +43,10 @@ enum LegacyMigration {
                 missing.append(mode)
             }
         }
-        return Preview(items: items, summary: LegacyMigrationPlan.summary(items), destinations: destinations, missingHome: missing)
+        return Preview(
+            items: items, summary: LegacyMigrationPlan.summary(items), destinations: destinations, missingHome: missing,
+            kept: all.filter { !spaces.awaitsMigration($0) }.count
+        )
     }
 
     /// Devuelve cuántos eventos se han escrito.
@@ -48,7 +54,7 @@ enum LegacyMigration {
     static func run(context: ModelContext, removesMirror: Bool) throws -> Int {
         guard ExternalCalendars.shared.isAuthorized else { throw Problem.noAccess }
         let rows = legacy(context: context)
-        let items = LegacyMigrationPlan.items(rows.map { $0.input })
+        let items = LegacyMigrationPlan.items(rows.map { $0.input }, keeping: keptModes)
         guard !items.isEmpty else { return 0 }
 
         let spaces = CalendarSpaces.shared
@@ -96,8 +102,20 @@ enum LegacyMigration {
         return ids.count
     }
 
+    /// Los planes cuyo espacio guarda solo en Planaby.
+    private static var keptModes: Set<PlanMode> {
+        let spaces = CalendarSpaces.shared
+        return Set(PlanMode.allCases.filter { mode in
+            spaces.blockCalendarID(spaceID: nil, mode: mode).map { SpaceSet.planabySpaceID($0) != nil } ?? false
+        })
+    }
+
+    /// Lo que falta pasar: lo de la 1.2 de los espacios que guardan en el iPhone.
     private static func legacy(context: ModelContext) -> [(event: CalendarEvent, input: LegacyMigrationPlan.Legacy)] {
-        ((try? context.fetch(FetchDescriptor<CalendarEvent>(sortBy: [SortDescriptor(\.start)]))) ?? []).map { event in
+        let spaces = CalendarSpaces.shared
+        return ((try? context.fetch(FetchDescriptor<CalendarEvent>(sortBy: [SortDescriptor(\.start)]))) ?? [])
+            .filter(spaces.awaitsMigration)
+            .map { event in
             (event, LegacyMigrationPlan.Legacy(
                 title: event.title, notes: event.notes, start: event.start, end: event.end, isAllDay: event.isAllDay,
                 mode: event.mode, kind: event.kind, recurrence: event.recurrence, reminderMinutes: event.reminderMinutes,

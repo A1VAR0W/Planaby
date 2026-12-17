@@ -76,6 +76,16 @@ final class CalendarEvent {
     /// Minutos de antelación del recordatorio; nil = sin aviso.
     var reminderMinutes: Int?
     var task: PlanTask?
+    // 2.0: lo de un espacio «Solo en Planaby» vive aquí (solo se añaden campos).
+    /// Identificador estable: lo usan editar, borrar y los bloques (`planaby:<uid>`).
+    var uid: UUID? = nil
+    /// El espacio donde vive. nil: el primero de su plan.
+    var spaceID: UUID? = nil
+    /// La repetición completa (días de la semana, cada mes…). nil: la de la 1.2.
+    var ruleData: Data? = nil
+    /// Días saltados de una rutina («solo este día»), al principio del día.
+    var skippedDays: [Date] = []
+    var updatedAt: Date? = nil
 
     init(
         title: String, notes: String = "", start: Date, end: Date, isAllDay: Bool = false,
@@ -90,6 +100,21 @@ final class CalendarEvent {
         kindRaw = kind.rawValue
         recurrenceRaw = recurrence.rawValue
         self.reminderMinutes = reminderMinutes
+        uid = UUID()
+        updatedAt = .now
+    }
+
+    /// La repetición, la guardada en la 2.0 o la de la 1.2. Al cambiarla, la 1.2 se queda con la
+    /// más parecida (o ninguna) para lo que aún va por planes.
+    var rule: RoutineRule? {
+        get {
+            if let ruleData, let rule = try? JSONDecoder().decode(RoutineRule.self, from: ruleData) { return rule }
+            return RoutineRule(recurrence, start: start)
+        }
+        set {
+            ruleData = newValue.flatMap { try? JSONEncoder().encode($0) }
+            recurrenceRaw = (newValue.map { $0.legacy ?? .none } ?? .none).rawValue
+        }
     }
 
     var mode: PlanMode {
@@ -109,9 +134,16 @@ final class CalendarEvent {
 
     var duration: TimeInterval { end.timeIntervalSince(start) }
 
-    /// Apariciones del evento dentro de un intervalo, teniendo en cuenta la repetición.
+    /// Apariciones del evento dentro de un intervalo, teniendo en cuenta la repetición y los días saltados.
     func occurrences(in interval: DateInterval, calendar: Calendar = .current) -> [DateInterval] {
-        Recurrence.occurrences(start: start, duration: duration, recurrence: recurrence, in: interval, calendar: calendar)
+        let all = if let ruleData, let rule = try? JSONDecoder().decode(RoutineRule.self, from: ruleData) {
+            rule.occurrences(start: start, duration: duration, in: interval, calendar: calendar)
+        } else {
+            Recurrence.occurrences(start: start, duration: duration, recurrence: recurrence, in: interval, calendar: calendar)
+        }
+        guard !skippedDays.isEmpty else { return all }
+        let skipped = Set(skippedDays.map { calendar.startOfDay(for: $0) })
+        return all.filter { !skipped.contains(calendar.startOfDay(for: $0.start)) }
     }
 }
 

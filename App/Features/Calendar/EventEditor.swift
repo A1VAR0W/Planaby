@@ -122,12 +122,14 @@ struct EventEditor: View {
                 if !isSingleDay {
                     Picker("Espacio", selection: $draft.calendarID) {
                         ForEach(spaces.writableSpaces) { space in
-                            Text(space.name).tag(space.homeCalendarID)
+                            Text(space.name).tag(Optional(space.storeID))
                         }
                     }
                 }
             } footer: {
-                if !isSingleDay, let title = spaces.calendarTitle(draft.calendarID) {
+                if !isSingleDay, SpaceSet.planabySpaceID(draft.calendarID) != nil {
+                    Text("Se guarda solo en Planaby.")
+                } else if !isSingleDay, let title = spaces.calendarTitle(draft.calendarID) {
                     Text("Se guarda en «\(title)».")
                 }
             }

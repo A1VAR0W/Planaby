@@ -18,9 +18,11 @@ struct SpacesView: View {
                             Circle().fill(Color(hex: space.colorHex)).frame(width: 12, height: 12)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(space.name).font(.headline)
-                                Text(spaces.calendarTitle(space.homeCalendarID).map { "Guarda en «\($0)»" } ?? "Sin calendario donde guardar")
+                                Text(space.keepsInPlanaby
+                                     ? "Guarda solo en Planaby"
+                                     : spaces.calendarTitle(space.homeCalendarID).map { "Guarda en «\($0)»" } ?? "Su calendario no se puede usar")
                                     .font(.footnote)
-                                    .foregroundStyle(space.homeCalendarID == nil ? Theme.orange : Theme.secondaryText)
+                                    .foregroundStyle(Theme.secondaryText)
                             }
                         }
                     }
@@ -99,7 +101,7 @@ private struct SpaceEditor: View {
 
             Section {
                 Picker("Se guarda en", selection: space.homeCalendarID) {
-                    Text("Ninguno").tag(String?.none)
+                    Text("Solo en Planaby").tag(String?.none)
                     ForEach(spaces.homeChoices, id: \.calendarIdentifier) { calendar in
                         Text(label(calendar)).tag(Optional(calendar.calendarIdentifier))
                     }
@@ -108,7 +110,9 @@ private struct SpaceEditor: View {
                     CreateSpaceCalendarButton(space: space.wrappedValue)
                 }
             } footer: {
-                Text("iCloud o Google. Lo que crees en este espacio va a ese calendario y se ve en el Calendario del iPhone.")
+                Text(space.wrappedValue.keepsInPlanaby
+                     ? "Lo que crees aquí (eventos, rutinas y bloques de tus tareas) se queda en Planaby: no sale en el Calendario del iPhone ni en Google, y sus avisos te los da Planaby. Lo de «También se ve» se sigue leyendo."
+                     : "Lo que crees en este espacio va a ese calendario (iCloud o Google) y se ve también en el Calendario del iPhone.")
             }
 
             Section("También se ve") {

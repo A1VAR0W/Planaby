@@ -69,15 +69,12 @@ struct TaskEditor: View {
                         }
                     }
                 }
-                // Sin calendario donde guardar, los bloques no tienen sitio: se arregla aquí mismo.
+                // Su calendario del iPhone ya no se puede usar (borrado, o iOS no deja escribir).
                 if focus, let space = spaces.first(where: { $0.id == spaceID }),
                    CalendarSpaces.shared.blockCalendarID(spaceID: space.id, mode: space.mode) == nil {
-                    Label("«\(space.name)» no tiene calendario donde guardar los bloques.", systemImage: "exclamationmark.triangle.fill")
+                    Label("El calendario de «\(space.name)» no se puede usar. Elige otro en Espacios.", systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(Theme.orange)
-                    if ExternalCalendars.shared.isAuthorized {
-                        CreateSpaceCalendarButton(space: space)
-                    }
                 }
                 if focus, let problem = FocusBlockScheduler.status.problem {
                     Label("No se han podido guardar los bloques: \(problem)", systemImage: "exclamationmark.triangle.fill")

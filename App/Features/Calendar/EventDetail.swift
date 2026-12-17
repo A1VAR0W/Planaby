@@ -131,6 +131,7 @@ struct EventDetail: View {
         case .legacy: "Es de Planaby 1.2. Pásalo a tu calendario desde Ajustes › Pasar a la 2.0."
         case .subscription: "Viene de un enlace de calendario: solo se lee."
         case .eventKit: "Este calendario solo se lee. Planaby nunca escribe en él."
+        case .planaby: "Guardado solo en Planaby."
         }
     }
 }

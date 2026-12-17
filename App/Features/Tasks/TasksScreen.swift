@@ -184,7 +184,7 @@ enum TaskLine {
             if task.isDone {
                 // Nada más que decir.
             } else if let uid = task.uid, FocusBlockScheduler.homeless.contains(uid) {
-                parts.append("su espacio no tiene dónde guardar bloques")
+                parts.append("su calendario no se puede usar")
             } else if let next = blocks.first(where: { $0.end > now }) {
                 parts.append("sigue " + next.start.formatted(.relative(presentation: .named, unitsStyle: .wide)))
             } else if FocusBlockScheduler.status.problem != nil {

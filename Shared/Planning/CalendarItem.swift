@@ -1,7 +1,7 @@
 import Foundation
 
 /// Algo que se ve en el calendario, venga de donde venga: un evento de iOS (iCloud, Google, la
-/// empresa), un enlace ICS o un evento de la 1.2 que aún no se ha pasado a un calendario.
+/// empresa), un enlace ICS, algo guardado solo en Planaby o un evento de la 1.2 sin pasar.
 struct CalendarItem: Identifiable, Equatable, Sendable {
     enum Source: Equatable, Sendable {
         /// `eventID` es el `eventIdentifier` de EventKit; `occurrence`, el inicio de esta repetición.
@@ -9,6 +9,8 @@ struct CalendarItem: Identifiable, Equatable, Sendable {
         case subscription(UUID)
         /// De la 1.2, solo para leer hasta que se pase a un calendario.
         case legacy
+        /// Guardado solo en Planaby (`CalendarEvent.uid`); `occurrence`, el inicio de esta repetición.
+        case planaby(uid: UUID, occurrence: Date)
     }
 
     var id: String

@@ -114,6 +114,7 @@ final class CalendarSpaces {
 
     func calendarTitle(_ id: String?) -> String? {
         guard let id else { return nil }
+        if SpaceSet.planabySpaceID(id) != nil { return "Planaby" }
         if id.hasPrefix("ics:") {
             return external.subscriptions.first { SpaceSet.icsID($0.id) == id }?.name
         }
@@ -163,14 +164,24 @@ final class CalendarSpaces {
 
     // MARK: - Leer
 
-    /// Todo lo que se ve en un intervalo, sin repetidos. Los eventos de la 1.2 se ven para leer.
-    /// Dónde van los bloques de una tarea: la casa de su espacio (o del primero de su plan), si se
-    /// puede escribir en ella.
+    /// Dónde va lo de un espacio (o del primero de su plan): su calendario del iPhone si se puede
+    /// escribir en él, o Planaby (`planaby-space:<id>`). nil: su calendario ya no se puede usar.
     func blockCalendarID(spaceID: UUID?, mode: PlanMode) -> String? {
-        let space = spaceSet.spaces.first { $0.id == spaceID }
-            ?? spaceSet.spaces.first { $0.mode == mode } ?? spaceSet.spaces.first
-        guard let id = space?.homeCalendarID, spaceSet.canWrite(to: id, modifiable: modifiable) else { return nil }
-        return id
+        guard let space = spaceSet.spaces.first(where: { $0.id == spaceID })
+            ?? spaceSet.spaces.first(where: { $0.mode == mode }) ?? spaceSet.spaces.first else { return nil }
+        guard let id = space.homeCalendarID else { return space.storeID }
+        return spaceSet.canWrite(to: id, modifiable: modifiable) ? id : nil
+    }
+
+    /// El espacio de algo guardado en Planaby: el suyo o, si no tiene, el primero de su plan.
+    func space(of event: CalendarEvent) -> CalendarSpace? {
+        spaceSet.spaces.first { $0.id == event.spaceID }
+            ?? spaceSet.spaces.first { $0.mode == event.mode } ?? spaceSet.spaces.first
+    }
+
+    /// Es de la 1.2 y su espacio guarda en el iPhone: falta pasarlo (los de Planaby ya están en su sitio).
+    func awaitsMigration(_ event: CalendarEvent) -> Bool {
+        space(of: event).map { !$0.keepsInPlanaby } ?? false
     }
 
     /// Lo ocupado de verdad en todos los espacios. No cuentan los eventos de todo el día ni los
@@ -191,7 +202,7 @@ final class CalendarSpaces {
                 result.append(DateInterval(start: occurrence.start, end: max(occurrence.start, occurrence.end)))
             }
         }
-        for event in legacy where !event.isAllDay {
+        for event in legacy where !event.isAllDay && !ids.contains(AppEvents.blockID(event)) {
             result += event.occurrences(in: interval)
         }
         return result
@@ -235,15 +246,20 @@ final class CalendarSpaces {
         }
 
         for event in legacy {
-            // Cada plan de la 1.2 se ve en el primer espacio de ese plan.
-            guard let space = spaceSet.spaces.first(where: { $0.mode == event.mode }) ?? spaceSet.spaces.first else { continue }
+            // Lo de un espacio de Planaby se edita aquí; lo de la 1.2 de un espacio del iPhone, solo
+            // se lee hasta pasarlo.
+            guard let space = self.space(of: event) else { continue }
             if case .space(let id) = filter, id != space.id { continue }
+            let inPlanaby = space.keepsInPlanaby && event.uid != nil
             for occurrence in event.occurrences(in: interval) {
                 result.append(CalendarItem(
                     id: "legacy-\(event.persistentModelID.hashValue)-\(occurrence.start.timeIntervalSinceReferenceDate)",
                     title: event.title, start: occurrence.start, end: occurrence.end, isAllDay: event.isAllDay,
-                    colorHex: space.colorHex, spaceName: space.name, calendarTitle: "Planaby 1.2 · sin migrar",
-                    isRoutine: event.recurrence != .none, isEditable: false, source: .legacy
+                    colorHex: space.colorHex, spaceName: space.name,
+                    calendarTitle: inPlanaby ? "Planaby" : "Planaby 1.2 · sin migrar",
+                    isRoutine: event.rule != nil, isEditable: inPlanaby,
+                    source: inPlanaby ? .planaby(uid: event.uid ?? UUID(), occurrence: occurrence.start) : .legacy,
+                    notes: event.notes
                 ))
             }
         }

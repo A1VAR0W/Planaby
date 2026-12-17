@@ -43,10 +43,11 @@ enum LegacyMigrationPlan {
         var total: Int { events + routines + blocks }
     }
 
-    static func items(_ legacy: [Legacy], calendar: Calendar = .current) -> [Item] {
+    /// `keeping`: los planes cuyo espacio guarda solo en Planaby. Lo suyo ya está en su sitio y no se toca.
+    static func items(_ legacy: [Legacy], keeping: Set<PlanMode> = [], calendar: Calendar = .current) -> [Item] {
         var seen = Set<String>()
         var result: [Item] = []
-        for event in legacy.sorted(by: { $0.start < $1.start }) {
+        for event in legacy.sorted(by: { $0.start < $1.start }) where !keeping.contains(event.mode) {
             let isBlock = event.kind == .workBlock && event.taskUID != nil
             let rule = isBlock ? nil : RoutineRule(event.recurrence, start: event.start, calendar: calendar)
             let title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)

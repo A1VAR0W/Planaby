@@ -47,6 +47,8 @@ struct PlanabyBackup: Codable {
     struct Event: Codable {
         var title: String, notes: String, start: Date, end: Date, isAllDay: Bool
         var modeRaw: String, kindRaw: String, recurrenceRaw: String, reminderMinutes: Int?, taskRef: Int?
+        // 2.0 (opcionales: las copias anteriores no los tienen). Lo de «Solo en Planaby» solo vive aquí.
+        var uid: UUID?, spaceID: UUID?, ruleData: Data?, skippedDays: [Date]?, updatedAt: Date?
     }
 
     struct Distraction: Codable {
@@ -126,7 +128,9 @@ enum BackupService {
             events: events.map { event in
                 PlanabyBackup.Event(title: event.title, notes: event.notes, start: event.start, end: event.end, isAllDay: event.isAllDay,
                       modeRaw: event.modeRaw, kindRaw: event.kindRaw, recurrenceRaw: event.recurrenceRaw,
-                      reminderMinutes: event.reminderMinutes, taskRef: event.task.flatMap { refs[$0.persistentModelID] })
+                      reminderMinutes: event.reminderMinutes, taskRef: event.task.flatMap { refs[$0.persistentModelID] },
+                      uid: event.uid, spaceID: event.spaceID, ruleData: event.ruleData, skippedDays: event.skippedDays,
+                      updatedAt: event.updatedAt)
             },
             attachments: attachments.map { file -> PlanabyBackup.Attachment in
                 let url = AttachmentStore.url(for: file.fileName)
@@ -255,6 +259,11 @@ enum BackupService {
                 mode: PlanMode(rawValue: item.modeRaw) ?? .personal, kind: EventKind(rawValue: item.kindRaw) ?? .event,
                 recurrence: Recurrence(rawValue: item.recurrenceRaw) ?? .none, reminderMinutes: item.reminderMinutes
             )
+            if let uid = item.uid { event.uid = uid }
+            event.spaceID = item.spaceID
+            event.ruleData = item.ruleData
+            event.skippedDays = item.skippedDays ?? []
+            if let updatedAt = item.updatedAt { event.updatedAt = updatedAt }
             context.insert(event)
             event.task = item.taskRef.flatMap { tasks[$0] }
         }

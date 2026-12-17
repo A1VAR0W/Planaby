@@ -58,7 +58,7 @@ struct CalendarScreen: View {
 
         VStack(spacing: Space.s) {
             header
-            if !external.isAuthorized { accessCard } else if !legacy.isEmpty { migrationCard }
+            if !external.isAuthorized { accessCard } else if legacy.contains(where: spaces.awaitsMigration) { migrationCard }
             Group {
                 switch scope {
                 case .day:
@@ -385,7 +385,7 @@ struct CalendarScreen: View {
         let rule = routine ? RoutineRule(frequency: .weekly, weekdays: [calendar.component(.weekday, from: begin)]) : nil
         editing = EventEditor.Request(
             item: nil,
-            draft: EventStoreWriter.Draft(start: begin, end: begin.addingTimeInterval(3600), calendarID: space.homeCalendarID, rule: rule),
+            draft: EventStoreWriter.Draft(start: begin, end: begin.addingTimeInterval(3600), calendarID: space.storeID, rule: rule),
             span: .thisEvent
         )
     }

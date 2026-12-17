@@ -21,9 +21,19 @@ struct LegacyMigrationView: View {
                 }
             }
             if let preview {
+                if preview.kept > 0 {
+                    Section {
+                        Label(
+                            preview.kept == 1 ? "1 evento se queda en Planaby" : "\(preview.kept) eventos se quedan en Planaby",
+                            systemImage: "tray.full"
+                        )
+                    } footer: {
+                        Text("Son de espacios que guardan solo en Planaby: ya están en su sitio y se pueden editar.")
+                    }
+                }
                 if preview.items.isEmpty {
                     Section {
-                        Text("No queda nada de la 1.2: todo está ya en tus calendarios.")
+                        Text("No queda nada por pasar al iPhone.")
                     }
                 } else {
                     Section {

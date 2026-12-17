@@ -1,9 +1,10 @@
 import Foundation
 
-/// Cómo se repite una rutina, con las opciones del Calendario del iPhone. Las excepciones («solo
-/// este día») las guarda iOS en el propio calendario: Planaby no las lleva aparte.
-struct RoutineRule: Equatable, Hashable, Sendable {
-    enum Frequency: String, Sendable { case daily, weekly, monthly, yearly }
+/// Cómo se repite una rutina, con las opciones del Calendario del iPhone. En un calendario del
+/// iPhone las excepciones («solo este día») las guarda iOS; en lo guardado solo en Planaby, el
+/// propio evento (`CalendarEvent.skippedDays`).
+struct RoutineRule: Codable, Equatable, Hashable, Sendable {
+    enum Frequency: String, Codable, Sendable { case daily, weekly, monthly, yearly }
 
     var frequency: Frequency
     var interval = 1
@@ -71,6 +72,60 @@ struct RoutineRule: Equatable, Hashable, Sendable {
     }
 
     private static let dayNames = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"]
+
+    /// Las veces que cae dentro de `interval` algo que empieza en `start` y dura `duration` (lo que
+    /// hace iOS con sus rutinas; aquí, para lo guardado solo en Planaby). Un mes sin ese día se salta.
+    func occurrences(start: Date, duration: TimeInterval, in interval: DateInterval, calendar: Calendar = .current) -> [DateInterval] {
+        let length = max(0, duration)
+        let firstDay = calendar.startOfDay(for: start)
+        let time = calendar.dateComponents([.hour, .minute, .second], from: start)
+        let days = weekdays.isEmpty ? [calendar.component(.weekday, from: start)] : weekdays
+        let firstWeek = calendar.dateInterval(of: .weekOfYear, for: firstDay)?.start ?? firstDay
+        let startParts = calendar.dateComponents([.year, .month, .day], from: firstDay)
+        let lastDay = end.map { calendar.startOfDay(for: $0) }
+        var day = max(firstDay, calendar.startOfDay(for: interval.start.addingTimeInterval(-length)))
+        var result: [DateInterval] = []
+        while day <= interval.end {
+            if let lastDay, day > lastDay { break }
+            let parts = calendar.dateComponents([.year, .month, .day, .weekday], from: day)
+            let matches: Bool
+            switch frequency {
+            case .daily:
+                matches = (calendar.dateComponents([.day], from: firstDay, to: day).day ?? 0) % self.interval == 0
+            case .weekly:
+                let week = calendar.dateInterval(of: .weekOfYear, for: day)?.start ?? day
+                let weeks = ((calendar.dateComponents([.day], from: firstWeek, to: week).day ?? 0) + 3) / 7
+                matches = days.contains(parts.weekday ?? 0) && weeks % self.interval == 0
+            case .monthly:
+                let months = calendar.dateComponents([.month], from: firstDay, to: day).month ?? 0
+                matches = parts.day == startParts.day && months % self.interval == 0
+            case .yearly:
+                let years = (parts.year ?? 0) - (startParts.year ?? 0)
+                matches = parts.month == startParts.month && parts.day == startParts.day && years % self.interval == 0
+            }
+            if matches,
+               let begin = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: time.second ?? 0, of: day),
+               begin >= start {
+                let occurrence = DateInterval(start: begin, duration: length)
+                if occurrence.intersects(interval) { result.append(occurrence) }
+            }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        return result
+    }
+
+    /// La repetición de la 1.2 más parecida, para lo que aún va por planes. nil: no hay equivalente.
+    var legacy: Recurrence? {
+        guard interval == 1, end == nil else { return nil }
+        switch frequency {
+        case .daily: return .daily
+        case .weekly:
+            if weekdays == Self.workdays { return .weekdays }
+            return weekdays.count <= 1 ? .weekly : nil
+        case .monthly, .yearly: return nil
+        }
+    }
 
     /// «Cada día», «De lunes a viernes», «Lunes, miércoles y viernes», «Cada 2 semanas: jueves».
     func summary(start: Date, calendar: Calendar = .current) -> String {

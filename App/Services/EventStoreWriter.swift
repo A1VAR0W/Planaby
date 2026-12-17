@@ -4,7 +4,8 @@ import SwiftUI
 
 /// El único sitio de la app que guarda o borra en el Calendario de iOS (CI lo comprueba). Antes de
 /// cada cambio mira el evento tal y como está ahora: solo se escribe en la casa de un espacio y
-/// nunca en el calendario de la empresa.
+/// nunca en el calendario de la empresa. Lo de un espacio «Solo en Planaby» lo pasa a `AppEvents`,
+/// así las pantallas tienen una sola puerta.
 @MainActor
 enum EventStoreWriter {
     struct Draft: Equatable {
@@ -52,6 +53,10 @@ enum EventStoreWriter {
     }
 
     static func create(_ draft: Draft) throws {
+        if let spaceID = SpaceSet.planabySpaceID(draft.calendarID) {
+            try AppEvents.create(draft, in: spaceID)
+            return
+        }
         guard let id = draft.calendarID, let calendar = store.calendar(withIdentifier: id), spaces.canWrite(calendar) else {
             throw WriteError.readOnly
         }
@@ -99,7 +104,18 @@ enum EventStoreWriter {
     /// `span`: `.thisEvent` cambia solo ese día de una rutina (iOS guarda la excepción) y
     /// `.futureEvents`, ese y los siguientes.
     static func update(_ item: CalendarItem, to draft: Draft, from original: Draft, span: EKSpan) throws {
+        if case .planaby = item.source {
+            try AppEvents.update(item, to: draft, span: span)
+            return
+        }
         let event = try resolve(item)
+        // De un espacio del iPhone a uno de Planaby: se guarda allí y se quita del calendario.
+        if let spaceID = SpaceSet.planabySpaceID(draft.calendarID) {
+            try AppEvents.create(draft, in: spaceID)
+            try store.remove(event, span: span, commit: true)
+            ExternalCalendars.shared.noteChange()
+            return
+        }
         if let id = draft.calendarID, id != event.calendar?.calendarIdentifier {
             guard let target = store.calendar(withIdentifier: id), spaces.canWrite(target) else { throw WriteError.readOnly }
             event.calendar = target
@@ -112,12 +128,17 @@ enum EventStoreWriter {
 
     /// Con `.thisEvent` en una rutina: saltar solo ese día.
     static func delete(_ item: CalendarItem, span: EKSpan) throws {
+        if case .planaby = item.source {
+            try AppEvents.delete(item, span: span)
+            return
+        }
         try store.remove(try resolve(item), span: span, commit: true)
         ExternalCalendars.shared.noteChange()
     }
 
     /// Lo que se abre en el editor, leído del calendario.
     static func draft(for item: CalendarItem) throws -> Draft {
+        if case .planaby = item.source { return try AppEvents.draft(for: item) }
         let event = try resolve(item)
         let rules = event.recurrenceRules ?? []
         let simple = rules.count <= 1 && rules.allSatisfy { rule in
