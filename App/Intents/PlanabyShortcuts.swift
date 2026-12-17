@@ -119,11 +119,5 @@ struct PlanabyShortcuts: AppShortcutsProvider {
             shortTitle: "Captura rápida",
             systemImageName: "square.and.pencil"
         )
-        AppShortcut(
-            intent: FilterNotificationIntent(),
-            phrases: ["Filtrar notificación con \(.applicationName)"],
-            shortTitle: "Filtrar notificación",
-            systemImageName: "bell.badge.fill"
-        )
     }
 }

@@ -55,6 +55,8 @@ final class CaptureCenter {
     /// Al terminar una sesión con capturas: «Has apuntado 4 tareas durante tu sesión».
     private(set) var sessionSummary: SessionSummary?
     /// Abre «Por organizar» desde cualquier sitio (descanso, fin de sesión, escritorio, atajo).
+    /// La tarjeta de cambio de fase está a la vista: los resúmenes esperan a que se cierre.
+    var phaseCardVisible = false
     var inboxRequested = false
     /// Sube con cada cambio para que las vistas se redibujen.
     private(set) var revision = 0

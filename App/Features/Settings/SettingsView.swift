@@ -287,7 +287,7 @@ struct SettingsView: View {
                 Label("Aislamiento y avisos", systemImage: "moon.fill")
             }
         } footer: {
-            Text("La Concentración, tus apps, el filtro de mensajes y qué pasa si sales de Planaby. La bandeja está en Enfoque.")
+            Text("La Concentración, tus apps y qué pasa si sales de Planaby.")
         }
     }
 

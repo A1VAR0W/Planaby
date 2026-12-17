@@ -13,11 +13,9 @@ struct FocusView: View {
     @Environment(FocusTimer.self) private var timer
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sheet: FocusSheet?
-    @State private var comms = CommsCenter.shared
     @State private var ratingStart: Date?
     @Namespace private var clock
     @AppStorage("askFocusRating") private var asksRating = true
-    @Query(filter: #Predicate<MessageItem> { !$0.isRead }) private var unread: [MessageItem]
     @AppStorage(MusicLinks.Keys.focus) private var focusMusic = ""
 
     var body: some View {
@@ -49,13 +47,9 @@ struct FocusView: View {
             old == nil && new != nil
         }
         // Captura rápida siempre a mano (también concentrándose, con la barra de pestañas oculta):
-        // apuntar algo no pausa ni cambia la sesión. La bandeja solo con la sesión parada.
+        // apuntar algo no pausa ni cambia la sesión.
         .overlay(alignment: .topTrailing) {
             HStack(spacing: Space.s) {
-                if !isRunning, !unread.isEmpty {
-                    inboxButton
-                        .transition(.opacity)
-                }
                 QuickCaptureButton()
             }
             .padding(Space.m)
@@ -101,32 +95,6 @@ struct FocusView: View {
             NowPlayingView()
                 .presentationDetents([.large])
         }
-    }
-
-    private var inboxButton: some View {
-        let pending = comms.items(for: .idle, from: unread).count
-        return Button { comms.inboxRequested = true } label: {
-            Image(systemName: "tray.fill")
-                .font(.system(size: 17, weight: .semibold))
-                .frame(width: 44, height: 44)
-        }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
-        .overlay(alignment: .topTrailing) {
-            if pending > 0 {
-                Text("\(pending)")
-                    .font(.caption2.weight(.bold).monospacedDigit())
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 5)
-                    .frame(minWidth: 18, minHeight: 18)
-                    .background(Theme.orange, in: .capsule)
-                    .offset(x: 4, y: -4)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
-        .accessibilityLabel("Bandeja de mensajes")
-        .accessibilityValue(pending == 1 ? "1 pendiente" : "\(pending) pendientes")
     }
 
     @ViewBuilder
@@ -372,16 +340,10 @@ private struct NextEventLine: View {
 /// Una sola tarjeta: «Mientras estabas fuera» > lo apuntado en la sesión > lo prioritario > una
 /// sugerencia.
 private struct IdleCard: View {
-    @Query(sort: \MessageItem.received, order: .reverse) private var messages: [MessageItem]
-    @State private var comms = CommsCenter.shared
     @State private var capture = CaptureCenter.shared
 
     var body: some View {
-        let priorities = comms.items(for: comms.phase, from: messages)
-            .filter { $0.category == .urgent || $0.category == .important }
-        if let away = comms.away, !comms.phaseCardVisible {
-            AwayDigestCard(digest: away)
-        } else if let summary = capture.sessionSummary {
+        if let summary = capture.sessionSummary {
             CaptureSummaryCard(
                 title: summary.title,
                 primary: "Organizar ahora",
@@ -391,8 +353,6 @@ private struct IdleCard: View {
                 },
                 onLater: { capture.dismissSessionSummary() }
             )
-        } else if !priorities.isEmpty, !comms.phaseCardVisible {
-            PriorityCard(items: priorities)
         } else {
             AdaptiveSuggestionCard()
         }
@@ -466,10 +426,7 @@ private struct ActiveSessionView: View {
     private var status: some View {
         VStack(spacing: Space.s) {
             if state.phase.isBreak {
-                BreakCommsStrip()
                 CaptureBreakStrip(sessionStart: state.sessionStart)
-            } else {
-                WorkCommsPill()
             }
             IsolationChip()
             if !state.phase.isBreak {

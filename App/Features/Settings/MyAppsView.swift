@@ -1,11 +1,10 @@
 import SwiftUI
 
-/// «Mis apps»: una fila por app con lo que se hace con sus mensajes y con abrirla. Lee y escribe en
+/// «Mis apps»: una fila por app con lo que pasa al abrirla. Lee y escribe en
 /// los mismos sitios que antes (`AppChoices`); solo cambia la app que se toca.
 struct MyAppsView: View {
     @Environment(ModeController.self) private var modes
     @AppStorage(FrictionGuard.Keys.apps) private var avoided = ""
-    @State private var comms = CommsCenter.shared
     @State private var mode: PlanMode = .work
     @State private var allowed: Set<String> = []
     @State private var rows: [AppChoices.Row] = []
@@ -22,7 +21,7 @@ struct MyAppsView: View {
                 }
                 .pickerStyle(.segmented)
             } footer: {
-                Text("«Permitida» vale para el plan que elijas aquí; «Evitar» y Mensajes, para los dos. Esto configura Planaby: qué apps pueden sonar se elige aparte, en la Concentración de iOS.")
+                Text("«Permitida» vale para el plan que elijas aquí; «Evitar», para los dos. Esto configura Planaby: qué apps pueden sonar se elige aparte, en la Concentración de iOS.")
             }
 
             section("Con algo elegido", found.filter { first.contains($0.id) })
@@ -39,13 +38,8 @@ struct MyAppsView: View {
                 } label: {
                     Label("Cómo frenan las que evito", systemImage: "wand.and.stars")
                 }
-                NavigationLink {
-                    MessageSettingsView()
-                } label: {
-                    Label("Filtro de mensajes", systemImage: "tray.full")
-                }
             } footer: {
-                Text("«Evitar» y el filtro de mensajes necesitan su automatización en Atajos. Si la automatización usa «la app que se abre», la señal llega sin nombre y no aparece en ninguna app.")
+                Text("«Evitar» necesita su automatización en Atajos. Si la automatización usa «la app que se abre», la señal llega sin nombre y no aparece en ninguna app.")
             }
         }
         .searchable(text: $search, prompt: "Buscar app")
@@ -73,16 +67,6 @@ struct MyAppsView: View {
         return VStack(alignment: .leading, spacing: Space.s) {
             Label(row.name, systemImage: row.symbol)
                 .font(.subheadline.weight(.semibold))
-            if let app = row.message {
-                Picker("Mensajes", selection: Binding(
-                    get: { AppChoices.message(app, in: comms.settings) },
-                    set: { comms.settings = AppChoices.set($0, for: app, in: comms.settings) }
-                )) {
-                    ForEach(AppChoices.Message.allCases) { Text($0.title).tag($0) }
-                }
-                .accessibilityLabel("Mensajes de \(row.name)")
-                signal("Mensajes", AppSignals.last(.message, app: row.id))
-            }
             if row.canAllow || row.canAvoid {
                 Picker("Al abrirla", selection: Binding(get: { opening }, set: { choose($0, row.id) })) {
                     ForEach(options(row, current: opening)) { Text($0.title).tag($0) }
@@ -127,7 +111,6 @@ struct MyAppsView: View {
         )
         first = Set(rows.filter { row in
             AppChoices.opening(row.id, allowed: allowed, avoided: avoided) != .normal
-                || row.message.map { AppChoices.message($0, in: comms.settings) != .wait } == true
         }.map(\.id))
     }
 }

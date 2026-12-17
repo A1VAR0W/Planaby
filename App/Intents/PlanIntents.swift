@@ -60,8 +60,6 @@ struct PlanModeFocusFilter: SetFocusFilterIntent {
             SystemFocusState.set(active: false, opensDesk: false)
             IntentLog.record(.focusFilter, result: "Concentración desactivada")
         }
-        // Lo personal vuelve a las reglas normales (o se guarda, si se acaba de activar).
-        CommsCenter.shared.refresh()
         return .result()
     }
 }

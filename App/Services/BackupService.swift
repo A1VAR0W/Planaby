@@ -280,7 +280,6 @@ enum BackupService {
         apply(backup.groupSettings, to: AppGroup.defaults)
         apply(backup.localSettings, to: .standard)
         PersonalProfile.shared.reload()
-        CommsCenter.shared.settings = CommSettings.load()
         if let chat = backup.chat {
             try? chat.write(to: URL.applicationSupportDirectory.appending(path: "chat.json"), options: .atomic)
         }

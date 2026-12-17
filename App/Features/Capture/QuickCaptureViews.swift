@@ -459,12 +459,11 @@ struct CaptureToastOverlay: ViewModifier {
 struct CaptureBreakStrip: View {
     let sessionStart: Date
     @State private var center = CaptureCenter.shared
-    @State private var comms = CommsCenter.shared
 
     var body: some View {
         let _ = center.revision
         let captures = center.toSummarize(sessionStart: sessionStart)
-        if !captures.isEmpty, !comms.phaseCardVisible {
+        if !captures.isEmpty, !center.phaseCardVisible {
             CaptureSummaryCard(
                 eyebrow: "Mientras te concentrabas…",
                 title: CaptureRules.summary(count: captures.count),
