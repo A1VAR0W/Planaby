@@ -203,7 +203,7 @@ final class CalendarSpaces {
             }
         }
         for event in legacy where !event.isAllDay && !ids.contains(AppEvents.blockID(event)) {
-            result += event.occurrences(in: interval)
+            result += AppEvents.occurrences(of: event, in: interval)
         }
         return result
     }
@@ -251,7 +251,7 @@ final class CalendarSpaces {
             guard let space = self.space(of: event) else { continue }
             if case .space(let id) = filter, id != space.id { continue }
             let inPlanaby = space.keepsInPlanaby && event.uid != nil
-            for occurrence in event.occurrences(in: interval) {
+            for occurrence in AppEvents.occurrences(of: event, in: interval) {
                 result.append(CalendarItem(
                     id: "legacy-\(event.persistentModelID.hashValue)-\(occurrence.start.timeIntervalSinceReferenceDate)",
                     title: event.title, start: occurrence.start, end: occurrence.end, isAllDay: event.isAllDay,

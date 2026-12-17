@@ -57,6 +57,11 @@ enum EventStoreWriter {
             try AppEvents.create(draft, in: spaceID)
             return
         }
+        // iOS repite una rutina siempre a la misma hora: una rutina por cada hora distinta.
+        if let rule = draft.rule, rule.frequency == .weekly, rule.times?.isEmpty == false {
+            _ = try createAll(splitByTime(draft, rule: rule))
+            return
+        }
         guard let id = draft.calendarID, let calendar = store.calendar(withIdentifier: id), spaces.canWrite(calendar) else {
             throw WriteError.readOnly
         }
@@ -65,6 +70,21 @@ enum EventStoreWriter {
         apply(draft, to: event, rewritesRule: true, rewritesAlarm: true)
         try store.save(event, span: .thisEvent, commit: true)
         ExternalCalendars.shared.noteChange()
+    }
+
+    /// Cada grupo empieza el primer día suyo desde el inicio, a su hora.
+    static func splitByTime(_ draft: Draft, rule: RoutineRule, calendar: Calendar = .current) -> [Draft] {
+        let firstDay = calendar.startOfDay(for: draft.start)
+        return rule.timeGroups(start: draft.start, duration: draft.end.timeIntervalSince(draft.start), calendar: calendar).compactMap { group in
+            guard let day = (0..<7).lazy.compactMap({ calendar.date(byAdding: .day, value: $0, to: firstDay) })
+                .first(where: { group.weekdays.contains(calendar.component(.weekday, from: $0)) }),
+                  let start = calendar.date(byAdding: .minute, value: group.time.startMinute, to: day) else { return nil }
+            var part = draft
+            part.start = start
+            part.end = start.addingTimeInterval(TimeInterval(group.time.minutes * 60))
+            part.rule = RoutineRule(frequency: .weekly, interval: rule.interval, weekdays: group.weekdays, end: rule.end)
+            return part
+        }
     }
 
     /// Varios eventos nuevos en un solo guardado (pasar la 1.2): o todos o ninguno.

@@ -9,6 +9,16 @@ import SwiftData
 @MainActor
 enum AppEvents {
     /// `ScheduledBlock.eventID` de un bloque guardado en Planaby.
+    /// Las rutinas de un modo no salen en sus días libres (vacaciones, festivos, un día suelto).
+    /// Lo puesto a mano para ese día sí; lo de Outlook no pasa por aquí.
+    static func occurrences(of event: CalendarEvent, in range: DateInterval) -> [DateInterval] {
+        let all = event.occurrences(in: range)
+        guard event.spaceID != nil, event.recurrence != .none || event.ruleData != nil else { return all }
+        let rules = ModeController.shared.availability(for: event.mode)
+        guard rules.dates != nil else { return all }
+        return all.filter { !rules.isDayOff($0.start) }
+    }
+
     static let blockPrefix = "planaby:"
 
     static func blockID(_ event: CalendarEvent) -> String {

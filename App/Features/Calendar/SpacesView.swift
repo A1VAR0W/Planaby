@@ -95,8 +95,15 @@ private struct SpaceEditor: View {
                     get: { space.wrappedValue.mode == .work },
                     set: { space.wrappedValue.mode = $0 ? .work : .personal }
                 ))
+                NavigationLink {
+                    ModeScheduleView(mode: space.wrappedValue.mode)
+                } label: {
+                    LabeledContent("Tu horario") {
+                        Text(ModeController.shared.availability(for: space.wrappedValue.mode).summary()).lineLimit(1)
+                    }
+                }
             } footer: {
-                Text("Los espacios de trabajo siguen el modo Trabajo de Concentración y los avisos.")
+                Text("Los espacios de trabajo siguen el modo Trabajo de Concentración y los avisos. Su horario lo comparten todos los espacios de trabajo.")
             }
 
             Section {

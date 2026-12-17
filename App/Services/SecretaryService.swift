@@ -51,7 +51,7 @@ enum SecretaryService {
         let own = events
             .filter { mode.visibleModes.contains($0.mode) }
             .flatMap { event in
-                event.occurrences(in: interval).map {
+                AppEvents.occurrences(of: event, in: interval).map {
                     AgendaItem(title: event.title, start: $0.start, end: $0.end, modeRaw: event.modeRaw,
                                kindRaw: event.kindRaw, isAllDay: event.isAllDay)
                 }

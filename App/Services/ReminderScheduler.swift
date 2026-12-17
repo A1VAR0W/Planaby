@@ -17,6 +17,8 @@ final class ReminderScheduler {
     private static let maxScheduled = 40
     private static let window: TimeInterval = 14 * 24 * 3600
     private let ids = (0..<ReminderScheduler.maxScheduled).map { "reminder-\($0)" }
+    /// «Hoy toca oficina»: uno por día de la semana que viene (12 + 40 + 7 < 64).
+    private let commuteIDs = (0..<7).map { "commute-\($0)" }
     private let center = UNUserNotificationCenter.current()
 
     private init() {}
@@ -32,7 +34,8 @@ final class ReminderScheduler {
     func reschedule() {
         // Se llama tras cada cambio del plan: también se actualiza la copia en el Calendario de iOS.
         CalendarMirror.shared.sync()
-        center.removePendingNotificationRequests(withIdentifiers: ids)
+        center.removePendingNotificationRequests(withIdentifiers: ids + commuteIDs)
+        scheduleCommutes(now: .now)
 
         let now = Date.now
         let visible = ModeController.shared.mode.visibleModes
@@ -43,7 +46,7 @@ final class ReminderScheduler {
         let upcoming = events
             .filter { $0.reminderMinutes != nil && visible.contains($0.mode) }
             .flatMap { event in
-                event.occurrences(in: range).map { occurrence in
+                AppEvents.occurrences(of: event, in: range).map { occurrence in
                     (event: event, start: occurrence.start, fire: occurrence.start.addingTimeInterval(-TimeInterval((event.reminderMinutes ?? 0) * 60)))
                 }
             }
@@ -67,13 +70,31 @@ final class ReminderScheduler {
         }
     }
 
+    /// Los días con trayecto avisan 15 min antes de salir. Un día libre o en casa no tiene trayecto.
+    private func scheduleCommutes(now: Date) {
+        let rules = ModeController.shared.availability(for: .work)
+        let calendar = Calendar.current
+        for (offset, id) in commuteIDs.enumerated() {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now)),
+                  let trip = rules.commute(on: day).first else { continue }
+            let fire = trip.start.addingTimeInterval(-15 * 60)
+            guard fire > now else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = rules.hours(on: day)?.place == .office ? "Hoy toca oficina" : "Hoy trabajas fuera"
+            content.body = "Sal a las \(trip.start.formatted(date: .omitted, time: .shortened)) para llegar a las \(trip.end.formatted(date: .omitted, time: .shortened))."
+            content.sound = .default
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: fire.timeIntervalSince(now), repeats: false)
+            center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        }
+    }
+
     /// Lo próximo de los siete días siguientes para el widget «Plan».
     private func saveAgenda(_ events: [CalendarEvent], visible: Set<PlanMode>, now: Date) {
         let week = DateInterval(start: now, duration: 7 * 24 * 3600)
         let items = events
             .filter { visible.contains($0.mode) }
             .flatMap { event in
-                event.occurrences(in: week).map { occurrence in
+                AppEvents.occurrences(of: event, in: week).map { occurrence in
                     AgendaItem(
                         title: event.title, start: occurrence.start, end: occurrence.end,
                         modeRaw: event.modeRaw, kindRaw: event.kindRaw, isAllDay: event.isAllDay

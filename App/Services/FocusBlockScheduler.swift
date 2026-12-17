@@ -81,7 +81,16 @@ enum FocusBlockScheduler {
         let horizon = min(needs.map(\.deadline).max() ?? now, now.addingTimeInterval(90 * 24 * 3600))
         let range = DateInterval(start: now, end: max(now, horizon))
         // Solo se apartan los bloques que se vuelven a repartir: los de tareas sin sitio siguen ocupando.
-        let busy = spaces.busyIntervals(in: range, excluding: Set(existing.map(\.id)), legacy: appEvents)
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        // El trayecto a la oficina también está ocupado, para cualquier modo.
+        let commutes = PlanMode.allCases.flatMap { mode in
+            let rules = modes.availability(for: mode)
+            return (0...Int(range.duration / 86_400) + 1).flatMap { offset in
+                calendar.date(byAdding: .day, value: offset, to: today).map { rules.commute(on: $0) } ?? []
+            }
+        }
+        let busy = spaces.busyIntervals(in: range, excluding: Set(existing.map(\.id)), legacy: appEvents) + commutes
 
         let profile = PersonalProfile.shared
         profile.refresh(context: context, now: now)

@@ -62,7 +62,9 @@ enum FocusBlocks {
             }
             let used = done[need.taskID, default: 0] + kept.filter { $0.taskID == need.taskID }.reduce(0) { $0 + $1.minutes }
             let clashes = busy.contains { $0.start < block.interval.end && block.interval.start < $0.end }
-            if clashes || block.interval.end > need.deadline || used + block.minutes > need.minutes {
+            // Fuera del horario (un día que ahora es libre, otras horas): se recoloca.
+            let outside = !need.availability.allows(block.interval, calendar: planner.calendar)
+            if clashes || outside || block.interval.end > need.deadline || used + block.minutes > need.minutes {
                 change.remove.append(block.id)
             } else {
                 kept.append(block)

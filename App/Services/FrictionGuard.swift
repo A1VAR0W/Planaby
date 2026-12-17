@@ -209,12 +209,7 @@ final class FrictionGuard {
 
     private func isWorkTime(_ now: Date) -> Bool {
         let rules = ModeController.shared.availability(for: .work)
-        let calendar = Calendar.current
-        let weekday = calendar.component(.weekday, from: now)
-        guard rules.weekdays.contains(weekday) else { return false }
-        let hours = rules.hours(onWeekday: weekday)
-        let minute = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
-        return minute >= hours.startMinute && minute < hours.endMinute
+        return rules.windows(on: now).contains { $0.start <= now && now < $0.end }
     }
 
     /// Enlace para abrir apps habituales al pulsar «Abrir igualmente».

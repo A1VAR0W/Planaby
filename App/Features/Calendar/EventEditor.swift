@@ -18,6 +18,8 @@ struct EventEditor: View {
     @State private var choice: RoutineRule.Choice
     /// Los días de una rutina semanal (1 domingo … 7 sábado).
     @State private var weekdays: Set<Int>
+    /// Hora propia de cada día de la semana; vacío: la misma todos.
+    @State private var dayTimes: [Int: RoutineRule.DayTime]
     @State private var problem: String?
     @State private var confirmsDelete = false
     private let spaces = CalendarSpaces.shared
@@ -27,6 +29,7 @@ struct EventEditor: View {
         _draft = State(initialValue: request.draft)
         _choice = State(initialValue: request.draft.rule?.choice ?? .never)
         _weekdays = State(initialValue: Self.initialWeekdays(request.draft))
+        _dayTimes = State(initialValue: request.draft.rule?.times ?? [:])
     }
 
     private static func initialWeekdays(_ draft: EventStoreWriter.Draft) -> Set<Int> {
@@ -112,6 +115,25 @@ struct EventEditor: View {
                         ForEach(RoutineRule.Choice.allCases) { Text($0.title).tag($0) }
                     }
                     if isWeekly { dayChips }
+                    // Una rutina del iPhone ya guardada no puede tener horas distintas: iOS repite a la misma hora.
+                    if isWeekly, weekdays.count > 1, !draft.isAllDay, isNew || SpaceSet.planabySpaceID(draft.calendarID) != nil {
+                        Toggle("Misma hora todos los días", isOn: Binding(
+                            get: { dayTimes.isEmpty },
+                            set: { same in dayTimes = same ? [:] : Dictionary(uniqueKeysWithValues: weekdays.map { ($0, baseTime) }) }
+                        ))
+                        if !dayTimes.isEmpty {
+                            ForEach(Self.week.indices.filter { weekdays.contains(Self.week[$0].day) }, id: \.self) { index in
+                                let entry = Self.week[index]
+                                HStack {
+                                    Text(entry.name)
+                                    Spacer()
+                                    DatePicker(entry.name, selection: timeBinding(entry.day, end: false), displayedComponents: .hourAndMinute).labelsHidden()
+                                    Text("a").foregroundStyle(Theme.secondaryText)
+                                    DatePicker("Fin del \(entry.name)", selection: timeBinding(entry.day, end: true), displayedComponents: .hourAndMinute).labelsHidden()
+                                }
+                            }
+                        }
+                    }
                     if let rule = rule {
                         Text(rule.summary(start: draft.start)).font(.footnote).foregroundStyle(Theme.secondaryText)
                     }
@@ -130,7 +152,7 @@ struct EventEditor: View {
                 if !isSingleDay, SpaceSet.planabySpaceID(draft.calendarID) != nil {
                     Text("Se guarda solo en Planaby.")
                 } else if !isSingleDay, let title = spaces.calendarTitle(draft.calendarID) {
-                    Text("Se guarda en «\(title)».")
+                    Text(dayTimes.isEmpty ? "Se guarda en «\(title)»." : "Se guarda en «\(title)». Allí sale como una rutina por cada hora.")
                 }
             }
             Section {
@@ -184,11 +206,41 @@ struct EventEditor: View {
     /// La repetición elegida. Si no se toca nada, la de antes tal cual.
     private var rule: RoutineRule? {
         let untouched = choice == (request.draft.rule?.choice ?? .never) && weekdays == Self.initialWeekdays(request.draft)
+            && dayTimes == (request.draft.rule?.times ?? [:])
         if untouched, !isNew { return request.draft.rule }
         guard isWeekly else { return RoutineRule.make(choice, start: draft.start) }
         var rule = request.draft.rule.flatMap { $0.frequency == .weekly ? $0 : nil } ?? RoutineRule(frequency: .weekly)
         rule.weekdays = weekdays
+        let own = dayTimes.filter { weekdays.contains($0.key) }
+        rule.times = own.isEmpty || draft.isAllDay ? nil : own
         return rule
+    }
+
+    /// La hora del evento, para los días que aún no tienen la suya.
+    private var baseTime: RoutineRule.DayTime {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: draft.start)
+        return .init(startMinute: (parts.hour ?? 0) * 60 + (parts.minute ?? 0), minutes: max(5, Int(draft.end.timeIntervalSince(draft.start) / 60)))
+    }
+
+    private func timeBinding(_ weekday: Int, end: Bool) -> Binding<Date> {
+        Binding(
+            get: {
+                let time = dayTimes[weekday] ?? baseTime
+                let minute = end ? time.startMinute + time.minutes : time.startMinute
+                return Calendar.current.date(byAdding: .minute, value: minute, to: Calendar.current.startOfDay(for: .now)) ?? .now
+            },
+            set: { date in
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+                let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+                var time = dayTimes[weekday] ?? baseTime
+                if end {
+                    time.minutes = max(5, minute - time.startMinute)
+                } else {
+                    time.startMinute = minute
+                }
+                dayTimes[weekday] = time
+            }
+        )
     }
 
     /// L M X J V S D: los días en que se repite. Siempre queda al menos uno.
