@@ -34,7 +34,7 @@ struct ModeScheduleView: View {
                         dayRow(letter: Self.letter(weekday), hours: availability.weekdays.contains(weekday) ? availability.hours(onWeekday: weekday) : nil,
                                differs: availability.dayHours?[weekday] != nil)
                     }
-                    .accessibilityLabel(Self.fullName(weekday))
+                    .accessibilityLabel("\(Self.fullName(weekday)), \(availability.weekdays.contains(weekday) ? Availability.text(availability.hours(onWeekday: weekday)) : "libre")")
                 }
             }
 
