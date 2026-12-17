@@ -11,16 +11,29 @@ struct CalendarTimeline: View {
     var onMove: (CalendarItem, Date) -> Void = { _, _ in }
     /// Avisa al empezar y al acabar de arrastrar (para no pasar de página a la vez).
     var onDragging: (Bool) -> Void = { _ in }
+    /// Dónde va el dedo, en `Self.space` (nil al soltar): para soltarlo sobre un día del mes.
+    var onDragLocation: (CalendarItem, CGPoint?) -> Void = { _, _ in }
+    /// El día del mes bajo el dedo: al soltar, el evento va a ese día a la misma hora.
+    var dropDay: Date?
+
+    /// El espacio de coordenadas que comparten el calendario y el mes.
+    static let space = "calendar"
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// El evento levantado: en qué columna estaba y cuánto se ha movido el dedo.
     @State private var drag: Drag?
+    /// Apretado, aún sin levantar: se encoge un poco.
+    @GestureState private var pressed: String?
+    /// Lo que ocupan las horas, en `Self.space`: soltar fuera (y no en un día del mes) no mueve nada.
+    @State private var hoursFrame = CGRect.zero
 
     private struct Drag: Equatable {
         let id: String
         let day: Int
         var translation: CGSize
         let width: CGFloat
+        /// El dedo, en `CalendarTimeline.space`.
+        var location: CGPoint
     }
 
     private let hourHeight: CGFloat = 56
@@ -59,6 +72,7 @@ struct CalendarTimeline: View {
                         .padding(.vertical, Space.s)
                     }
                     .scrollDisabled(drag != nil)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { hoursFrame = $0 }
                     .onAppear {
                         let hour = Calendar.current.component(.hour, from: now)
                         proxy.scrollTo(max(lower / 60, hour - 1), anchor: .top)
@@ -66,7 +80,10 @@ struct CalendarTimeline: View {
                 }
             }
         }
-        .sensoryFeedback(trigger: drag?.id) { _, new in new == nil ? nil : .impact(weight: .medium) }
+        .sensoryFeedback(trigger: drag?.id) { old, new in
+            if new != nil { return .impact(weight: .medium) }
+            return old != nil ? .impact(flexibility: .soft, intensity: 0.8) : nil
+        }
         .sensoryFeedback(.selection, trigger: drag.map { "\(dayShift($0)) \(Int(($0.translation.height / perMinute / 15).rounded()))" })
     }
 
@@ -159,6 +176,7 @@ struct CalendarTimeline: View {
                         let size = CGSize(width: max(0, slotWidth - 2), height: max(0, CGFloat(slot.height) * perMinute - 2))
                         let origin = CGPoint(x: slotWidth * CGFloat(slot.column), y: CGFloat(slot.start - lower) * perMinute)
                         let lifted = drag.flatMap { $0.id == item.id && $0.day == index ? $0 : nil }
+                        let overMonth = lifted.map { isAway($0) } ?? false
                         if lifted != nil {
                             // El hueco de donde sale.
                             RoundedRectangle(cornerRadius: 6)
@@ -170,12 +188,18 @@ struct CalendarTimeline: View {
                         CalendarBlock(item: item, compact: days.count > 1)
                             .frame(width: size.width, height: size.height)
                             .overlay(alignment: .topLeading) {
-                                if let lifted { timeTag(for: item, drag: lifted) }
+                                if let lifted, !overMonth { timeTag(for: item, drag: lifted) }
                             }
-                            .scaleEffect(lifted != nil && !reduceMotion ? 1.04 : 1)
+                            // Apretado se encoge; levantado crece, se inclina y hace sombra.
+                            .scaleEffect(reduceMotion ? 1 : (pressed == item.id ? 0.95 : (lifted != nil ? 1.05 : 1)))
+                            .rotationEffect(.degrees(lifted != nil && !reduceMotion ? -1.5 : 0))
                             .shadow(color: .black.opacity(lifted != nil ? 0.7 : 0), radius: lifted != nil ? 14 : 0, y: lifted != nil ? 8 : 0)
+                            .opacity(overMonth ? 0.35 : 1)
+                            .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.6), value: pressed == item.id)
                             .offset(x: origin.x + offset.width, y: origin.y + offset.height)
                             .zIndex(lifted != nil ? 1 : 0)
+                            // Al soltar, el evento aparece en su sitio nuevo con un pequeño rebote.
+                            .transition(reduceMotion ? .opacity : .asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .identity))
                             .onTapGesture { onTap(item) }
                             .gesture(moveGesture(item, day: index, width: width), including: canMove(item) ? .all : .subviews)
                             .accessibilityActions {
@@ -249,24 +273,47 @@ struct CalendarTimeline: View {
     /// Mantener pulsado lo levanta (vibra) y luego sigue al dedo.
     private func moveGesture(_ item: CalendarItem, day: Int, width: CGFloat) -> some Gesture {
         LongPressGesture(minimumDuration: 0.35)
-            .sequenced(before: DragGesture(minimumDistance: 0))
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space)))
+            .updating($pressed) { value, state, _ in
+                if case .first(true) = value { state = item.id }
+            }
             .onChanged { value in
                 guard case .second(true, let change) = value else { return }
-                if drag == nil { onDragging(true) }
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.18)) {
-                    drag = Drag(id: item.id, day: day, translation: change?.translation ?? .zero, width: width)
+                let lifting = drag == nil
+                if lifting { onDragging(true) }
+                // Al levantarse da un saltito; luego sigue al dedo encajando cada 15 min.
+                withAnimation(reduceMotion ? nil : (lifting ? .bouncy(duration: 0.3, extraBounce: 0.2) : .snappy(duration: 0.18))) {
+                    drag = Drag(id: item.id, day: day, translation: change?.translation ?? .zero, width: width, location: change?.location ?? .zero)
                 }
+                if let change { onDragLocation(item, change.location) }
             }
             .onEnded { value in
-                // Sin animar la vuelta: el evento ya se ve donde cae y se guarda ahí mismo.
                 let current = drag
-                drag = nil
+                let target = dropDay
+                onDragLocation(item, nil)
                 onDragging(false)
-                guard case .second(true, let change?) = value, let current else { return }
-                if let start = CalendarDrag.moved(start: item.start, end: item.end, minutes: change.translation.height / perMinute, days: dayShift(current)) {
-                    onMove(item, start)
+                var start: Date?
+                if case .second(true, let change?) = value, let current, target != nil || !isAway(current) {
+                    start = target.map { Self.sameTime(as: item.start, on: $0) }
+                        ?? CalendarDrag.moved(start: item.start, end: item.end, minutes: change.translation.height / perMinute, days: dayShift(current))
+                }
+                // Todo en un solo gesto animado: se suelta y aparece en su sitio con rebote.
+                withAnimation(reduceMotion ? nil : .bouncy(duration: 0.4, extraBounce: 0.25)) {
+                    drag = nil
+                    if let start, start != item.start { onMove(item, start) }
                 }
             }
+    }
+
+    /// Fuera de las horas: sobre un día del mes, o en ningún sitio (al soltar vuelve a su hora).
+    private func isAway(_ drag: Drag) -> Bool {
+        dropDay != nil || (hoursFrame != .zero && drag.location != .zero && !hoursFrame.contains(drag.location))
+    }
+
+    /// La misma hora del reloj en otro día.
+    static func sameTime(as start: Date, on day: Date, calendar: Calendar = .current) -> Date {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: calendar.startOfDay(for: day)).day ?? 0
+        return calendar.date(byAdding: .day, value: days, to: start) ?? start
     }
 
     /// Lo mismo sin arrastrar, para VoiceOver.
@@ -284,18 +331,18 @@ struct CalendarBlock: View {
         let color = Color(hex: item.colorHex)
         HStack(spacing: 0) {
             Rectangle().fill(color).frame(width: 3)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 3) {
-                    // En la semana cada día es estrecho: solo el título (el rayado ya dice que no es tuyo).
-                    if !compact, !item.isEditable { Image(systemName: "lock.fill").font(.system(size: 8)) }
-                    if !compact, item.isRoutine { Image(systemName: "repeat").font(.system(size: 8)) }
-                    Text(item.title).font(.system(size: compact ? 11 : 13, weight: .semibold)).lineLimit(compact ? 3 : 1)
+            // Un bloque corto no cabe en dos líneas: título y hora en una. Si creciera, se centraría y
+            // dejaría de empezar a su hora.
+            ViewThatFits(in: .vertical) {
+                VStack(alignment: .leading, spacing: 1) {
+                    title
+                    time
                 }
-                if !compact, !item.isAllDay {
-                    Text("\(item.start.formatted(date: .omitted, time: .shortened))–\(item.end.formatted(date: .omitted, time: .shortened))")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.secondaryText)
+                HStack(spacing: 4) {
+                    title
+                    time
                 }
+                title
             }
             .padding(.horizontal, compact ? 3 : 5)
             .padding(.vertical, 3)
@@ -313,6 +360,25 @@ struct CalendarBlock: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(.isButton)
+    }
+
+    private var title: some View {
+        HStack(spacing: 3) {
+            // En la semana cada día es estrecho: solo el título (el rayado ya dice que no es tuyo).
+            if !compact, !item.isEditable { Image(systemName: "lock.fill").font(.system(size: 8)) }
+            if !compact, item.isRoutine { Image(systemName: "repeat").font(.system(size: 8)) }
+            Text(item.title).font(.system(size: compact ? 11 : 13, weight: .semibold)).lineLimit(compact ? 3 : 1)
+        }
+    }
+
+    @ViewBuilder
+    private var time: some View {
+        if !compact, !item.isAllDay {
+            Text("\(item.start.formatted(date: .omitted, time: .shortened))–\(item.end.formatted(date: .omitted, time: .shortened))")
+                .font(.caption2)
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(1)
+        }
     }
 
     private var accessibilityText: String {

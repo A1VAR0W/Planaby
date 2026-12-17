@@ -10,6 +10,10 @@ struct MonthGrid: View {
     /// «yyyy-MM-dd» → tipo de día libre.
     var daysOff: [String: Availability.DayOffKind] = [:]
     var onAction: (Date, DayAction) -> Void = { _, _ in }
+    /// El día sobre el que se va a soltar un evento.
+    var highlighted: Date?
+    /// Dónde queda cada día, para soltar encima un evento arrastrado.
+    var onFrame: (Date, CGRect) -> Void = { _, _ in }
 
     var body: some View {
         let weeks = CalendarGrid.month(of: day)
@@ -43,6 +47,7 @@ struct MonthGrid: View {
         let isToday = calendar.isDateInToday(date)
         let colors = Array(NSOrderedSet(array: CalendarMerge.items(items, on: date).map(\.colorHex))).compactMap { $0 as? String }
         let off = daysOff[Availability.dayKey(date)]
+        let isTarget = highlighted.map { calendar.isDate($0, inSameDayAs: date) } ?? false
         return Button {
             day = date
         } label: {
@@ -60,6 +65,11 @@ struct MonthGrid: View {
             }
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(off.map { DaysOffView.color($0).opacity(0.18) } ?? .clear, in: .rect(cornerRadius: 10))
+            .overlay {
+                if isTarget { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.orange, lineWidth: 2) }
+            }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(CalendarTimeline.space)) } action: { onFrame(date, $0) }
+            .scaleEffect(isTarget ? 1.12 : 1)
             .padding(.horizontal, 1)
             .contentShape(.rect)
         }

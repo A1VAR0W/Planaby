@@ -48,6 +48,17 @@ struct CalendarScreen: View {
     /// Mientras se arrastra un evento no se pasa de página.
     @State private var lastDrag = Date.distantPast
     @State private var movingEvent = false
+    /// El dedo que arrastra un evento y dónde está cada día del mes, para soltarlo encima.
+    /// El dedo va aparte: así moverlo solo redibuja la etiqueta, no todo el calendario.
+    @State private var tracker = DragTracker()
+    @State private var hoveredDay: Date?
+    @State private var cellFrames: [String: CGRect] = [:]
+
+    @Observable
+    final class DragTracker {
+        var point: CGPoint?
+        var title = ""
+    }
     @State private var dayOff: DayOffTarget?
 
     struct PendingMove: Identifiable {
@@ -121,6 +132,11 @@ struct CalendarScreen: View {
                 move(value.translation.width < 0 ? 1 : -1)
             })
         }
+        .coordinateSpace(.named(CalendarTimeline.space))
+        .overlay(alignment: .topLeading) {
+            if let target = hoveredDay { DropChip(tracker: tracker, target: target) }
+        }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: hoveredDay)
         .clipped()
         .padding(.horizontal, Space.m)
         .background(Color.black)
@@ -364,7 +380,15 @@ struct CalendarScreen: View {
         CalendarTimeline(days: days, items: items, onTap: select, onCreate: { create(at: $0) }, onMove: moveEvent, onDragging: { dragging in
             movingEvent = dragging
             lastDrag = .now
-        })
+        }, onDragLocation: { item, point in
+            tracker.title = item.title
+            tracker.point = point
+            // El día del mes bajo el dedo; solo cambia al pasar de un día a otro.
+            let over = point.flatMap { point in
+                scope == .month ? visibleDays.first { cellFrames[Availability.dayKey($0)]?.contains(point) == true } : nil
+            }
+            if over != hoveredDay { hoveredDay = over }
+        }, dropDay: hoveredDay)
     }
 
     /// El mes, con los días libres del horario de Trabajo en General y en los espacios de trabajo.
@@ -372,7 +396,9 @@ struct CalendarScreen: View {
         var showsDaysOff = true
         if case .space(let id) = spaces.filter { showsDaysOff = spaces.spaceSet.spaces.first { $0.id == id }?.mode == .work }
         let daysOff = showsDaysOff ? (modes.availability(for: .work).dates ?? [:]).compactMapValues { $0.hours == nil ? $0.kind : nil } : [:]
-        return MonthGrid(day: $day, items: items, daysOff: daysOff, onAction: mark)
+        return MonthGrid(day: $day, items: items, daysOff: daysOff, onAction: mark, highlighted: hoveredDay) { date, frame in
+            cellFrames[Availability.dayKey(date)] = frame
+        }
     }
 
     private func undoToast(_ undo: UndoMove) -> some View {
@@ -491,8 +517,8 @@ struct CalendarScreen: View {
             moved.start = start
             moved.end = start.addingTimeInterval(original.end.timeIntervalSince(original.start))
             try EventStoreWriter.update(item, to: moved, from: original, span: span)
-            // En la vista de un día, el evento pasado a otro día se sigue.
-            if scope == .day, !Calendar.current.isDate(start, inSameDayAs: day) { go(to: Calendar.current.startOfDay(for: start)) }
+            // En el día y en el mes, el evento pasado a otro día se sigue.
+            if scope != .week, !Calendar.current.isDate(start, inSameDayAs: day) { go(to: Calendar.current.startOfDay(for: start)) }
             // Deshacer solo lo suelto: en una rutina, el día movido ya es otro evento.
             guard !item.isRoutine else { return }
             var after = item
@@ -550,5 +576,31 @@ struct CalendarScreen: View {
 
     private func perform(_ action: () throws -> Void) {
         do { try action() } catch { problem = error.localizedDescription }
+    }
+}
+
+/// La etiqueta que sigue al dedo al arrastrar un evento sobre un día del mes.
+private struct DropChip: View {
+    let tracker: CalendarScreen.DragTracker
+    let target: Date
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if let point = tracker.point {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(tracker.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text("Al \(target.formatted(.dateTime.weekday(.wide).day()))").font(.caption.weight(.bold)).opacity(0.7)
+            }
+            .foregroundStyle(.black)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Theme.orange, in: .rect(cornerRadius: 12))
+            .shadow(color: .black.opacity(0.6), radius: 12, y: 6)
+            .fixedSize()
+            .position(x: point.x, y: point.y - 44)
+            .transition(reduceMotion ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 }
