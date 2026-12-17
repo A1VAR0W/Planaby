@@ -53,7 +53,7 @@ struct CalendarTimeline: View {
             ForEach(days, id: \.self) { day in
                 let isToday = Calendar.current.isDateInToday(day)
                 VStack(spacing: 2) {
-                    Text(day, format: .dateTime.weekday(.narrow))
+                    Text(CalendarGrid.initial(of: day))
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Theme.secondaryText)
                     Text(day, format: .dateTime.day())

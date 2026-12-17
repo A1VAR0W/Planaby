@@ -120,13 +120,25 @@ struct CalendarScreen: View {
                     .font(.title2.bold())
                     .contentTransition(.numericText())
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Button { move(1) } label: { Image(systemName: "chevron.right") }
                     .accessibilityLabel("Siguiente")
-                Spacer()
+                Spacer(minLength: Space.xs)
                 if !visibleDays.contains(where: Calendar.current.isDateInToday) || scope == .month && !Calendar.current.isDateInToday(day) {
                     Button("Hoy") { day = Calendar.current.startOfDay(for: .now) }
                         .buttonStyle(.glass)
                 }
+                Menu {
+                    Picker("Vista", selection: Binding(get: { scope }, set: { chosenScope = $0 })) {
+                        ForEach(Scope.allCases) { Text($0.title).tag($0) }
+                    }
+                } label: {
+                    Label(scope.title, systemImage: "chevron.down")
+                        .labelStyle(.titleAndIcon)
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.glass)
+                .accessibilityLabel("Vista: \(scope.title)")
                 Button { create(at: nil) } label: { Image(systemName: "plus").font(.headline) }
                     .buttonStyle(.glassProminent)
                     .tint(Theme.orange)
@@ -135,8 +147,7 @@ struct CalendarScreen: View {
             .buttonStyle(.plain)
             .padding(.top, Space.s)
 
-            HStack(spacing: Space.s) {
-                ScrollView(.horizontal) {
+            ScrollView(.horizontal) {
                     HStack(spacing: Space.s) {
                         chip("General", color: .white, filter: .general)
                         ForEach(spaces.spaceSet.spaces) { space in
@@ -151,12 +162,6 @@ struct CalendarScreen: View {
                     }
                 }
                 .scrollIndicators(.hidden)
-                Picker("Vista", selection: Binding(get: { scope }, set: { chosenScope = $0 })) {
-                    ForEach(Scope.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 210)
-            }
         }
     }
 

@@ -99,21 +99,25 @@ struct RootView: View {
                     .persistentSystemOverlays(.hidden)
                     .environment(\.openTab) { show($0) }
             } else {
-                TabView(selection: $tab) {
-                    Tab("Hoy", systemImage: "sun.max.fill", value: AppTab.today) {
-                        NavigationStack { TodayView() }.modifier(ShellChrome(tab: $tab))
+                // La barra lateral va al lado de las pestañas, no encima: así nada queda tapado.
+                HStack(spacing: 0) {
+                    if verticalSizeClass == .compact { ShellRail(tab: $tab) }
+                    TabView(selection: $tab) {
+                        Tab("Hoy", systemImage: "sun.max.fill", value: AppTab.today) {
+                            NavigationStack { TodayView() }.modifier(ShellChrome())
+                        }
+                        Tab("Calendario", systemImage: "calendar", value: AppTab.calendar) {
+                            NavigationStack { CalendarScreen() }.modifier(ShellChrome())
+                        }
+                        Tab("Tareas", systemImage: "checklist", value: AppTab.plan) {
+                            NavigationStack { PlanView() }.modifier(ShellChrome())
+                        }
+                        Tab("Enfoque", systemImage: "timer", value: AppTab.focus) {
+                            NavigationStack { FocusView() }.modifier(ShellChrome())
+                        }
                     }
-                    Tab("Calendario", systemImage: "calendar", value: AppTab.calendar) {
-                        NavigationStack { CalendarScreen() }.modifier(ShellChrome(tab: $tab))
-                    }
-                    Tab("Tareas", systemImage: "checklist", value: AppTab.plan) {
-                        NavigationStack { PlanView() }.modifier(ShellChrome(tab: $tab))
-                    }
-                    Tab("Enfoque", systemImage: "timer", value: AppTab.focus) {
-                        NavigationStack { FocusView() }.modifier(ShellChrome(tab: $tab))
-                    }
+                    .tabBarMinimizeBehavior(.onScrollDown)
                 }
-                .tabBarMinimizeBehavior(.onScrollDown)
                 .environment(\.openTab) { show($0) }
             }
         }
@@ -289,22 +293,21 @@ struct RootView: View {
     }
 }
 
-/// En horizontal, las pestañas pasan a una barra lateral (más cómoda con el iPhone tumbado).
+/// En horizontal, la barra de pestañas se esconde: manda `ShellRail`.
 private struct ShellChrome: ViewModifier {
-    @Binding var tab: AppTab
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        let isLandscape = verticalSizeClass == .compact
-        content
-            .toolbarVisibility(isLandscape ? .hidden : .automatic, for: .tabBar)
-            .safeAreaInset(edge: .leading, spacing: 0) {
-                if isLandscape { rail }
-            }
+        content.toolbarVisibility(verticalSizeClass == .compact ? .hidden : .automatic, for: .tabBar)
     }
+}
 
-    private var rail: some View {
+/// Las pestañas en una barra lateral, más cómoda con el iPhone tumbado.
+private struct ShellRail: View {
+    @Binding var tab: AppTab
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
         VStack(spacing: Space.s) {
             ForEach(AppTab.tabs.indices, id: \.self) { index in
                 let entry = AppTab.tabs[index]

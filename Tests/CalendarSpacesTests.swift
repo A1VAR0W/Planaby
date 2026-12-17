@@ -198,6 +198,11 @@ struct CalendarGridTests {
         #expect(span?.duration == TimeInterval((7 * 24 - 1) * 3600))
     }
 
+    @Test func wednesdayIsX() {
+        #expect(CalendarGrid.initial(of: at(12, 16), calendar: madrid) == "X")
+        #expect(CalendarGrid.initial(of: at(12, 20), calendar: madrid) == "D")
+    }
+
     @Test func initialsFollowTheFirstWeekday() {
         #expect(CalendarGrid.initials(calendar: madrid) == ["L", "M", "X", "J", "V", "S", "D"])
         var sunday = madrid
