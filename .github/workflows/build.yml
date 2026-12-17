@@ -195,7 +195,8 @@ jobs:
             for orientation in portrait landscape; do
               xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
               xcrun simctl launch "$UDID" "$BUNDLE" -screenshot "$route" "$orientation"
-              sleep 8
+              # El simulador de CI a veces tarda en dibujar la primera pantalla.
+              sleep 15
               xcrun simctl io "$UDID" screenshot "shots/$route-$orientation.png"
             done
           done

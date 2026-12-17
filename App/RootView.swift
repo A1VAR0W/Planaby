@@ -75,7 +75,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab: AppTab = ScreenshotMode.tab.flatMap { $0.isSheet ? nil : $0 } ?? .today
     /// Progreso o Ajustes, abiertos encima de la pestaña.
-    @State private var section: AppTab? = ScreenshotMode.tab.flatMap { $0.isSheet ? $0 : nil }
+    @State private var section: AppTab?
     @State private var showsInterview = ScreenshotMode.tab == nil && PersonalProfile.shared.shouldOfferInterview
     @State private var friction = FrictionGuard.shared
     @State private var leaveGuard = LeaveGuard.shared
@@ -253,6 +253,8 @@ struct RootView: View {
         }
         .task {
             ScreenshotMode.applyOrientation()
+            // Una hoja pedida antes de que haya ventana no se abre: va con la misma espera que el menú.
+            if let screen = ScreenshotMode.tab, screen.isSheet { show(screen) }
             PlanabyStore.backfillIdentifiers()
             capture.consumePendingRequest()
         }
