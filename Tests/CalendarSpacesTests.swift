@@ -83,13 +83,16 @@ struct SpaceSetTests {
     @Test func calendarsChosenLaterReachTheirSpace() {
         var set = SpaceSet.legacy(selection: [:], subscriptions: [], defaultCalendarID: nil, companyCalendarIDs: [])
         set.spaces[0].homeCalendarID = "trabajo-icloud"
-        #expect(set.adopt(["trabajo-icloud": .personal, "casa": .personal, "outlook": .work, "ics:x": .work]))
+        let adopted = set.adopt(["trabajo-icloud": .personal, "casa": .personal, "outlook": .work, "ics:x": .work])
+        #expect(adopted)
         #expect(set.spaces[0].calendarIDs == ["trabajo-icloud", "casa"])
         #expect(set.spaces[1].readCalendarIDs == ["ics:x", "outlook"])
-        #expect(!set.adopt(["casa": .personal, "outlook": .work]))
+        let again = set.adopt(["casa": .personal, "outlook": .work])
+        #expect(!again)
         // Sin espacio de ese plan, al primero.
         var personalOnly = SpaceSet(spaces: SpacePreset.personal.spaces())
-        #expect(personalOnly.adopt(["outlook": .work]))
+        let fallback = personalOnly.adopt(["outlook": .work])
+        #expect(fallback)
         #expect(personalOnly.spaces[0].readCalendarIDs == ["outlook"])
     }
 
