@@ -146,6 +146,7 @@ targets:
       - Shared/Engine/CommApps.swift
       - Shared/Engine/CommPolicy.swift
       - Shared/Engine/DeskLaunch.swift
+      - Shared/Engine/AudioProvider.swift
       - Shared/Engine/DeskPresentation.swift
       - Shared/Planning/AgendaSnapshot.swift
       - Shared/Models/PlanModels.swift
