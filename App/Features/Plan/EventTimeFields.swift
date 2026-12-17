@@ -15,13 +15,17 @@ struct EventTimeFields: View {
     var conflicts: [EventConflict] = []
     /// Puede terminar otro día (eventos de noche o de varios días).
     var allowsSeveralDays = true
+    /// Una rutina nueva de cada día o cada semana no necesita fecha: empieza el primer día que toca.
+    var showsDate = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var times: EventTimes { EventTimes(start: start, end: end) }
     private var span: Int { EventSchedule.daySpan(times) }
 
     var body: some View {
-        DatePicker("Fecha", selection: dayBinding, displayedComponents: .date)
+        if showsDate {
+            DatePicker("Fecha", selection: dayBinding, displayedComponents: .date)
+        }
         DatePicker("Inicio", selection: startBinding, displayedComponents: .hourAndMinute)
         DatePicker("Fin", selection: endBinding, displayedComponents: .hourAndMinute)
         if allowsSeveralDays {

@@ -1,5 +1,6 @@
 import EventKit
 import Foundation
+import SwiftUI
 
 /// El único sitio de la app que guarda o borra en el Calendario de iOS (CI lo comprueba). Antes de
 /// cada cambio mira el evento tal y como está ahora: solo se escribe en la casa de un espacio y
@@ -33,6 +34,22 @@ enum EventStoreWriter {
 
     private static var store: EKEventStore { ExternalCalendars.shared.store }
     private static var spaces: CalendarSpaces { CalendarSpaces.shared }
+
+    /// Un calendario nuevo para un espacio: en iCloud si hay (llega al Mac y al iPad), si no en el
+    /// iPhone. Devuelve su identificador.
+    static func createCalendar(title: String, colorHex: String) throws -> String {
+        let calendar = EKCalendar(for: .event, eventStore: store)
+        calendar.title = title
+        calendar.cgColor = UIColor(Color(hex: colorHex)).cgColor
+        let sources = store.sources
+        calendar.source = sources.first { $0.sourceType == .calDAV && $0.title.localizedCaseInsensitiveContains("icloud") }
+            ?? store.defaultCalendarForNewEvents?.source
+            ?? sources.first { $0.sourceType == .local }
+        guard calendar.source != nil else { throw WriteError.readOnly }
+        try store.saveCalendar(calendar, commit: true)
+        ExternalCalendars.shared.noteChange()
+        return calendar.calendarIdentifier
+    }
 
     static func create(_ draft: Draft) throws {
         guard let id = draft.calendarID, let calendar = store.calendar(withIdentifier: id), spaces.canWrite(calendar) else {

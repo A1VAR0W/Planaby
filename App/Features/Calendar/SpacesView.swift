@@ -1,4 +1,5 @@
 import EventKit
+import SwiftData
 import SwiftUI
 
 /// Los espacios: dónde guarda cada uno y qué más ve.
@@ -103,6 +104,9 @@ private struct SpaceEditor: View {
                         Text(label(calendar)).tag(Optional(calendar.calendarIdentifier))
                     }
                 }
+                if space.wrappedValue.homeCalendarID == nil, external.isAuthorized {
+                    CreateSpaceCalendarButton(space: space.wrappedValue)
+                }
             } footer: {
                 Text("iCloud o Google. Lo que crees en este espacio va a ese calendario y se ve en el Calendario del iPhone.")
             }
@@ -142,5 +146,37 @@ private struct SpaceEditor: View {
                 if isCompany { Image(systemName: "lock.fill").font(.caption).foregroundStyle(Theme.secondaryText) }
             }
         }
+    }
+}
+
+/// Crea en el iPhone un calendario con el nombre y el color del espacio y lo deja como su casa.
+struct CreateSpaceCalendarButton: View {
+    let space: CalendarSpace
+    @Environment(\.modelContext) private var context
+    @State private var problem: String?
+
+    var body: some View {
+        Button("Crear calendario «\(title)» en el iPhone", systemImage: "calendar.badge.plus") {
+            do {
+                var updated = space
+                updated.homeCalendarID = try EventStoreWriter.createCalendar(title: title, colorHex: space.colorHex)
+                CalendarSpaces.shared.update(updated)
+                FocusBlockScheduler.run(context: context)
+            } catch {
+                problem = "No se ha podido crear el calendario (\(error.localizedDescription))."
+            }
+        }
+        .foregroundStyle(Theme.orange)
+        .alert("No se ha podido", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("Vale", role: .cancel) {}
+        } message: {
+            Text(problem ?? "")
+        }
+    }
+
+    // «Planaby» se confundiría con el calendario espejo de la 1.2, que la app no enseña.
+    private var title: String {
+        let name = space.name.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty || name == "Planaby" ? "Planaby · espacio" : name
     }
 }

@@ -69,6 +69,21 @@ struct TaskEditor: View {
                         }
                     }
                 }
+                // Sin calendario donde guardar, los bloques no tienen sitio: se arregla aquí mismo.
+                if focus, let space = spaces.first(where: { $0.id == spaceID }),
+                   CalendarSpaces.shared.blockCalendarID(spaceID: space.id, mode: space.mode) == nil {
+                    Label("«\(space.name)» no tiene calendario donde guardar los bloques.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.orange)
+                    if ExternalCalendars.shared.isAuthorized {
+                        CreateSpaceCalendarButton(space: space)
+                    }
+                }
+                if focus, let problem = FocusBlockScheduler.status.problem {
+                    Label("No se han podido guardar los bloques: \(problem)", systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.orange)
+                }
                 Picker("Prioridad", selection: $priority) {
                     Text("Baja").tag(0)
                     Text("Media").tag(1)

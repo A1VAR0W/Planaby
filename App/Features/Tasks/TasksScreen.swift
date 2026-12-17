@@ -187,6 +187,8 @@ enum TaskLine {
                 parts.append("su espacio no tiene dónde guardar bloques")
             } else if let next = blocks.first(where: { $0.end > now }) {
                 parts.append("sigue " + next.start.formatted(.relative(presentation: .named, unitsStyle: .wide)))
+            } else if FocusBlockScheduler.status.problem != nil {
+                parts.append("no se han podido guardar sus bloques")
             } else if let missing = task.uid.flatMap({ FocusBlockScheduler.shortfalls[$0] }) {
                 parts.append("faltan \(FocusStats.format(TimeInterval(missing * 60))) sin hueco")
             }

@@ -218,8 +218,13 @@ struct CalendarScreen: View {
         switch scope {
         case .month, .day:
             let otherYear = Calendar.current.component(.year, from: day) != Calendar.current.component(.year, from: .now)
-            var style: Date.FormatStyle = scope == .day ? .dateTime.weekday(.wide).day().month(.wide) : .dateTime.month(.wide)
-            if otherYear { style = style.year() }
+            // En otro año el nombre corto del mes deja sitio al año («Jul 2027»).
+            let style: Date.FormatStyle = switch (scope == .day, otherYear) {
+            case (true, false): .dateTime.weekday(.wide).day().month(.wide)
+            case (true, true): .dateTime.weekday(.abbreviated).day().month(.abbreviated).year()
+            case (false, false): .dateTime.month(.wide)
+            case (false, true): .dateTime.month(.abbreviated).year()
+            }
             let text = day.formatted(style)
             return text.prefix(1).uppercased() + text.dropFirst()
         case .week:

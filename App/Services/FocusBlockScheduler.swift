@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftData
 
 /// Pone al día los bloques de concentración de las tareas en el calendario de su espacio. Lo que
@@ -9,8 +10,17 @@ enum FocusBlockScheduler {
 
     /// Tareas con tiempo de concentración que no tienen dónde guardar sus bloques, y lo que falta
     /// por colocar. Lo enseña la pestaña Tareas.
-    private(set) static var homeless: Set<UUID> = []
-    private(set) static var shortfalls: [UUID: Int] = [:]
+    /// Lo que la pantalla enseña de cada tarea; observable para que se vea al momento.
+    @MainActor @Observable final class Status {
+        var homeless: Set<UUID> = []
+        var shortfalls: [UUID: Int] = [:]
+        /// El último guardado en el calendario falló (se reintenta al volver a la app).
+        var problem: String?
+    }
+
+    static let status = Status()
+    static var homeless: Set<UUID> { status.homeless }
+    static var shortfalls: [UUID: Int] { status.shortfalls }
 
     static func run(context: ModelContext, now: Date = .now) {
         let external = ExternalCalendars.shared
@@ -41,7 +51,7 @@ enum FocusBlockScheduler {
                 homeless.insert(task.stableID)
             }
         }
-        Self.homeless = homeless
+        status.homeless = homeless
 
         let modes = ModeController.shared
         let needs = tasks.filter { homes[$0.stableID] != nil }.map { task in
@@ -64,7 +74,7 @@ enum FocusBlockScheduler {
         let profile = PersonalProfile.shared
         profile.refresh(context: context, now: now)
         let change = FocusBlocks.plan(needs, existing: existing, busy: busy, planner: profile.planner(), now: now)
-        shortfalls = change.shortfalls
+        status.shortfalls = change.shortfalls
         guard !change.isEmpty else {
             try? context.save()
             return
@@ -84,8 +94,10 @@ enum FocusBlockScheduler {
             for (block, id) in zip(change.create, ids) where !id.isEmpty {
                 context.insert(ScheduledBlock(taskUID: block.itemID, eventID: id, start: block.start, end: block.end))
             }
+            status.problem = nil
         } catch {
             // No se ha guardado nada en el calendario: se intentará al volver a abrir la app.
+            status.problem = error.localizedDescription
         }
         try? context.save()
     }

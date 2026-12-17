@@ -45,6 +45,32 @@ struct EventEditor: View {
     /// Cambiar solo un día de una rutina no cambia cómo se repite ni dónde vive.
     private var isSingleDay: Bool { !isNew && isRoutine && request.span == .thisEvent }
     private var isWeekly: Bool { choice == .weekly || choice == .workdays }
+    /// Rutina nueva de cada día o de cada semana: no se pide fecha, empieza el primer día que toca.
+    /// (Mensual y anual sí la piden: dicen qué día del mes o del año.)
+    private var startsByItself: Bool { isNew && !draft.isAllDay && (choice == .daily || isWeekly) }
+
+    /// Hoy o el primer día de la semana que le toca a la rutina, con las horas elegidas.
+    private func firstDay(_ draft: EventStoreWriter.Draft) -> EventStoreWriter.Draft {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let days: Set<Int> = choice == .daily ? Set(1...7) : weekdays
+        guard let first = (0..<7).lazy.compactMap({ calendar.date(byAdding: .day, value: $0, to: today) })
+            .first(where: { days.contains(calendar.component(.weekday, from: $0)) }),
+            let shift = calendar.dateComponents([.day], from: calendar.startOfDay(for: draft.start), to: first).day
+        else { return draft }
+        var moved = draft
+        moved.start = calendar.date(byAdding: .day, value: shift, to: draft.start) ?? draft.start
+        moved.end = calendar.date(byAdding: .day, value: shift, to: draft.end) ?? draft.end
+        return moved
+    }
+
+    private var firstDayText: String {
+        let start = firstDay(draft).start
+        if Calendar.current.isDateInToday(start) { return "Hoy" }
+        if Calendar.current.isDateInTomorrow(start) { return "Mañana" }
+        let text = start.formatted(.dateTime.weekday(.wide).day())
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
 
     var body: some View {
         Form {
@@ -72,7 +98,10 @@ struct EventEditor: View {
                 if draft.isAllDay {
                     DatePicker("Día", selection: $draft.start, displayedComponents: .date)
                 } else {
-                    EventTimeFields(start: $draft.start, end: $draft.end)
+                    EventTimeFields(start: $draft.start, end: $draft.end, showsDate: !startsByItself)
+                }
+                if startsByItself {
+                    LabeledContent("Empieza", value: firstDayText)
                 }
             }
             Section {
@@ -191,13 +220,19 @@ struct EventEditor: View {
     }
 
     private func save() {
-        var saved = draft
+        var saved = startsByItself ? firstDay(draft) : draft
         if draft.isAllDay {
             let calendar = Calendar.current
             saved.start = calendar.startOfDay(for: draft.start)
             saved.end = calendar.date(byAdding: .day, value: 1, to: saved.start).map { $0.addingTimeInterval(-1) } ?? saved.start
         }
-        if !isSingleDay, saved.ruleIsSimple { saved.rule = rule }
+        if !isSingleDay, saved.ruleIsSimple {
+            saved.rule = rule
+            // «Cada semana» con el día del nuevo inicio si no se eligieron días.
+            if startsByItself, saved.rule?.frequency == .weekly, saved.rule?.weekdays.isEmpty == true {
+                saved.rule?.weekdays = [Calendar.current.component(.weekday, from: saved.start)]
+            }
+        }
         do {
             if let item = request.item {
                 try EventStoreWriter.update(item, to: saved, from: request.draft, span: request.span)

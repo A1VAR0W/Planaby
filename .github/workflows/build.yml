@@ -39,7 +39,7 @@ jobs:
       # Solo EventStoreWriter guarda o borra en el Calendario de iOS (la copia de la 1.2 se va en la fase 2).
       - name: Calendar write gate
         run: |
-          if grep -rnE '\.(save|remove)\([^)]*span:' App Shared | grep -vE 'EventStoreWriter\.swift|CalendarMirror\.swift'; then
+          if grep -rnE '\.(save|remove)\([^)]*span:|\.(saveCalendar|removeCalendar)\(' App Shared | grep -vE 'EventStoreWriter\.swift|CalendarMirror\.swift'; then
             echo "::error::Solo EventStoreWriter puede escribir en el calendario"
             exit 1
           fi
