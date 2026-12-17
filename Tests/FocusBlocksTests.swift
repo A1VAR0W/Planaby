@@ -76,7 +76,8 @@ struct FocusBlocksTests {
         let late = block("late", date(5, 9), minutes: 60)
         let change = FocusBlocks.plan([need(60, deadline: date(4, 12))], existing: [late], busy: [], planner: planner, now: date(2, 8))
         #expect(change.remove == ["late"])
-        #expect(change.create.count == 1)
+        // El planificador decide en cuántos bloques: lo que cuenta es la hora entera antes del límite.
+        #expect(change.create.reduce(0) { $0 + $1.minutes } == 60)
         #expect(change.create.allSatisfy { $0.end <= date(4, 12) })
     }
 
