@@ -135,6 +135,13 @@
 "w": 390,
 "h": 844,
 "title": "Secretario B · en el centro de la barra"
+},
+"Evento-horizontal.dc.html": {
+"x": 2820,
+"y": 5200,
+"w": 844,
+"h": 390,
+"title": "Evento · detalle en horizontal"
 }
 },
 "order": [
@@ -155,7 +162,8 @@
 "Mes-y-ano.dc.html",
 "Semana-vertical.dc.html",
 "Secretario-flotante.dc.html",
-"Secretario-en-la-barra.dc.html"
+"Secretario-en-la-barra.dc.html",
+"Evento-horizontal.dc.html"
 ],
 "notes": {
 "t1": {
@@ -191,7 +199,7 @@
 "y": 4940,
 "text": "Tu valoración de la build 87",
 "kind": "title1",
-"maxW": 2740
+"maxW": 3664
 }
 },
 "designSystems": []
