@@ -174,7 +174,8 @@ struct CalendarScreen: View {
         case .week:
             let week = CalendarGrid.week(of: day)
             guard let first = week.first, let last = week.last else { return "" }
-            return "\(first.formatted(.dateTime.day()))–\(last.formatted(.dateTime.day().month(.abbreviated)))"
+            // Día y mes por separado: con el iPhone en inglés, `.day().month()` daría «dic 20».
+            return "\(first.formatted(.dateTime.day()))–\(last.formatted(.dateTime.day())) \(last.formatted(.dateTime.month(.abbreviated)))"
         }
     }
 
