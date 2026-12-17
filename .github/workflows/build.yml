@@ -41,9 +41,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: DerivedData
-          key: deriveddata-${{ github.run_id }}
+          key: deriveddata-${{ runner.arch }}-${{ github.run_id }}
           restore-keys: |
-            deriveddata-
+            deriveddata-${{ runner.arch }}-
 
       - name: Install tools
         # El Mac de GitHub trae un openssl@1.1 enlazado que choca con el openssl@3 que pide ldid.
@@ -81,7 +81,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: DerivedData
-          key: deriveddata-${{ github.run_id }}
+          key: deriveddata-${{ runner.arch }}-${{ github.run_id }}
 
       # SideStore re-firma el IPA, pero lee los entitlements (App Groups) de la firma existente.
       - name: Fake-sign with entitlements
@@ -167,9 +167,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: SimData
-          key: simdata-${{ github.run_id }}
+          key: simdata-${{ runner.arch }}-${{ github.run_id }}
           restore-keys: |
-            simdata-
+            simdata-${{ runner.arch }}-
 
       - uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -210,7 +210,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: SimData
-          key: simdata-${{ github.run_id }}
+          key: simdata-${{ runner.arch }}-${{ github.run_id }}
 
       - uses: actions/upload-artifact@v7
         with:
