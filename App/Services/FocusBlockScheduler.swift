@@ -23,6 +23,12 @@ enum FocusBlockScheduler {
     static var homeless: Set<UUID> { status.homeless }
     static var shortfalls: [UUID: Int] { status.shortfalls }
 
+    /// Un bloque es un rato para hacer la tarea, no la tarea: «Realizar «Informe»».
+    static func blockTitle(_ task: String?) -> String {
+        let name = (task ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "Realizar una tarea" : "Realizar «\(name)»"
+    }
+
     static func run(context: ModelContext, now: Date = .now) {
         let external = ExternalCalendars.shared
         // Sin permiso no se ve el calendario del iPhone: solo se reparte lo de los espacios de Planaby.
@@ -35,12 +41,18 @@ enum FocusBlockScheduler {
         // Donde estén, manda lo guardado: un bloque borrado o movido (en el iPhone, en Google o en
         // Planaby) se respeta.
         var live: [ScheduledBlock] = []
+        // Dónde está cada bloque y cómo se llama: si su tarea cambia de espacio o de nombre, se rehace.
+        var placed: [String: (home: String?, title: String)] = [:]
         for block in (try? context.fetch(FetchDescriptor<ScheduledBlock>())) ?? [] {
             let interval: DateInterval?
             if let uid = AppEvents.uid(fromBlockID: block.eventID) {
-                interval = appByUID[uid].map { DateInterval(start: $0.start, end: max($0.start, $0.end)) }
+                let event = appByUID[uid]
+                interval = event.map { DateInterval(start: $0.start, end: max($0.start, $0.end)) }
+                if let event { placed[block.eventID] = (event.spaceID.map { CalendarSpace.planabyPrefix + $0.uuidString }, event.title) }
             } else if sees {
-                interval = store.event(withIdentifier: block.eventID).map { DateInterval(start: $0.startDate, end: max($0.startDate, $0.endDate)) }
+                let event = store.event(withIdentifier: block.eventID)
+                interval = event.map { DateInterval(start: $0.startDate, end: max($0.startDate, $0.endDate)) }
+                if let event { placed[block.eventID] = (event.calendar?.calendarIdentifier, event.title ?? "") }
             } else {
                 continue
             }
@@ -66,6 +78,13 @@ enum FocusBlockScheduler {
         }
         status.homeless = sees ? homeless : []
 
+        let byID = Dictionary(tasks.map { ($0.stableID, $0) }, uniquingKeysWith: { first, _ in first })
+        // Lo que aún no ha empezado y está en otro espacio o con otro nombre: se quita y se vuelve a poner.
+        let misplaced = Set(live.filter { block in
+            guard block.start > now, let home = homes[block.taskUID], let task = byID[block.taskUID], let spot = placed[block.eventID] else { return false }
+            return spot.home != home || spot.title != Self.blockTitle(task.title)
+        }.map(\.eventID))
+
         let modes = ModeController.shared
         let needs = tasks.filter { homes[$0.stableID] != nil }.map { task in
             FocusBlocks.Need(
@@ -74,7 +93,7 @@ enum FocusBlockScheduler {
             )
         }
         // Sin sitio no se puede recolocar: sus bloques se quedan como están.
-        let existing = live.filter { !homeless.contains($0.taskUID) }.map {
+        let existing = live.filter { !homeless.contains($0.taskUID) && !misplaced.contains($0.eventID) }.map {
             FocusBlocks.Block(id: $0.eventID, taskID: $0.taskUID, interval: $0.interval)
         }
 
@@ -90,18 +109,18 @@ enum FocusBlockScheduler {
                 calendar.date(byAdding: .day, value: offset, to: today).map { rules.commute(on: $0) } ?? []
             }
         }
-        let busy = spaces.busyIntervals(in: range, excluding: Set(existing.map(\.id)), legacy: appEvents) + commutes
+        let busy = spaces.busyIntervals(in: range, excluding: Set(existing.map(\.id)).union(misplaced), legacy: appEvents) + commutes
 
         let profile = PersonalProfile.shared
         profile.refresh(context: context, now: now)
-        let change = FocusBlocks.plan(needs, existing: existing, busy: busy, planner: profile.planner(), now: now)
+        var change = FocusBlocks.plan(needs, existing: existing, busy: busy, planner: profile.planner(), now: now)
+        change.remove += misplaced.sorted()
         status.shortfalls = change.shortfalls
         guard !change.isEmpty else {
             try? context.save()
             return
         }
 
-        let byID = Dictionary(tasks.map { ($0.stableID, $0) }, uniquingKeysWith: { first, _ in first })
         let removed = Set(change.remove)
         let inPlanaby = change.create.filter { SpaceSet.planabySpaceID(homes[$0.itemID]) != nil }
         let inPhone = change.create.filter { SpaceSet.planabySpaceID(homes[$0.itemID]) == nil }
@@ -114,7 +133,7 @@ enum FocusBlockScheduler {
             guard let spaceID = SpaceSet.planabySpaceID(homes[block.itemID]) else { continue }
             let task = byID[block.itemID]
             let event = CalendarEvent(
-                title: task?.title ?? "Concentración", notes: "Bloque de concentración de Planaby.", start: block.start, end: block.end,
+                title: Self.blockTitle(task?.title), notes: "Bloque de concentración de Planaby.", start: block.start, end: block.end,
                 mode: task?.mode ?? .work, kind: .workBlock, reminderMinutes: blockReminder
             )
             event.spaceID = spaceID
@@ -131,7 +150,7 @@ enum FocusBlockScheduler {
         if sees, !inPhone.isEmpty || !phoneRemove.isEmpty {
             let drafts = inPhone.map { block in
                 EventStoreWriter.Draft(
-                    title: byID[block.itemID]?.title ?? "Concentración", notes: "Bloque de concentración de Planaby.",
+                    title: Self.blockTitle(byID[block.itemID]?.title), notes: "Bloque de concentración de Planaby.",
                     start: block.start, end: block.end, calendarID: homes[block.itemID], alarmMinutes: blockReminder
                 )
             }

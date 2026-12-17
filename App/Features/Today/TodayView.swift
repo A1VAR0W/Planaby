@@ -183,7 +183,7 @@ private struct NowCard: View {
         VStack(alignment: .leading, spacing: Space.s) {
             Text("AHORA").font(Theme.eyebrow).foregroundStyle(Theme.orange)
             Text(item.title).font(.title2.bold()).lineLimit(2)
-            Text("\(item.start.formatted(date: .omitted, time: .shortened))–\(item.end.formatted(date: .omitted, time: .shortened)) · quedan \(minutes) min")
+            Text("\(item.start.formatted(date: .omitted, time: .shortened))–\(item.end.formatted(date: .omitted, time: .shortened)) · quedan \(FocusStats.format(TimeInterval(minutes * 60)))")
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondaryText)
             ProgressView(value: min(1, max(0, now.timeIntervalSince(item.start) / max(60, item.end.timeIntervalSince(item.start)))))

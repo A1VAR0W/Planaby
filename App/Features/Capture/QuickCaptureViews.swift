@@ -210,10 +210,10 @@ struct QuickCapturePanel: View {
 
             Menu {
                 Picker("Duración", selection: details.minutes) {
-                    ForEach(CaptureDetails.durations, id: \.self) { Text("\($0) min").tag($0) }
+                    ForEach(CaptureDetails.durations, id: \.self) { Text(FocusStats.format(TimeInterval($0 * 60))).tag($0) }
                 }
             } label: {
-                chip("\(details.wrappedValue.minutes) min", systemImage: "clock")
+                chip(FocusStats.format(TimeInterval(details.wrappedValue.minutes * 60)), systemImage: "clock")
             }
             .accessibilityLabel("Duración: \(details.wrappedValue.minutes) minutos")
 

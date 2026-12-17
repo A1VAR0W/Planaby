@@ -76,13 +76,13 @@ struct ModeScheduleView: View {
 
             Section {
                 Stepper(value: $availability.maxBlockMinutes, in: 15...240, step: 15) {
-                    LabeledContent("Bloque máximo", value: "\(availability.maxBlockMinutes) min")
+                    LabeledContent("Bloque máximo", value: "\(FocusStats.format(TimeInterval(availability.maxBlockMinutes * 60)))")
                 }
                 Stepper(value: $availability.minBlockMinutes, in: 10...availability.maxBlockMinutes, step: 5) {
-                    LabeledContent("Bloque mínimo", value: "\(availability.minBlockMinutes) min")
+                    LabeledContent("Bloque mínimo", value: "\(FocusStats.format(TimeInterval(availability.minBlockMinutes * 60)))")
                 }
                 Stepper(value: $availability.breakMinutes, in: 0...60, step: 5) {
-                    LabeledContent("Pausa entre bloques", value: "\(availability.breakMinutes) min")
+                    LabeledContent("Pausa entre bloques", value: "\(FocusStats.format(TimeInterval(availability.breakMinutes * 60)))")
                 }
                 Stepper(value: $availability.dailyCapMinutes, in: 30...720, step: 30) {
                     LabeledContent("Máximo al día", value: FocusStats.format(TimeInterval(availability.dailyCapMinutes * 60)))
@@ -160,7 +160,7 @@ struct ModeScheduleView: View {
     static func placeLabel(_ hours: Availability.DayHours) -> String {
         switch hours.place ?? .home {
         case .home: "Casa"
-        case .office: hours.commute > 0 ? "Oficina · \(hours.commute) min" : "Oficina"
+        case .office: hours.commute > 0 ? "Oficina · \(FocusStats.format(TimeInterval(hours.commute * 60)))" : "Oficina"
         case .other: "Fuera"
         }
     }
@@ -297,7 +297,7 @@ private struct DayHoursEditor: View {
                         .pickerStyle(.segmented)
                         if (hours.place ?? .home) != .home {
                             Stepper(value: Binding(get: { hours.commuteMinutes ?? 0 }, set: { hours.commuteMinutes = $0 }), in: 0...180, step: 5) {
-                                LabeledContent("Trayecto", value: "\(hours.commuteMinutes ?? 0) min")
+                                LabeledContent("Trayecto", value: (hours.commuteMinutes ?? 0) == 0 ? "Sin trayecto" : "\(FocusStats.format(TimeInterval((hours.commuteMinutes ?? 0) * 60)))")
                             }
                         }
                     } header: {

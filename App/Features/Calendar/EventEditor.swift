@@ -159,10 +159,10 @@ struct EventEditor: View {
                 Picker("Aviso", selection: $draft.alarmMinutes) {
                     Text("Sin aviso").tag(Int?.none)
                     Text("A la hora").tag(Int?.some(0))
-                    ForEach([5, 10, 15, 30, 60], id: \.self) { Text("\($0) min antes").tag(Int?.some($0)) }
+                    ForEach([5, 10, 15, 30, 60], id: \.self) { Text("\(FocusStats.format(TimeInterval($0 * 60))) antes").tag(Int?.some($0)) }
                     Text("1 día antes").tag(Int?.some(1440))
                     if let other = draft.alarmMinutes, ![0, 5, 10, 15, 30, 60, 1440].contains(other) {
-                        Text("\(other) min antes").tag(Int?.some(other))
+                        Text("\(FocusStats.format(TimeInterval(other * 60))) antes").tag(Int?.some(other))
                     }
                 }
             }
