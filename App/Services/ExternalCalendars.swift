@@ -58,7 +58,8 @@ final class ExternalCalendars {
     private(set) var isSyncing = false
     @ObservationIgnored private var cache: [UUID: [ICSOccurrence]] = [:]
 
-    @ObservationIgnored private let store = EKEventStore()
+    /// El único almacén de EventKit de la app para leer y escribir (escribe solo `EventStoreWriter`).
+    @ObservationIgnored let store = EKEventStore()
     @ObservationIgnored private var observer: NSObjectProtocol?
     private static let key = "externalCalendars"
     private static let subscriptionsKey = "calendarSubscriptions"
@@ -96,8 +97,8 @@ final class ExternalCalendars {
         // EventKit responde desde otro hilo: el cierre no puede heredar el actor principal.
         store.requestFullAccessToEvents { @Sendable [weak self] _, _ in
             Task { @MainActor in
-                self?.status = EKEventStore.authorizationStatus(for: .event)
-                self?.reloadCalendars()
+                self?.refreshStatus()
+                self?.adoptDeviceCalendars()
             }
         }
     }
@@ -113,14 +114,21 @@ final class ExternalCalendars {
         if CalendarMirror.shared.isEnabled { adoptDeviceCalendars() }
     }
 
-    /// Al sincronizar con el Calendario de iOS, los eventos del iPhone se ven también en Planaby
-    /// (en el plan Normal). Solo la primera vez: luego se respeta lo que se elija en Ajustes.
+    /// Al dar permiso o sincronizar con el Calendario de iOS, los eventos del iPhone se ven también
+    /// en Planaby (en el plan Normal). Solo la primera vez: luego se respeta lo que se elija en Ajustes.
     func adoptDeviceCalendars() {
         guard isAuthorized, !UserDefaults.standard.bool(forKey: Self.adoptedKey) else { return }
         UserDefaults.standard.set(true, forKey: Self.adoptedKey)
         guard selection.isEmpty else { return }
+        useDeviceCalendars()
+    }
+
+    /// Pone en Normal los calendarios del iPhone, menos el de cumpleaños y la copia «Planaby».
+    func useDeviceCalendars() {
         for calendar in store.calendars(for: .event)
-        where calendar.type != .birthday && calendar.calendarIdentifier != CalendarMirror.shared.calendarID {
+        // También por nombre: al reinstalar se pierde el identificador y la copia antigua saldría duplicada.
+        where calendar.type != .birthday && calendar.title != "Planaby"
+            && calendar.calendarIdentifier != CalendarMirror.shared.calendarID {
             selection[calendar.calendarIdentifier] = .personal
         }
         UserDefaults.standard.set(selection.mapValues(\.rawValue), forKey: Self.key)
@@ -128,6 +136,30 @@ final class ExternalCalendars {
     }
 
     func mode(for calendarID: String) -> PlanMode? { selection[calendarID] }
+
+    /// Los elegidos que siguen en el iPhone: una copia restaurada puede traer otros que ya no están.
+    var chosenCalendars: [CalendarInfo] { calendars.filter { selection[$0.id] != nil } }
+
+    /// Si hay algún calendario externo que leer en este plan.
+    func reads(_ mode: PlanMode) -> Bool {
+        subscriptions.contains { $0.mode == mode } || calendars.contains { selection[$0.id] == mode }
+    }
+
+    /// Lo que leen el planificador y la secretaria de la 1.2: los calendarios de los espacios.
+    func replaceSelection(_ new: [String: PlanMode]) {
+        guard new != selection else { return }
+        selection = new
+        UserDefaults.standard.set(selection.mapValues(\.rawValue), forKey: Self.key)
+        revision += 1
+    }
+
+    /// Tras escribir en el calendario: las vistas vuelven a leer aunque iOS tarde en avisar.
+    func noteChange() { revision += 1 }
+
+    /// Las apariciones guardadas de una suscripción ICS en un intervalo.
+    func occurrences(of subscription: UUID, in interval: DateInterval) -> [ICSOccurrence] {
+        (cache[subscription] ?? []).filter { $0.end > interval.start && $0.start < interval.end }
+    }
 
     func setMode(_ mode: PlanMode?, for calendarID: String) {
         selection[calendarID] = mode

@@ -1,0 +1,134 @@
+import EventKit
+import Foundation
+
+/// El único sitio de la app que guarda o borra en el Calendario de iOS (CI lo comprueba). Antes de
+/// cada cambio mira el evento tal y como está ahora: solo se escribe en la casa de un espacio y
+/// nunca en el calendario de la empresa.
+@MainActor
+enum EventStoreWriter {
+    struct Draft: Equatable {
+        var title = ""
+        var notes = ""
+        var start: Date
+        var end: Date
+        var isAllDay = false
+        var calendarID: String?
+        var rule: RoutineRule?
+        /// La repetición se puede cambiar aquí: Planaby sabe escribirla igual que estaba.
+        var ruleIsSimple = true
+    }
+
+    enum WriteError: LocalizedError {
+        case readOnly, missing
+
+        var errorDescription: String? {
+            switch self {
+            case .readOnly: "Ese calendario es solo para leer. Elige en Espacios dónde se guardan tus eventos."
+            case .missing: "Ya no está en el calendario. Puede que se haya cambiado en otro dispositivo."
+            }
+        }
+    }
+
+    private static var store: EKEventStore { ExternalCalendars.shared.store }
+    private static var spaces: CalendarSpaces { CalendarSpaces.shared }
+
+    static func create(_ draft: Draft) throws {
+        guard let id = draft.calendarID, let calendar = store.calendar(withIdentifier: id), spaces.canWrite(calendar) else {
+            throw WriteError.readOnly
+        }
+        let event = EKEvent(eventStore: store)
+        event.calendar = calendar
+        apply(draft, to: event, rewritesRule: true)
+        try store.save(event, span: .thisEvent, commit: true)
+        ExternalCalendars.shared.noteChange()
+    }
+
+    /// `span`: `.thisEvent` cambia solo ese día de una rutina (iOS guarda la excepción) y
+    /// `.futureEvents`, ese y los siguientes.
+    static func update(_ item: CalendarItem, to draft: Draft, from original: Draft, span: EKSpan) throws {
+        let event = try resolve(item)
+        if let id = draft.calendarID, id != event.calendar?.calendarIdentifier {
+            guard let target = store.calendar(withIdentifier: id), spaces.canWrite(target) else { throw WriteError.readOnly }
+            event.calendar = target
+        }
+        // Solo si se ha cambiado: una repetición hecha en Google o en el iPhone se queda como estaba.
+        apply(draft, to: event, rewritesRule: draft.rule != original.rule)
+        try store.save(event, span: span, commit: true)
+        ExternalCalendars.shared.noteChange()
+    }
+
+    /// Con `.thisEvent` en una rutina: saltar solo ese día.
+    static func delete(_ item: CalendarItem, span: EKSpan) throws {
+        try store.remove(try resolve(item), span: span, commit: true)
+        ExternalCalendars.shared.noteChange()
+    }
+
+    /// Lo que se abre en el editor, leído del calendario.
+    static func draft(for item: CalendarItem) throws -> Draft {
+        let event = try resolve(item)
+        let rules = event.recurrenceRules ?? []
+        let simple = rules.count <= 1 && rules.allSatisfy { rule in
+            rule.daysOfTheMonth == nil && rule.monthsOfTheYear == nil && rule.weeksOfTheYear == nil
+                && rule.daysOfTheYear == nil && rule.setPositions == nil && (rule.recurrenceEnd?.occurrenceCount ?? 0) == 0
+                && (rule.daysOfTheWeek ?? []).allSatisfy { $0.weekNumber == 0 }
+        }
+        return Draft(
+            title: event.title ?? "", notes: event.notes ?? "", start: event.startDate, end: event.endDate,
+            isAllDay: event.isAllDay, calendarID: event.calendar?.calendarIdentifier,
+            rule: rules.first.map(routine), ruleIsSimple: simple
+        )
+    }
+
+    /// La repetición que se tocó, no la primera de la serie (`event(withIdentifier:)` da la primera).
+    private static func resolve(_ item: CalendarItem) throws -> EKEvent {
+        guard case .eventKit(let eventID, let occurrence) = item.source else { throw WriteError.readOnly }
+        let predicate = store.predicateForEvents(
+            withStart: occurrence.addingTimeInterval(-60), end: occurrence.addingTimeInterval(60), calendars: nil
+        )
+        let match = store.events(matching: predicate).first { $0.eventIdentifier == eventID && $0.startDate == occurrence }
+            ?? store.event(withIdentifier: eventID).flatMap { $0.hasRecurrenceRules ? nil : $0 }
+        guard let event = match else { throw WriteError.missing }
+        guard spaces.canWrite(event.calendar) else { throw WriteError.readOnly }
+        return event
+    }
+
+    private static func apply(_ draft: Draft, to event: EKEvent, rewritesRule: Bool) {
+        event.title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        event.notes = draft.notes.isEmpty ? nil : draft.notes
+        event.isAllDay = draft.isAllDay
+        event.startDate = draft.start
+        event.endDate = max(draft.end, draft.isAllDay ? draft.start : draft.start.addingTimeInterval(15 * 60))
+        if rewritesRule { event.recurrenceRules = draft.rule.map { [recurrence($0)] } }
+    }
+
+    static func recurrence(_ rule: RoutineRule) -> EKRecurrenceRule {
+        let frequency: EKRecurrenceFrequency = switch rule.frequency {
+        case .daily: .daily
+        case .weekly: .weekly
+        case .monthly: .monthly
+        case .yearly: .yearly
+        }
+        let days = rule.frequency == .weekly && !rule.weekdays.isEmpty
+            ? rule.weekdays.sorted().compactMap { EKWeekday(rawValue: $0).map { EKRecurrenceDayOfWeek($0) } }
+            : nil
+        return EKRecurrenceRule(
+            recurrenceWith: frequency, interval: rule.interval, daysOfTheWeek: days, daysOfTheMonth: nil,
+            monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil,
+            end: rule.end.map { EKRecurrenceEnd(end: $0) }
+        )
+    }
+
+    static func routine(_ rule: EKRecurrenceRule) -> RoutineRule {
+        let frequency: RoutineRule.Frequency = switch rule.frequency {
+        case .daily: .daily
+        case .weekly: .weekly
+        case .monthly: .monthly
+        case .yearly: .yearly
+        @unknown default: .daily
+        }
+        return RoutineRule(
+            frequency: frequency, interval: rule.interval,
+            weekdays: Set(rule.daysOfTheWeek?.map(\.dayOfTheWeek.rawValue) ?? []), end: rule.recurrenceEnd?.endDate
+        )
+    }
+}

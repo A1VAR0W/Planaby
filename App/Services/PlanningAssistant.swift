@@ -580,10 +580,12 @@ final class PlanningAssistant {
             let isPrivate = question == .messages || question == .briefing
             let saysPlan = question != .messages && question != .unsupported
             let note = active != nil && saysPlan ? "\nLa propuesta pendiente no cuenta: aún no está guardada." : ""
+            // Que faltan calendarios se dice una vez por plan y conversación.
+            let emptyNote = SecretaryService.emptyNote
+            let isNew = !messages.contains { $0.role == .assistant && $0.text.contains(emptyNote) }
+            let answer = SecretaryService.answer(question, context: context, emptyNote: isNew ? emptyNote : "")
             messages.append(Message(role: .user, text: trimmed, isPrivate: isPrivate))
-            messages.append(Message(
-                role: .assistant, text: SecretaryService.answer(question, context: context) + note, isPrivate: isPrivate
-            ))
+            messages.append(Message(role: .assistant, text: answer + note, isPrivate: isPrivate))
             saveHistory()
             return true
         }

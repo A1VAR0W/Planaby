@@ -26,6 +26,8 @@ enum SecretaryQuestion: Equatable {
         "que tengo", "que hay", "que toca", "que me toca", "que me espera", "que me queda", "que viene", "que es lo",
         "que reunion", "que reuniones", "que cita", "que citas", "que evento", "que eventos", "que planes", "que cosas",
         "que tareas", "que mensajes", "que notificaciones", "que avisos", "que entregas",
+        // El dictado se come a veces el «Qué» del principio.
+        "eventos tengo", "eventos hay", "reuniones tengo", "reuniones hay", "citas tengo", "citas hay",
         "cual es mi", "cuales son mis", "cual es la proxima", "cual es el proximo", "cuando es", "cuando son", "cuando tengo",
         "a que hora es", "a que hora tengo", "a que hora empieza", "cuantas reuniones", "cuantas citas", "cuantas cosas",
         "cuantas tareas", "cuantos eventos", "cuantos mensajes", "como tengo", "como es mi", "como esta mi",
@@ -168,6 +170,11 @@ enum SecretaryReply {
 
     static let unsupported = "Eso aún no sé contestarlo. Pregúntame por un día o una semana, por lo próximo, por tus tareas o por los mensajes importantes."
 
+    /// Al no encontrar nada en un plan sin calendarios externos. También se lee en voz alta.
+    static func onlyPlanaby(_ mode: PlanMode) -> String {
+        "Solo he mirado en Planaby: el plan \(mode.title) no usa calendarios externos. En Ajustes, en Calendarios externos, eliges el plan de cada uno."
+    }
+
     /// «hoy», «mañana» o «el jueves 3 de diciembre».
     static func day(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day
@@ -184,7 +191,8 @@ enum SecretaryReply {
     }
 
     static func agenda(
-        _ items: [AgendaItem], in interval: DateInterval, label: String, now: Date, calendar: Calendar = .current
+        _ items: [AgendaItem], in interval: DateInterval, label: String, emptyNote: String = "", now: Date,
+        calendar: Calendar = .current
     ) -> String {
         let current = interval.contains(now) && now < interval.end
         // De hoy (o de esta semana) solo interesa lo que queda.
@@ -193,7 +201,8 @@ enum SecretaryReply {
             ($0.isAllDay ? 0 : 1, $0.start) < ($1.isAllDay ? 0 : 1, $1.start)
         }
         guard !found.isEmpty else {
-            return current ? "\(label) ya no tienes nada en la agenda." : "\(label) no tienes nada en la agenda."
+            return (current ? "\(label) ya no tienes nada en la agenda." : "\(label) no tienes nada en la agenda.")
+                + suffix(emptyNote)
         }
         let amount = ProposalNarration.count(found.count, "cosa", "cosas", feminine: true)
         let verb = current ? (found.count == 1 ? "te queda" : "te quedan") : "tienes"
@@ -208,7 +217,8 @@ enum SecretaryReply {
     }
 
     static func next(
-        _ words: [String], items: [AgendaItem], tasks: [Task], eventsOnly: Bool, now: Date, calendar: Calendar = .current
+        _ words: [String], items: [AgendaItem], tasks: [Task], eventsOnly: Bool, emptyNote: String = "", now: Date,
+        calendar: Calendar = .current
     ) -> String {
         let ahead = items.filter { $0.end > now }.sorted { $0.start < $1.start }
         guard words.isEmpty else {
@@ -220,6 +230,7 @@ enum SecretaryReply {
                 return "La tarea «\(task.title)» " + due(task, now: now, calendar: calendar) + "."
             }
             return "No encuentro «\(words.joined(separator: " "))» en tu agenda de los próximos 60 días ni en tus tareas."
+                + suffix(emptyNote)
         }
         let timed = ahead.filter { !$0.isAllDay && (!eventsOnly || $0.kind == .event) }
         var parts: [String] = []
@@ -229,7 +240,7 @@ enum SecretaryReply {
         if let upcoming = timed.first(where: { $0.start > now }) {
             parts.append("\(parts.isEmpty ? "Lo próximo" : "Después") es «\(upcoming.title)», \(when(upcoming, now: now, calendar: calendar)).")
         }
-        return parts.isEmpty ? "No tienes nada con hora en los próximos 60 días." : parts.joined(separator: " ")
+        return parts.isEmpty ? "No tienes nada con hora en los próximos 60 días." + suffix(emptyNote) : parts.joined(separator: " ")
     }
 
     static func tasks(
@@ -258,6 +269,8 @@ enum SecretaryReply {
         let amount = ProposalNarration.count(senders.count, "mensaje importante", "mensajes importantes")
         return "Tienes \(amount):\n" + list(senders) + "\nEl contenido está en la bandeja." + held
     }
+
+    private static func suffix(_ note: String) -> String { note.isEmpty ? "" : " " + note }
 
     private static func list(_ lines: [String]) -> String {
         lines.map { "• " + $0 }.joined(separator: "\n")

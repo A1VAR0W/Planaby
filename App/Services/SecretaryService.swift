@@ -5,14 +5,25 @@ import SwiftData
 /// y los calendarios externos del plan actual.
 @MainActor
 enum SecretaryService {
-    static func answer(_ question: SecretaryQuestion, context: ModelContext, now: Date = .now) -> String {
+    /// Si el plan actual no lee calendarios externos, lo que se añade cuando no hay nada.
+    static var emptyNote: String {
+        let mode = ModeController.shared.mode
+        return ExternalCalendars.shared.reads(mode) ? "" : SecretaryReply.onlyPlanaby(mode)
+    }
+
+    static func answer(
+        _ question: SecretaryQuestion, context: ModelContext, emptyNote: String, now: Date = .now
+    ) -> String {
         switch question {
         case .agenda(let interval, let label):
-            return SecretaryReply.agenda(agenda(in: interval, context: context), in: interval, label: label, now: now)
+            return SecretaryReply.agenda(
+                agenda(in: interval, context: context), in: interval, label: label, emptyNote: emptyNote, now: now
+            )
         case .next(let words, let eventsOnly):
             let range = DateInterval(start: now, duration: 60 * 24 * 3600)
             return SecretaryReply.next(
-                words, items: agenda(in: range, context: context), tasks: tasks(context: context), eventsOnly: eventsOnly, now: now
+                words, items: agenda(in: range, context: context), tasks: tasks(context: context), eventsOnly: eventsOnly,
+                emptyNote: emptyNote, now: now
             )
         case .tasks(let interval, let label):
             return SecretaryReply.tasks(tasks(context: context), in: interval, label: label, now: now)
@@ -21,7 +32,9 @@ enum SecretaryService {
         case .briefing:
             guard let today = Calendar.current.dateInterval(of: .day, for: now) else { return SecretaryReply.unsupported }
             return [
-                SecretaryReply.agenda(agenda(in: today, context: context), in: today, label: "Hoy", now: now),
+                SecretaryReply.agenda(
+                    agenda(in: today, context: context), in: today, label: "Hoy", emptyNote: emptyNote, now: now
+                ),
                 SecretaryReply.tasks(tasks(context: context), in: today, label: "Hoy", now: now),
                 messages(),
             ].joined(separator: "\n")

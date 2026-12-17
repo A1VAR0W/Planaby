@@ -43,7 +43,13 @@ jobs:
             deriveddata-
 
       - name: Install tools
-        run: brew install xcodegen ldid
+        # El Mac de GitHub trae un openssl@1.1 enlazado que choca con el openssl@3 que pide ldid.
+        run: |
+          brew install xcodegen ldid || {
+            brew unlink openssl@1.1 || true
+            brew link --overwrite openssl@3
+            brew install xcodegen ldid
+          }
 
       - name: Generate Xcode project
         run: |
@@ -63,7 +69,7 @@ jobs:
             COMPILER_INDEX_STORE_ENABLE=NO \
             SWIFT_ENABLE_COMPILE_CACHE=YES \
             CLANG_ENABLE_COMPILE_CACHE=YES \
-            MARKETING_VERSION=1.2.${{ github.run_number }} \
+            MARKETING_VERSION=2.0.${{ github.run_number }} \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             CODE_SIGNING_ALLOWED=NO
 
@@ -95,7 +101,7 @@ jobs:
       - name: Write build metadata
         run: |
           jq -n \
-            --arg version "1.2.${{ github.run_number }}" \
+            --arg version "2.0.${{ github.run_number }}" \
             --argjson build ${{ github.run_number }} \
             --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg notes "$(git log -1 --pretty=%s)" \
@@ -119,6 +125,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Solo EventStoreWriter guarda o borra en el Calendario de iOS (la copia de la 1.2 se va en la fase 2).
+      - name: Calendar write gate
+        run: |
+          if grep -rnE '\.(save|remove)\([^)]*span:' App Shared | grep -vE 'EventStoreWriter\.swift|CalendarMirror\.swift'; then
+            echo "::error::Solo EventStoreWriter puede escribir en el calendario"
+            exit 1
+          fi
+
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
@@ -135,6 +149,71 @@ jobs:
           echo "Simulador: $UDID"
           xcodebuild test -project Planaby.xcodeproj -scheme PlanabyTests -destination "id=$UDID" CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || { grep -E "✘|recorded an issue|Expectation failed|error:" test.log | head -80; tail -30 test.log; exit 1; }
           grep -E "Test run with|✘|passed after|failed after" test.log || tail -40 test.log
+
+  # Capturas del simulador de cada pestaña en vertical y en horizontal, para revisar el diseño sin
+  # iPhone. Nunca frena la publicación: si falla, solo faltan las capturas.
+  screenshots:
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    # Desde cero, el simulador compila MLX (Qwen) entero: unos 50 min en Intel. Con la caché, mucho menos.
+    timeout-minutes: 90
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore simulator build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: SimData
+          key: simdata-${{ github.run_id }}
+          restore-keys: |
+            simdata-
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build, launch and capture
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          xcrun simctl boot "$UDID" || true
+          xcodebuild build -project Planaby.xcodeproj -scheme Planaby -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath SimData -quiet \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO
+          APP=$(find SimData/Build/Products -maxdepth 2 -name Planaby.app -path '*iphonesimulator*' | head -1)
+          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+          mkdir -p shots
+          # Pestañas que entiende `-screenshot` (ScreenshotMode en RootView.swift).
+          for route in today calendar plan focus stats settings; do
+            for orientation in portrait landscape; do
+              xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
+              xcrun simctl launch "$UDID" "$BUNDLE" -screenshot "$route" "$orientation"
+              # El simulador de CI a veces tarda en dibujar la primera pantalla.
+              sleep 15
+              xcrun simctl io "$UDID" screenshot "shots/$route-$orientation.png"
+            done
+          done
+
+      # También si se corta por tiempo: la próxima vez sigue donde se quedó.
+      - name: Save simulator build cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: SimData
+          key: simdata-${{ github.run_id }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Planaby-capturas
+          path: shots
+          if-no-files-found: error
 
   # La versión de uso diario solo sale si los tests pasan y el IPA se ha generado.
   publish:

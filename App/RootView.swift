@@ -1,8 +1,32 @@
 import SwiftUI
 
-/// Pestañas principales.
-enum AppTab: Hashable {
-    case focus, plan, stats, settings
+/// Pestañas: Hoy, Calendario, Tareas (`plan`) y Enfoque. Progreso y Ajustes se abren encima,
+/// desde el avatar de Hoy o desde Enfoque.
+enum AppTab: String, Hashable, Identifiable {
+    case today, calendar, plan, focus, stats, settings
+
+    var id: Self { self }
+    var isSheet: Bool { self == .stats || self == .settings }
+
+    static let tabs: [(tab: AppTab, title: String, symbol: String)] = [
+        (.today, "Hoy", "sun.max.fill"), (.calendar, "Calendario", "calendar"),
+        (.plan, "Tareas", "checklist"), (.focus, "Enfoque", "timer"),
+    ]
+}
+
+/// Capturas de CI: `-screenshot <pestaña> landscape|portrait` abre esa pestaña, sin «Sobre ti»,
+/// en esa orientación (simctl no sabe girar el simulador).
+enum ScreenshotMode {
+    private static let arguments = ProcessInfo.processInfo.arguments
+
+    static let tab: AppTab? = arguments.firstIndex(of: "-screenshot")
+        .flatMap { arguments.indices.contains($0 + 1) ? AppTab(rawValue: arguments[$0 + 1]) : nil }
+
+    @MainActor static func applyOrientation() {
+        guard tab != nil, arguments.contains("landscape"),
+              let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+    }
 }
 
 private struct OpenTabKey: EnvironmentKey {
@@ -25,7 +49,9 @@ struct SectionsMenu: View {
 
     var body: some View {
         Menu {
-            Button("Plan", systemImage: "calendar") { openTab(.plan) }
+            Button("Hoy", systemImage: "sun.max.fill") { openTab(.today) }
+            Button("Calendario", systemImage: "calendar") { openTab(.calendar) }
+            Button("Tareas", systemImage: "checklist") { openTab(.plan) }
             Button("Progreso", systemImage: "chart.bar.fill") { openTab(.stats) }
             Button("Ajustes", systemImage: "gearshape.fill") { openTab(.settings) }
         } label: {
@@ -38,7 +64,7 @@ struct SectionsMenu: View {
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
         .accessibilityLabel("Ir a otra sección")
-        .accessibilityHint("Plan, Progreso o Ajustes. La sesión sigue en marcha.")
+        .accessibilityHint("Hoy, Calendario, Tareas, Progreso o Ajustes. La sesión sigue en marcha.")
     }
 }
 
@@ -47,8 +73,10 @@ struct RootView: View {
     @Environment(PlanInbox.self) private var inbox
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.scenePhase) private var scenePhase
-    @State private var tab: AppTab = .focus
-    @State private var showsInterview = PersonalProfile.shared.shouldOfferInterview
+    @State private var tab: AppTab = ScreenshotMode.tab.flatMap { $0.isSheet ? nil : $0 } ?? .today
+    /// Progreso o Ajustes, abiertos encima de la pestaña.
+    @State private var section: AppTab?
+    @State private var showsInterview = ScreenshotMode.tab == nil && PersonalProfile.shared.shouldOfferInterview
     @State private var friction = FrictionGuard.shared
     @State private var leaveGuard = LeaveGuard.shared
     @State private var transition: FocusTimer.AutomaticTransition?
@@ -69,32 +97,44 @@ struct RootView: View {
                 DeskView()
                     .statusBarHidden()
                     .persistentSystemOverlays(.hidden)
-                    .environment(\.openTab) { tab = $0 }
+                    .environment(\.openTab) { show($0) }
             } else {
-                TabView(selection: $tab) {
-                    Tab("Enfoque", systemImage: "timer", value: AppTab.focus) {
-                        NavigationStack {
-                            FocusView()
+                // La barra lateral va al lado de las pestañas, no encima: así nada queda tapado.
+                HStack(spacing: 0) {
+                    if verticalSizeClass == .compact { ShellRail(tab: $tab) }
+                    TabView(selection: $tab) {
+                        Tab("Hoy", systemImage: "sun.max.fill", value: AppTab.today) {
+                            NavigationStack { TodayView() }.modifier(ShellChrome())
+                        }
+                        Tab("Calendario", systemImage: "calendar", value: AppTab.calendar) {
+                            NavigationStack { CalendarScreen() }.modifier(ShellChrome())
+                        }
+                        Tab("Tareas", systemImage: "checklist", value: AppTab.plan) {
+                            NavigationStack { PlanView() }.modifier(ShellChrome())
+                        }
+                        Tab("Enfoque", systemImage: "timer", value: AppTab.focus) {
+                            NavigationStack { FocusView() }.modifier(ShellChrome())
                         }
                     }
-                    Tab("Plan", systemImage: "calendar", value: AppTab.plan) {
-                        NavigationStack {
-                            PlanView()
-                        }
-                    }
-                    Tab("Progreso", systemImage: "chart.bar.fill", value: AppTab.stats) {
-                        NavigationStack {
-                            StatsView(onStartFocus: { tab = .focus })
-                        }
-                    }
-                    Tab("Ajustes", systemImage: "gearshape.fill", value: AppTab.settings) {
-                        NavigationStack {
-                            SettingsView()
-                        }
+                    .tabBarMinimizeBehavior(.onScrollDown)
+                }
+                .environment(\.openTab) { show($0) }
+            }
+        }
+        .sheet(item: $section) { section in
+            NavigationStack {
+                Group {
+                    if section == .stats {
+                        StatsView(onStartFocus: { self.section = nil; tab = .focus })
+                    } else {
+                        SettingsView()
                     }
                 }
-                .tabBarMinimizeBehavior(.onScrollDown)
-                .environment(\.openTab) { tab = $0 }
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Listo") { self.section = nil }
+                    }
+                }
             }
         }
         // «Sobre ti» se ofrece una vez, también a quien ya hizo el test de ritmo.
@@ -212,6 +252,9 @@ struct RootView: View {
             if phase == .active { capture.consumePendingRequest() }
         }
         .task {
+            ScreenshotMode.applyOrientation()
+            // Una hoja pedida antes de que haya ventana no se abre: va con la misma espera que el menú.
+            if let screen = ScreenshotMode.tab, screen.isSheet { show(screen) }
             PlanabyStore.backfillIdentifiers()
             capture.consumePendingRequest()
         }
@@ -231,11 +274,65 @@ struct RootView: View {
     private enum SheetKind { case comms, captures, composer }
 
     /// Hay otra hoja a la vista o esperando: nunca se abren dos a la vez.
+    /// Progreso y Ajustes van encima; si se piden desde otra hoja, se espera a que se cierre.
+    private func show(_ destination: AppTab) {
+        guard destination.isSheet else {
+            tab = destination
+            return
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            section = destination
+        }
+    }
+
     private func otherSheet(except kind: SheetKind) -> Bool {
         if leaveGuard.returned != nil || showsStuck || friction.request != nil { return true }
         if kind != .comms, comms.inboxRequested { return true }
         if kind != .captures, capture.inboxRequested { return true }
         if kind != .composer, capture.composer != nil, !isDesk { return true }
         return false
+    }
+}
+
+/// En horizontal, la barra de pestañas se esconde: manda `ShellRail`.
+private struct ShellChrome: ViewModifier {
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    func body(content: Content) -> some View {
+        content.toolbarVisibility(verticalSizeClass == .compact ? .hidden : .automatic, for: .tabBar)
+    }
+}
+
+/// Las pestañas en una barra lateral, más cómoda con el iPhone tumbado.
+private struct ShellRail: View {
+    @Binding var tab: AppTab
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: Space.s) {
+            ForEach(AppTab.tabs.indices, id: \.self) { index in
+                let entry = AppTab.tabs[index]
+                let isOn = tab == entry.tab
+                Button {
+                    withAnimation(Motion.adaptive(Motion.quick, reduceMotion: reduceMotion)) { tab = entry.tab }
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: entry.symbol).font(.system(size: 18, weight: .semibold))
+                        Text(entry.title).font(.system(size: 10, weight: .medium))
+                    }
+                    .frame(width: 64, height: 52)
+                    .foregroundStyle(isOn ? Theme.orange : Theme.secondaryText)
+                    .background(isOn ? Theme.orange.opacity(0.14) : .clear, in: .rect(cornerRadius: 14))
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(entry.title)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+        .frame(maxHeight: .infinity)
+        .padding(.horizontal, Space.xs)
+        .background(Color.black)
     }
 }

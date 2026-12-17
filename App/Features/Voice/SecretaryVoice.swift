@@ -197,8 +197,8 @@ struct SecretaryPanel: View {
                 .lineLimit(4)
                 // Al dictar mucho, se ve lo último que se ha dicho.
                 .truncationMode(.head)
-                .contentTransition(.opacity)
                 .frame(maxWidth: .infinity, minHeight: 32)
+                .modifier(InstantText())
                 .accessibilityAddTraits(.updatesFrequently)
 
             HStack {
@@ -220,6 +220,7 @@ struct SecretaryPanel: View {
                 .foregroundStyle(Theme.secondaryText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .modifier(InstantText())
         }
         .padding(.horizontal, Space.l)
         .padding(.vertical, Space.m)
@@ -241,6 +242,15 @@ struct SecretaryPanel: View {
         .buttonStyle(.pressable)
         .background(Theme.surface, in: .circle)
         .accessibilityLabel(label)
+    }
+}
+
+/// Cambia de texto de golpe: fundidos, el anterior y el nuevo se montan y no se lee ninguno.
+private struct InstantText: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .contentTransition(.identity)
+            .transaction { $0.animation = nil }
     }
 }
 
