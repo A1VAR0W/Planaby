@@ -11,7 +11,7 @@ struct SpacesView: View {
         let _ = external.revision
         List {
             Section {
-                ForEach(spaces.set.spaces) { space in
+                ForEach(spaces.spaceSet.spaces) { space in
                     NavigationLink(value: space.id) {
                         HStack(spacing: Space.m) {
                             Circle().fill(Color(hex: space.colorHex)).frame(width: 12, height: 12)
@@ -25,10 +25,10 @@ struct SpacesView: View {
                     }
                 }
                 .onDelete { offsets in
-                    for index in offsets { spaces.remove(spaces.set.spaces[index].id) }
+                    for index in offsets { spaces.remove(spaces.spaceSet.spaces[index].id) }
                 }
                 Button("Añadir espacio", systemImage: "plus") {
-                    let used = Set(spaces.set.spaces.map(\.colorHex))
+                    let used = Set(spaces.spaceSet.spaces.map(\.colorHex))
                     spaces.add(CalendarSpace(
                         name: "Nuevo espacio",
                         colorHex: CalendarSpace.palette.first { !used.contains($0) } ?? CalendarSpace.palette[0],
@@ -65,7 +65,7 @@ private struct SpaceEditor: View {
 
     private var space: Binding<CalendarSpace> {
         Binding(
-            get: { spaces.set.spaces.first { $0.id == id } ?? CalendarSpace(id: id, name: "", colorHex: CalendarSpace.palette[0], mode: .personal) },
+            get: { spaces.spaceSet.spaces.first { $0.id == id } ?? CalendarSpace(id: id, name: "", colorHex: CalendarSpace.palette[0], mode: .personal) },
             set: { spaces.update($0) }
         )
     }

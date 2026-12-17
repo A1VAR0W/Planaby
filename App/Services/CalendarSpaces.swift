@@ -10,7 +10,7 @@ import SwiftData
 final class CalendarSpaces {
     static let shared = CalendarSpaces()
 
-    private(set) var set: SpaceSet
+    private(spaceSet) var spaceSet: SpaceSet
     /// Lo que se ve en Calendario: General o un espacio.
     var filter: SpaceFilter {
         didSet {
@@ -29,11 +29,11 @@ final class CalendarSpaces {
     private static let homeKey = "calendarSpacesAdoptedHome"
 
     private init() {
-        set = UserDefaults.standard.data(forKey: Self.key)
+        spaceSet = UserDefaults.standard.data(forKey: Self.key)
             .flatMap { try? JSONDecoder().decode(SpaceSet.self, from: $0) } ?? SpaceSet(spaces: [])
         filter = UserDefaults.standard.string(forKey: Self.filterKey)
             .flatMap(UUID.init(uuidString:)).map(SpaceFilter.space) ?? .general
-        if case .space(let id) = filter, !set.spaces.contains(where: { $0.id == id }) { filter = .general }
+        if case .space(let id) = filter, !spaceSet.spaces.contains(where: { $0.id == id }) { filter = .general }
     }
 
     var store: EKEventStore { external.store }
@@ -41,8 +41,8 @@ final class CalendarSpaces {
     /// La primera vez, los planes de la 1.2 pasan a ser espacios con los mismos calendarios. Con
     /// permiso, el primer espacio sin casa guarda en el calendario por defecto del iPhone.
     func prepare() {
-        if set.spaces.isEmpty {
-            set = SpaceSet.legacy(
+        if spaceSet.spaces.isEmpty {
+            spaceSet = SpaceSet.legacy(
                 // Lo elegido en la 1.2 aunque aún no haya permiso para ver esos calendarios.
                 selection: external.selection,
                 subscriptions: external.subscriptions.map { (id: $0.id, mode: $0.mode) },
@@ -53,13 +53,13 @@ final class CalendarSpaces {
         }
         guard external.isAuthorized, !UserDefaults.standard.bool(forKey: Self.homeKey) else { return }
         UserDefaults.standard.set(true, forKey: Self.homeKey)
-        set.readOnlyCalendarIDs.formUnion(companyCalendarIDs)
-        if let index = set.spaces.firstIndex(where: { $0.homeCalendarID == nil }),
+        spaceSet.readOnlyCalendarIDs.formUnion(companyCalendarIDs)
+        if let index = spaceSet.spaces.firstIndex(where: { $0.homeCalendarID == nil }),
            let calendar = store.defaultCalendarForNewEvents,
            homeChoices.contains(where: { $0.calendarIdentifier == calendar.calendarIdentifier }),
-           !set.spaces.contains(where: { $0.homeCalendarID == calendar.calendarIdentifier }) {
-            set.spaces[index].homeCalendarID = calendar.calendarIdentifier
-            set.spaces[index].readCalendarIDs.removeAll { $0 == calendar.calendarIdentifier }
+           !spaceSet.spaces.contains(where: { $0.homeCalendarID == calendar.calendarIdentifier }) {
+            spaceSet.spaces[index].homeCalendarID = calendar.calendarIdentifier
+            spaceSet.spaces[index].readCalendarIDs.removeAll { $0 == calendar.calendarIdentifier }
         }
         save()
     }
@@ -86,7 +86,7 @@ final class CalendarSpaces {
     /// Donde puede vivir un espacio: lo que iOS deja cambiar y no es de la empresa.
     var homeChoices: [EKCalendar] {
         readChoices.filter {
-            $0.allowsContentModifications && !isCompany($0) && !set.readOnlyCalendarIDs.contains($0.calendarIdentifier)
+            $0.allowsContentModifications && !isCompany($0) && !spaceSet.readOnlyCalendarIDs.contains($0.calendarIdentifier)
         }
     }
 
@@ -96,10 +96,10 @@ final class CalendarSpaces {
     /// La puerta de escritura, con el calendario tal y como está ahora.
     func canWrite(_ calendar: EKCalendar?) -> Bool {
         guard let calendar, calendar.allowsContentModifications, !isCompany(calendar) else { return false }
-        return set.canWrite(to: calendar.calendarIdentifier, modifiable: [calendar.calendarIdentifier])
+        return spaceSet.canWrite(to: calendar.calendarIdentifier, modifiable: [calendar.calendarIdentifier])
     }
 
-    var writableSpaces: [CalendarSpace] { set.writableSpaces(modifiable: modifiable) }
+    var writableSpaces: [CalendarSpace] { spaceSet.writableSpaces(modifiable: modifiable) }
 
     func calendarTitle(_ id: String?) -> String? {
         guard let id else { return nil }
@@ -112,39 +112,39 @@ final class CalendarSpaces {
     // MARK: - Editar espacios
 
     func add(_ space: CalendarSpace) {
-        set.spaces.append(space)
+        spaceSet.spaces.append(space)
         commit()
     }
 
     func update(_ space: CalendarSpace) {
-        guard let index = set.spaces.firstIndex(where: { $0.id == space.id }) else { return }
+        guard let index = spaceSet.spaces.firstIndex(where: { $0.id == space.id }) else { return }
         var space = space
         if let home = space.homeCalendarID {
             space.readCalendarIDs.removeAll { $0 == home }
             // Un calendario es la casa de un solo espacio: así nada se guarda en dos sitios.
-            for other in set.spaces.indices where other != index && set.spaces[other].homeCalendarID == home {
-                set.spaces[other].homeCalendarID = nil
+            for other in spaceSet.spaces.indices where other != index && spaceSet.spaces[other].homeCalendarID == home {
+                spaceSet.spaces[other].homeCalendarID = nil
             }
         }
-        set.spaces[index] = space
+        spaceSet.spaces[index] = space
         commit()
     }
 
     func remove(_ id: UUID) {
-        set.spaces.removeAll { $0.id == id }
+        spaceSet.spaces.removeAll { $0.id == id }
         if filter == .space(id) { filter = .general }
         commit()
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(set) { UserDefaults.standard.set(data, forKey: Self.key) }
+        if let data = try? JSONEncoder().encode(spaceSet) { UserDefaults.standard.set(data, forKey: Self.key) }
     }
 
     /// Guarda y deja al planificador y a la secretaria de la 1.2 leyendo los mismos calendarios.
     private func commit() {
         save()
         var selection: [String: PlanMode] = [:]
-        for space in set.spaces {
+        for space in spaceSet.spaces {
             for id in space.calendarIDs where !id.hasPrefix("ics:") && selection[id] == nil { selection[id] = space.mode }
         }
         external.replaceSelection(selection)
@@ -155,7 +155,7 @@ final class CalendarSpaces {
     /// Todo lo que se ve en un intervalo, sin repetidos. Los eventos de la 1.2 se ven para leer.
     func items(in interval: DateInterval, legacy: [CalendarEvent], filter: SpaceFilter? = nil) -> [CalendarItem] {
         let filter = filter ?? self.filter
-        let wanted = set.calendarIDs(for: filter)
+        let wanted = spaceSet.calendarIDs(for: filter)
         var result: [CalendarItem] = []
 
         let calendars = readChoices.filter { wanted.contains($0.calendarIdentifier) }
@@ -165,20 +165,20 @@ final class CalendarSpaces {
             for event in store.events(matching: predicate) {
                 guard let calendar = event.calendar else { continue }
                 let id = calendar.calendarIdentifier
-                let space = set.space(showing: id)
+                let space = spaceSet.space(showing: id)
                 result.append(CalendarItem(
                     id: "\(event.calendarItemIdentifier)-\(event.startDate.timeIntervalSinceReferenceDate)",
                     title: event.title ?? "Sin título", start: event.startDate, end: event.endDate,
                     isAllDay: event.isAllDay, colorHex: space?.colorHex ?? "#A39C94", spaceName: space?.name ?? "",
                     calendarTitle: calendar.title, isRoutine: event.hasRecurrenceRules,
-                    isEditable: set.canWrite(to: id, modifiable: writable),
+                    isEditable: spaceSet.canWrite(to: id, modifiable: writable),
                     source: .eventKit(eventID: event.eventIdentifier ?? event.calendarItemIdentifier, occurrence: event.startDate)
                 ))
             }
         }
 
         for subscription in external.subscriptions where wanted.contains(SpaceSet.icsID(subscription.id)) {
-            let space = set.space(showing: SpaceSet.icsID(subscription.id))
+            let space = spaceSet.space(showing: SpaceSet.icsID(subscription.id))
             for occurrence in external.occurrences(of: subscription.id, in: interval) {
                 result.append(CalendarItem(
                     id: "\(subscription.id)-\(occurrence.uid)-\(occurrence.start.timeIntervalSinceReferenceDate)",
@@ -191,7 +191,7 @@ final class CalendarSpaces {
 
         for event in legacy {
             // Cada plan de la 1.2 se ve en el primer espacio de ese plan.
-            guard let space = set.spaces.first(where: { $0.mode == event.mode }) ?? set.spaces.first else { continue }
+            guard let space = spaceSet.spaces.first(where: { $0.mode == event.mode }) ?? spaceSet.spaces.first else { continue }
             if case .space(let id) = filter, id != space.id { continue }
             for occurrence in event.occurrences(in: interval) {
                 result.append(CalendarItem(

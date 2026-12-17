@@ -139,7 +139,7 @@ struct CalendarScreen: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: Space.s) {
                         chip("General", color: .white, filter: .general)
-                        ForEach(spaces.set.spaces) { space in
+                        ForEach(spaces.spaceSet.spaces) { space in
                             chip(space.name, color: Color(hex: space.colorHex), filter: .space(space.id))
                         }
                         Button { showsSpaces = true } label: {
