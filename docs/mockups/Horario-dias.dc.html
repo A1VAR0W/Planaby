@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Tu horario de trabajo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+button{font-family:inherit;cursor:pointer}
+h2{margin:18px 2px 8px;font-size:13px;font-weight:600;color:#A39C94}
+.list{border-radius:18px;background:#1E1A17;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;border-bottom:1px solid rgba(255,255,255,.06);font-size:15px}
+.row:last-child{border-bottom:0}
+.d{width:30px;height:30px;flex:none;border-radius:15px;display:grid;place-items:center;font-size:13px;font-weight:700;background:rgba(255,255,255,.08);color:#F5F1EC}
+.h{flex:1;font-variant-numeric:tabular-nums}
+.off{color:#8A837C}
+.place{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;color:#A39C94}
+.office{color:#5AA9FF}
+.diff{background:#FF7A1A;color:#000}
+.chev{color:#8A837C}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#141210;color:#F5F1EC;font-family:Inter,-apple-system,system-ui,sans-serif;position:relative;overflow:hidden;padding:56px 20px 30px">
+<header style="display:flex;align-items:center;justify-content:space-between">
+<button style="min-height:44px;border:0;background:none;color:#FF7A1A;font-size:17px">‹ Trabajo</button>
+<p style="margin:0;font-size:17px;font-weight:600">Tu horario</p>
+<span style="width:80px"></span>
+</header>
+
+<!-- Resumen en una frase: se lee de un vistazo -->
+<div style="margin-top:10px;padding:14px 16px;border-radius:18px;background:#2A231E">
+<p style="margin:0;font-size:16px;font-weight:600;line-height:1.35">De lunes a jueves de 9:00 a 17:00, el viernes hasta las 15:00. Los martes, en la oficina.</p>
+<p style="margin:6px 0 0;font-size:13px;color:#A39C94">Esta semana: el jueves 24 libre.</p>
+</div>
+
+<h2>Tu semana</h2>
+<div class="list" role="list">
+<div role="listitem" class="row"><span class="d">L</span><span class="h">9:00–17:00</span><span class="place">⌂ Casa</span><span class="chev">›</span></div>
+<div role="listitem" class="row"><span class="d" style="background:rgba(90,169,255,.18);color:#5AA9FF">M</span><span class="h">9:00–17:00</span><span class="place office">▦ Oficina · 40 min</span><span class="chev">›</span></div>
+<div role="listitem" class="row"><span class="d">X</span><span class="h">9:00–17:00</span><span class="place">⌂ Casa</span><span class="chev">›</span></div>
+<div role="listitem" class="row"><span class="d">J</span><span class="h">9:00–17:00</span><span class="place">⌂ Casa</span><span class="chev">›</span></div>
+<div role="listitem" class="row"><span class="d diff">V</span><span class="h">8:00–15:00</span><span class="place">⌂ Casa</span><span class="chev">›</span></div>
+<div role="listitem" class="row"><span class="d">S</span><span class="h off">Libre</span><span class="chev">›</span></div>
+<div role="listitem" class="row"><span class="d">D</span><span class="h off">Libre</span><span class="chev">›</span></div>
+</div>
+
+<h2>Días sueltos</h2>
+<div class="list" role="list">
+<div role="listitem" class="row"><span class="h">Jue 24 dic</span><span class="off">Libre</span><span class="chev">›</span></div>
+<div role="listitem" class="row"><span class="h">Mar 29 dic</span><span class="place">⌂ En casa</span><span class="chev">›</span></div>
+<div role="listitem" class="row"><span style="color:#FF7A1A;font-weight:600">+ Cambiar un día o unas vacaciones</span></div>
+</div>
+
+<p style="margin:14px 2px 0;font-size:13px;line-height:1.45;color:#A39C94">Los bloques de tus tareas de Trabajo solo van en estas horas. Los días de oficina Planaby guarda el trayecto y por la mañana te dice a qué hora salir.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

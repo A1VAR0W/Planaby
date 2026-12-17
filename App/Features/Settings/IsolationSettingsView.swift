@@ -10,7 +10,6 @@ struct IsolationSettingsView: View {
     @AppStorage(LeaveGuard.Keys.strict) private var leaveStrict = false
     @AppStorage(FrictionGuard.Keys.lastTrigger) private var lastTrigger: Double = 0
     @AppStorage(FrictionGuard.Keys.apps) private var avoided = ""
-    @State private var comms = CommsCenter.shared
     @State private var notifications: UNAuthorizationStatus?
 
     private var isolation: IsolationController { .shared }
@@ -35,11 +34,6 @@ struct IsolationSettingsView: View {
                     MyAppsView()
                 } label: {
                     Label("Mis apps", systemImage: "square.grid.2x2")
-                }
-                NavigationLink {
-                    MessageSettingsView()
-                } label: {
-                    Label("Filtro de mensajes", systemImage: "tray.full")
                 }
             } footer: {
                 Text(missingText)
@@ -72,11 +66,6 @@ struct IsolationSettingsView: View {
                 }
             } else {
                 step("Avisos de Planaby", "bell", notificationText)
-            }
-            NavigationLink {
-                NotificationSetupView()
-            } label: {
-                step("Recoger notificaciones (opcional, iOS 27)", "bell.badge", checked("Pruébalo", IntentLog.last(.filter)?.date))
             }
             GuideLink(guide: .block)
         } header: {
@@ -152,15 +141,9 @@ struct IsolationSettingsView: View {
     }
 
     private var missingText: String {
-        let count = AppChoices.missingAutomations(
-            settings: comms.settings, avoided: avoided,
-            hasMessageSignal: { AppSignals.last(.message, app: $0.rawValue) != nil }, hasOpenSignal: lastTrigger > 0
-        )
-        let pending = switch count {
-        case 0: "No falta la señal de ninguna automatización."
-        case 1: "Queda como mucho 1 automatización de Atajos por crear o probar."
-        default: "Quedan como mucho \(count) automatizaciones de Atajos por crear o probar (menos si una incluye varias apps)."
-        }
-        return pending + " Cuenta las apps con mensajes de Trabajo o Excepción y las que evitas. El correo por IMAP no necesita Atajos."
+        // Solo «Evitar» necesita una automatización de Atajos.
+        avoided.isEmpty || lastTrigger > 0
+            ? "No falta la señal de ninguna automatización."
+            : "Falta probar la automatización de Atajos de las apps que evitas."
     }
 }

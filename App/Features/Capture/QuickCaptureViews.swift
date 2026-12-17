@@ -210,10 +210,10 @@ struct QuickCapturePanel: View {
 
             Menu {
                 Picker("Duración", selection: details.minutes) {
-                    ForEach(CaptureDetails.durations, id: \.self) { Text("\($0) min").tag($0) }
+                    ForEach(CaptureDetails.durations, id: \.self) { Text(FocusStats.format(TimeInterval($0 * 60))).tag($0) }
                 }
             } label: {
-                chip("\(details.wrappedValue.minutes) min", systemImage: "clock")
+                chip(FocusStats.format(TimeInterval(details.wrappedValue.minutes * 60)), systemImage: "clock")
             }
             .accessibilityLabel("Duración: \(details.wrappedValue.minutes) minutos")
 
@@ -459,12 +459,11 @@ struct CaptureToastOverlay: ViewModifier {
 struct CaptureBreakStrip: View {
     let sessionStart: Date
     @State private var center = CaptureCenter.shared
-    @State private var comms = CommsCenter.shared
 
     var body: some View {
         let _ = center.revision
         let captures = center.toSummarize(sessionStart: sessionStart)
-        if !captures.isEmpty, !comms.phaseCardVisible {
+        if !captures.isEmpty, !center.phaseCardVisible {
             CaptureSummaryCard(
                 eyebrow: "Mientras te concentrabas…",
                 title: CaptureRules.summary(count: captures.count),

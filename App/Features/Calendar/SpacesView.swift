@@ -1,4 +1,5 @@
 import EventKit
+import SwiftData
 import SwiftUI
 
 /// Los espacios: dónde guarda cada uno y qué más ve.
@@ -17,9 +18,11 @@ struct SpacesView: View {
                             Circle().fill(Color(hex: space.colorHex)).frame(width: 12, height: 12)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(space.name).font(.headline)
-                                Text(spaces.calendarTitle(space.homeCalendarID).map { "Guarda en «\($0)»" } ?? "Sin calendario donde guardar")
+                                Text(space.keepsInPlanaby
+                                     ? "Guarda solo en Planaby"
+                                     : spaces.calendarTitle(space.homeCalendarID).map { "Guarda en «\($0)»" } ?? "Su calendario no se puede usar")
                                     .font(.footnote)
-                                    .foregroundStyle(space.homeCalendarID == nil ? Theme.orange : Theme.secondaryText)
+                                    .foregroundStyle(Theme.secondaryText)
                             }
                         }
                     }
@@ -92,19 +95,31 @@ private struct SpaceEditor: View {
                     get: { space.wrappedValue.mode == .work },
                     set: { space.wrappedValue.mode = $0 ? .work : .personal }
                 ))
+                NavigationLink {
+                    ModeScheduleView(mode: space.wrappedValue.mode)
+                } label: {
+                    LabeledContent("Tu horario") {
+                        Text(ModeController.shared.availability(for: space.wrappedValue.mode).summary()).lineLimit(1)
+                    }
+                }
             } footer: {
-                Text("Los espacios de trabajo siguen el modo Trabajo de Concentración y los avisos.")
+                Text("Los espacios de trabajo siguen el modo Trabajo de Concentración y los avisos. Su horario lo comparten todos los espacios de trabajo.")
             }
 
             Section {
                 Picker("Se guarda en", selection: space.homeCalendarID) {
-                    Text("Ninguno").tag(String?.none)
+                    Text("Solo en Planaby").tag(String?.none)
                     ForEach(spaces.homeChoices, id: \.calendarIdentifier) { calendar in
                         Text(label(calendar)).tag(Optional(calendar.calendarIdentifier))
                     }
                 }
+                if space.wrappedValue.homeCalendarID == nil, external.isAuthorized {
+                    CreateSpaceCalendarButton(space: space.wrappedValue)
+                }
             } footer: {
-                Text("iCloud o Google. Lo que crees en este espacio va a ese calendario y se ve en el Calendario del iPhone.")
+                Text(space.wrappedValue.keepsInPlanaby
+                     ? "Lo que crees aquí (eventos, rutinas y bloques de tus tareas) se queda en Planaby: no sale en el Calendario del iPhone ni en Google, y sus avisos te los da Planaby. Lo de «También se ve» se sigue leyendo."
+                     : "Lo que crees en este espacio va a ese calendario (iCloud o Google) y se ve también en el Calendario del iPhone.")
             }
 
             Section("También se ve") {
@@ -142,5 +157,37 @@ private struct SpaceEditor: View {
                 if isCompany { Image(systemName: "lock.fill").font(.caption).foregroundStyle(Theme.secondaryText) }
             }
         }
+    }
+}
+
+/// Crea en el iPhone un calendario con el nombre y el color del espacio y lo deja como su casa.
+struct CreateSpaceCalendarButton: View {
+    let space: CalendarSpace
+    @Environment(\.modelContext) private var context
+    @State private var problem: String?
+
+    var body: some View {
+        Button("Crear calendario «\(title)» en el iPhone", systemImage: "calendar.badge.plus") {
+            do {
+                var updated = space
+                updated.homeCalendarID = try EventStoreWriter.createCalendar(title: title, colorHex: space.colorHex)
+                CalendarSpaces.shared.update(updated)
+                FocusBlockScheduler.run(context: context)
+            } catch {
+                problem = "No se ha podido crear el calendario (\(error.localizedDescription))."
+            }
+        }
+        .foregroundStyle(Theme.orange)
+        .alert("No se ha podido", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("Vale", role: .cancel) {}
+        } message: {
+            Text(problem ?? "")
+        }
+    }
+
+    // «Planaby» se confundiría con el calendario espejo de la 1.2, que la app no enseña.
+    private var title: String {
+        let name = space.name.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty || name == "Planaby" ? "Planaby · espacio" : name
     }
 }

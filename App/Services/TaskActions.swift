@@ -48,13 +48,17 @@ enum TaskActions {
         for block in task.blocks where block.start > now {
             context.delete(block)
         }
+        task.updatedAt = now
         try? context.save()
         ReminderScheduler.shared.reschedule()
+        FocusBlockScheduler.run(context: context, now: now)
     }
 
     static func reopen(_ task: PlanTask, context: ModelContext) {
         task.setDone(false)
+        task.updatedAt = .now
         try? context.save()
+        FocusBlockScheduler.run(context: context)
     }
 
     /// Borra la tarea, sus bloques y los archivos adjuntos.
@@ -63,5 +67,7 @@ enum TaskActions {
         context.delete(task)
         try? context.save()
         ReminderScheduler.shared.reschedule()
+        // Sus bloques del calendario se quitan: ya no tienen tarea.
+        FocusBlockScheduler.run(context: context)
     }
 }

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Semana en vertical</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+a{color:#FF7A1A}a:hover{color:#FF9A4D}
+button{font-family:inherit;cursor:pointer}
+.chip{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid rgba(255,255,255,.12);background:none;color:#A39C94;font-size:13px;font-weight:600;white-space:nowrap}
+.h{position:absolute;left:0;font-size:11px;color:#8A837C;font-variant-numeric:tabular-nums}
+.l{position:absolute;left:34px;right:0;border-top:1px solid rgba(255,255,255,.07)}
+.e{position:absolute;border-radius:8px;padding:4px 5px;box-sizing:border-box;font-size:11px;font-weight:600;line-height:1.2;overflow:hidden}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#000;color:#F5F1EC;font-family:Inter,-apple-system,system-ui,sans-serif;position:relative;overflow:hidden">
+<header style="padding:58px 18px 0;display:flex;align-items:center;gap:10px">
+<h1 style="margin:0;flex:1;font-size:30px;font-weight:700;letter-spacing:-.02em">14–20 dic</h1>
+<button style="min-height:44px;padding:0 14px;border-radius:22px;border:1px solid rgba(255,255,255,.12);background:none;color:#FF7A1A;font-size:15px;font-weight:600">Semana ⌄</button>
+<button aria-label="Nuevo" style="width:44px;height:44px;border-radius:22px;border:0;background:#FF7A1A;color:#000;font-size:26px;line-height:1">+</button>
+</header>
+<div role="tablist" aria-label="Espacio" style="display:flex;gap:8px;padding:12px 18px 0">
+<button role="tab" aria-selected="true" class="chip" style="background:#F5F1EC;color:#000;border-color:#F5F1EC">General</button>
+<button role="tab" class="chip"><span aria-hidden="true" style="color:#FF7A1A">●</span> Personal</button>
+<button role="tab" class="chip"><span aria-hidden="true" style="color:#5AA9FF">●</span> Trabajo</button>
+</div>
+
+<div aria-label="Días" style="display:grid;grid-template-columns:34px repeat(7,minmax(0,1fr));padding:14px 10px 6px;text-align:center">
+<span></span>
+<span><span style="display:block;font-size:11px;font-weight:600;color:#8A837C">L</span><span style="font-size:16px">14</span></span>
+<span><span style="display:block;font-size:11px;font-weight:600;color:#8A837C">M</span><span style="font-size:16px">15</span></span>
+<span><span style="display:block;font-size:11px;font-weight:600;color:#8A837C">X</span><span style="font-size:16px">16</span></span>
+<span aria-current="date"><span style="display:block;font-size:11px;font-weight:600;color:#FF7A1A">J</span><span style="display:inline-flex;width:28px;height:28px;border-radius:14px;background:#FF7A1A;color:#000;font-size:16px;font-weight:700;align-items:center;justify-content:center">17</span></span>
+<span><span style="display:block;font-size:11px;font-weight:600;color:#8A837C">V</span><span style="font-size:16px">18</span></span>
+<span><span style="display:block;font-size:11px;font-weight:600;color:#8A837C">S</span><span style="font-size:16px">19</span></span>
+<span><span style="display:block;font-size:11px;font-weight:600;color:#8A837C">D</span><span style="font-size:16px">20</span></span>
+</div>
+<div style="display:grid;grid-template-columns:34px repeat(7,minmax(0,1fr));gap:2px;padding:0 10px 8px;border-bottom:1px solid rgba(255,255,255,.07)">
+<span style="font-size:9px;color:#8A837C;align-self:center">Día</span>
+<span></span><span></span><span></span><span></span><span></span>
+<span style="grid-column:span 2;border-radius:6px;background:rgba(242,193,78,.2);font-size:10px;font-weight:600;padding:3px 5px;color:#F2C14E;white-space:nowrap;overflow:hidden">Cumple de Ana</span>
+</div>
+
+<div style="position:absolute;left:10px;right:10px;top:262px;bottom:124px;overflow:hidden">
+<div class="h" style="top:0">12</div><div class="l" style="top:6px"></div>
+<div class="h" style="top:60px">13</div><div class="l" style="top:66px"></div>
+<div class="h" style="top:120px">14</div><div class="l" style="top:126px"></div>
+<div class="h" style="top:180px">15</div><div class="l" style="top:186px"></div>
+<div class="h" style="top:240px">16</div><div class="l" style="top:246px"></div>
+<div class="h" style="top:300px">17</div><div class="l" style="top:306px"></div>
+<div class="h" style="top:360px">18</div><div class="l" style="top:366px"></div>
+<div class="h" style="top:420px">19</div><div class="l" style="top:426px"></div>
+
+<div class="e" style="left:34px;width:calc((100% - 34px)/7 - 2px);top:126px;height:58px;background:rgba(90,169,255,.18);box-shadow:inset 2px 0 0 #5AA9FF;background-image:repeating-linear-gradient(135deg,rgba(90,169,255,.1) 0 5px,transparent 5px 10px)">Equipo</div>
+<div class="e" style="left:calc(34px + (100% - 34px)/7*2);width:calc((100% - 34px)/7 - 2px);top:246px;height:88px;background:rgba(180,140,255,.2);box-shadow:inset 2px 0 0 #B48CFF">Cálculo</div>
+<div class="e" style="left:34px;width:calc((100% - 34px)/7 - 2px);top:366px;height:58px;background:rgba(255,122,26,.2);box-shadow:inset 2px 0 0 #FF7A1A">Gym</div>
+<div class="e" style="left:calc(34px + (100% - 34px)/7*2);width:calc((100% - 34px)/7 - 2px);top:366px;height:58px;background:rgba(255,122,26,.2);box-shadow:inset 2px 0 0 #FF7A1A">Gym</div>
+<div class="e" style="left:calc(34px + (100% - 34px)/7*4);width:calc((100% - 34px)/7 - 2px);top:366px;height:58px;background:rgba(255,122,26,.2);box-shadow:inset 2px 0 0 #FF7A1A">Gym</div>
+<div class="e" style="left:calc(34px + (100% - 34px)/7*5);width:calc((100% - 34px)/7 - 2px);top:126px;height:88px;background:rgba(255,122,26,.2);box-shadow:inset 2px 0 0 #FF7A1A">Comida Marta</div>
+<div class="e" style="left:calc(34px + (100% - 34px)/7*3);width:calc((100% - 34px)/7 - 2px);top:66px;height:44px;background:rgba(90,169,255,.18);box-shadow:inset 2px 0 0 #5AA9FF;background-image:repeating-linear-gradient(135deg,rgba(90,169,255,.1) 0 5px,transparent 5px 10px)">1:1</div>
+
+<div aria-label="Ahora, 13:40" style="position:absolute;left:calc(34px + (100% - 34px)/7*3 - 4px);width:calc((100% - 34px)/7 + 4px);top:106px;height:2px;background:#FF7A1A;box-shadow:0 0 8px #FF7A1A"><span style="position:absolute;left:-3px;top:-4px;width:10px;height:10px;border-radius:5px;background:#FF7A1A"></span></div>
+</div>
+<p style="position:absolute;left:18px;right:18px;bottom:100px;margin:0;font-size:12px;color:#8A837C">Rayado: solo se lee (Outlook). Eventos de ejemplo.</p>
+
+<nav aria-label="Pestañas" style="position:absolute;left:0;right:0;bottom:0;height:88px;background:rgba(20,18,16,.92);border-top:1px solid rgba(255,255,255,.07);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-top:8px;box-sizing:border-box;font-size:11px;font-weight:600">
+<a href="Main.dc.html" style="display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:#A39C94"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg>Hoy</a>
+<a href="Calendario-vertical.dc.html" aria-current="page" style="display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:#FF7A1A"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4" stroke="currentColor" stroke-width="2"/></svg>Calendario</a>
+<a href="Tareas-vertical.dc.html" style="display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:#A39C94"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg>Tareas</a>
+<a href="Enfoque-vertical.dc.html" style="display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:#A39C94"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>Enfoque</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

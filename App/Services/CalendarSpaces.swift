@@ -27,6 +27,8 @@ final class CalendarSpaces {
     private static let filterKey = "calendarSpaceFilter"
     /// Ya se dio casa al primer espacio con el calendario por defecto del iPhone.
     private static let homeKey = "calendarSpacesAdoptedHome"
+    /// Suscripciones ICS que ya pasaron a un espacio: si luego se quitan de él, no vuelven solas.
+    private static let adoptedSubscriptionsKey = "calendarSpacesAdoptedSubscriptions"
 
     private init() {
         spaceSet = UserDefaults.standard.data(forKey: Self.key)
@@ -51,6 +53,14 @@ final class CalendarSpaces {
             )
             save()
         }
+        // Los del iPhone siempre: `commit()` mantiene la selección igual que los espacios.
+        var chosen = external.selection
+        var adopted = Set(UserDefaults.standard.stringArray(forKey: Self.adoptedSubscriptionsKey) ?? [])
+        for subscription in external.subscriptions where adopted.insert(SpaceSet.icsID(subscription.id)).inserted {
+            chosen[SpaceSet.icsID(subscription.id)] = subscription.mode
+        }
+        UserDefaults.standard.set(adopted.sorted(), forKey: Self.adoptedSubscriptionsKey)
+        if spaceSet.adopt(chosen) { save() }
         guard external.isAuthorized, !UserDefaults.standard.bool(forKey: Self.homeKey) else { return }
         UserDefaults.standard.set(true, forKey: Self.homeKey)
         spaceSet.readOnlyCalendarIDs.formUnion(companyCalendarIDs)
@@ -75,11 +85,12 @@ final class CalendarSpaces {
         return Set(store.calendars(for: .event).filter(isCompany).map(\.calendarIdentifier))
     }
 
-    /// Calendarios del iPhone que se pueden leer, sin cumpleaños ni la copia «Planaby» de la 1.2.
+    /// Calendarios del iPhone que se pueden leer, sin la copia «Planaby» de la 1.2. Los cumpleaños
+    /// se pueden ver; nunca son casa porque iOS no deja escribir en ellos.
     var readChoices: [EKCalendar] {
         guard external.isAuthorized else { return [] }
         return store.calendars(for: .event)
-            .filter { $0.type != .birthday && $0.title != "Planaby" && $0.calendarIdentifier != CalendarMirror.shared.calendarID }
+            .filter { $0.title != "Planaby" && $0.calendarIdentifier != CalendarMirror.shared.calendarID }
             .sorted { ($0.source?.title ?? "", $0.title) < ($1.source?.title ?? "", $1.title) }
     }
 
@@ -103,6 +114,7 @@ final class CalendarSpaces {
 
     func calendarTitle(_ id: String?) -> String? {
         guard let id else { return nil }
+        if SpaceSet.planabySpaceID(id) != nil { return "Planaby" }
         if id.hasPrefix("ics:") {
             return external.subscriptions.first { SpaceSet.icsID($0.id) == id }?.name
         }
@@ -152,7 +164,50 @@ final class CalendarSpaces {
 
     // MARK: - Leer
 
-    /// Todo lo que se ve en un intervalo, sin repetidos. Los eventos de la 1.2 se ven para leer.
+    /// Dónde va lo de un espacio (o del primero de su plan): su calendario del iPhone si se puede
+    /// escribir en él, o Planaby (`planaby-space:<id>`). nil: su calendario ya no se puede usar.
+    func blockCalendarID(spaceID: UUID?, mode: PlanMode) -> String? {
+        guard let space = spaceSet.spaces.first(where: { $0.id == spaceID })
+            ?? spaceSet.spaces.first(where: { $0.mode == mode }) ?? spaceSet.spaces.first else { return nil }
+        guard let id = space.homeCalendarID else { return space.storeID }
+        return spaceSet.canWrite(to: id, modifiable: modifiable) ? id : nil
+    }
+
+    /// El espacio de algo guardado en Planaby: el suyo o, si no tiene, el primero de su plan.
+    func space(of event: CalendarEvent) -> CalendarSpace? {
+        spaceSet.spaces.first { $0.id == event.spaceID }
+            ?? spaceSet.spaces.first { $0.mode == event.mode } ?? spaceSet.spaces.first
+    }
+
+    /// Es de la 1.2 y su espacio guarda en el iPhone: falta pasarlo (los de Planaby ya están en su sitio).
+    func awaitsMigration(_ event: CalendarEvent) -> Bool {
+        space(of: event).map { !$0.keepsInPlanaby } ?? false
+    }
+
+    /// Lo ocupado de verdad en todos los espacios. No cuentan los eventos de todo el día ni los
+    /// marcados como libres (un cumpleaños no ocupa el día), ni `excluding` (los bloques propios).
+    func busyIntervals(in interval: DateInterval, excluding ids: Set<String>, legacy: [CalendarEvent]) -> [DateInterval] {
+        let wanted = spaceSet.calendarIDs(for: .general)
+        var result: [DateInterval] = []
+        let calendars = readChoices.filter { wanted.contains($0.calendarIdentifier) }
+        if !calendars.isEmpty {
+            let predicate = store.predicateForEvents(withStart: interval.start, end: interval.end, calendars: calendars)
+            for event in store.events(matching: predicate)
+            where !event.isAllDay && event.availability != .free && !ids.contains(event.eventIdentifier ?? "") {
+                result.append(DateInterval(start: event.startDate, end: max(event.startDate, event.endDate)))
+            }
+        }
+        for subscription in external.subscriptions where wanted.contains(SpaceSet.icsID(subscription.id)) {
+            for occurrence in external.occurrences(of: subscription.id, in: interval) where !occurrence.isAllDay && occurrence.isBusy {
+                result.append(DateInterval(start: occurrence.start, end: max(occurrence.start, occurrence.end)))
+            }
+        }
+        for event in legacy where !event.isAllDay && !ids.contains(AppEvents.blockID(event)) {
+            result += AppEvents.occurrences(of: event, in: interval)
+        }
+        return result
+    }
+
     func items(in interval: DateInterval, legacy: [CalendarEvent], filter: SpaceFilter? = nil) -> [CalendarItem] {
         let filter = filter ?? self.filter
         let wanted = spaceSet.calendarIDs(for: filter)
@@ -172,7 +227,8 @@ final class CalendarSpaces {
                     isAllDay: event.isAllDay, colorHex: space?.colorHex ?? "#A39C94", spaceName: space?.name ?? "",
                     calendarTitle: calendar.title, isRoutine: event.hasRecurrenceRules,
                     isEditable: spaceSet.canWrite(to: id, modifiable: writable),
-                    source: .eventKit(eventID: event.eventIdentifier ?? event.calendarItemIdentifier, occurrence: event.startDate)
+                    source: .eventKit(eventID: event.eventIdentifier ?? event.calendarItemIdentifier, occurrence: event.startDate),
+                    notes: event.notes ?? ""
                 ))
             }
         }
@@ -190,15 +246,20 @@ final class CalendarSpaces {
         }
 
         for event in legacy {
-            // Cada plan de la 1.2 se ve en el primer espacio de ese plan.
-            guard let space = spaceSet.spaces.first(where: { $0.mode == event.mode }) ?? spaceSet.spaces.first else { continue }
+            // Lo de un espacio de Planaby se edita aquí; lo de la 1.2 de un espacio del iPhone, solo
+            // se lee hasta pasarlo.
+            guard let space = self.space(of: event) else { continue }
             if case .space(let id) = filter, id != space.id { continue }
-            for occurrence in event.occurrences(in: interval) {
+            let inPlanaby = space.keepsInPlanaby && event.uid != nil
+            for occurrence in AppEvents.occurrences(of: event, in: interval) {
                 result.append(CalendarItem(
                     id: "legacy-\(event.persistentModelID.hashValue)-\(occurrence.start.timeIntervalSinceReferenceDate)",
                     title: event.title, start: occurrence.start, end: occurrence.end, isAllDay: event.isAllDay,
-                    colorHex: space.colorHex, spaceName: space.name, calendarTitle: "Planaby 1.2 · sin migrar",
-                    isRoutine: event.recurrence != .none, isEditable: false, source: .legacy
+                    colorHex: space.colorHex, spaceName: space.name,
+                    calendarTitle: inPlanaby ? "Planaby" : "Planaby 1.2 · sin migrar",
+                    isRoutine: event.rule != nil, isEditable: inPlanaby,
+                    source: inPlanaby ? .planaby(uid: event.uid ?? UUID(), occurrence: occurrence.start) : .legacy,
+                    notes: event.notes
                 ))
             }
         }

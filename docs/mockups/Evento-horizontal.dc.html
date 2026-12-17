@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Evento en horizontal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+a{color:#FF7A1A}a:hover{color:#FF9A4D}
+button{font-family:inherit;cursor:pointer}
+.row{display:flex;align-items:center;justify-content:space-between;min-height:40px;border-bottom:1px solid rgba(255,255,255,.07);font-size:15px}
+@keyframes side{from{transform:translateX(40px);opacity:0}}
+.panel{animation:side .4s cubic-bezier(.2,.9,.2,1) both}
+@media (prefers-reduced-motion: reduce){.panel{animation:none}}
+</style>
+</helmet>
+<div style="width:844px;height:390px;box-sizing:border-box;background:#000;color:#F5F1EC;font-family:Inter,-apple-system,system-ui,sans-serif;position:relative;overflow:hidden;display:flex">
+<div aria-hidden="true" style="flex:1;padding:22px 0 0 64px;opacity:.35;position:relative">
+<p style="margin:0;font-size:22px;font-weight:700">14–20 dic</p>
+<div style="position:absolute;left:64px;right:16px;top:70px;display:grid;grid-template-columns:repeat(7,1fr);gap:4px;height:290px">
+<span></span><span></span><span></span><span></span><span></span>
+<span style="position:relative"><span style="position:absolute;left:0;right:0;top:90px;height:70px;border-radius:8px;background:rgba(255,122,26,.35);box-shadow:inset 2px 0 0 #FF7A1A"></span></span>
+<span></span>
+</div>
+</div>
+
+<section class="panel" role="dialog" aria-label="Comida con Marta" style="width:380px;height:100%;box-sizing:border-box;background:#141210;border-left:1px solid rgba(255,255,255,.08);padding:18px 22px 18px;display:flex;flex-direction:column">
+<div style="display:flex;align-items:center;gap:10px">
+<p style="margin:0;flex:1;font-size:13px;font-weight:600;color:#FF9A4D"><span aria-hidden="true">●</span> Personal · iCloud «Casa»</p>
+<button style="min-height:40px;padding:0 14px;border-radius:20px;border:0;background:#FF7A1A;color:#000;font-size:15px;font-weight:600">Editar</button>
+<button aria-label="Cerrar" style="width:40px;height:40px;border-radius:20px;border:0;background:rgba(255,255,255,.08);color:#F5F1EC;font-size:18px">×</button>
+</div>
+<h1 style="margin:8px 0 0;font-size:24px;font-weight:700;letter-spacing:-.02em">Comida con Marta</h1>
+<p style="margin:2px 0 0;font-size:15px;color:#C9C2BA">Sábado 19 de diciembre · 14:00–15:30</p>
+<div style="margin-top:8px">
+<div class="row"><span>Repetir</span><span style="color:#A39C94">No se repite</span></div>
+<div class="row"><span>Aviso</span><span style="color:#A39C94">15 min antes</span></div>
+</div>
+<p style="margin:12px 0 6px;font-size:12px;font-weight:600;color:#A39C94">Notas</p>
+<div style="padding:10px 12px;border-radius:14px;background:#1E1A17;font-size:15px;line-height:1.4">Mesa reservada a nombre de Marta. Devolverle el libro de fotografía.</div>
+<div style="flex:1"></div>
+<button style="min-height:44px;border:0;border-radius:14px;background:rgba(255,107,107,.14);color:#FF8A8A;font-size:15px;font-weight:600">Borrar evento</button>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":844,"height":390}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

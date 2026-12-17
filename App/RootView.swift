@@ -22,6 +22,10 @@ enum ScreenshotMode {
     static let tab: AppTab? = arguments.firstIndex(of: "-screenshot")
         .flatMap { arguments.indices.contains($0 + 1) ? AppTab(rawValue: arguments[$0 + 1]) : nil }
 
+    /// `-scope day|week|month`: la vista del Calendario, para capturar también día y semana.
+    static let scope: String? = arguments.firstIndex(of: "-scope")
+        .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+
     @MainActor static func applyOrientation() {
         guard tab != nil, arguments.contains("landscape"),
               let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
@@ -82,8 +86,6 @@ struct RootView: View {
     @State private var transition: FocusTimer.AutomaticTransition?
     @State private var showsStuck = false
     @State private var pendingStuck = false
-    @State private var pendingInbox = false
-    @State private var comms = CommsCenter.shared
     @State private var desk = DeskLauncher.shared
     @State private var capture = CaptureCenter.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -110,7 +112,7 @@ struct RootView: View {
                             NavigationStack { CalendarScreen() }.modifier(ShellChrome())
                         }
                         Tab("Tareas", systemImage: "checklist", value: AppTab.plan) {
-                            NavigationStack { PlanView() }.modifier(ShellChrome())
+                            NavigationStack { TasksScreen() }.modifier(ShellChrome())
                         }
                         Tab("Enfoque", systemImage: "timer", value: AppTab.focus) {
                             NavigationStack { FocusView() }.modifier(ShellChrome())
@@ -150,26 +152,16 @@ struct RootView: View {
         // Vuelta tras salir de Planaby en mitad de un bloque: «Bienvenido de nuevo».
         .sheet(item: $leaveGuard.returned, onDismiss: {
             tab = .focus
-            // «Me he atascado» o la bandeja se abren cuando ya se ha cerrado esta hoja (nunca dos a la vez).
+            // «Me he atascado» se abre cuando ya se ha cerrado esta hoja (nunca dos a la vez).
             if pendingStuck {
                 pendingStuck = false
                 showsStuck = true
-            } else if pendingInbox {
-                pendingInbox = false
-                comms.inboxRequested = true
             }
         }) { info in
-            RecoveryView(info: info, onStuck: { pendingStuck = true }, onInbox: { pendingInbox = true })
+            RecoveryView(info: info, onStuck: { pendingStuck = true })
         }
         .sheet(isPresented: $showsStuck) {
             NavigationStack { StuckSheet() }
-        }
-        // Bandeja de comunicaciones: desde la píldora, la tarjeta de fase, el escritorio o un widget.
-        .sheet(isPresented: Binding(
-            get: { comms.inboxRequested && !otherSheet(except: .comms) },
-            set: { comms.inboxRequested = $0 }
-        )) {
-            NavigationStack { InboxView() }
         }
         // «Por organizar»: desde el descanso, el fin de sesión, el escritorio o un atajo.
         .sheet(isPresented: Binding(
@@ -210,8 +202,8 @@ struct RootView: View {
                 .zIndex(1)
             }
         }
-        // Las tarjetas de comunicaciones esperan mientras se ve la de cambio de fase.
-        .onChange(of: transition == nil) { _, hidden in comms.phaseCardVisible = !hidden }
+        // Los resúmenes de lo apuntado esperan mientras se ve la tarjeta de cambio de fase.
+        .onChange(of: transition == nil) { _, hidden in capture.phaseCardVisible = !hidden }
         // «Abrir escritorio si toca», el widget o la Live Activity: a Enfoque (en horizontal, el escritorio).
         .onChange(of: desk.deskRequested) { tab = .focus }
         .onChange(of: timer.lastTransition) { _, new in
@@ -236,16 +228,14 @@ struct RootView: View {
         // Una sesión que empieza desde un bloque, un aviso o Siri se sigue en Enfoque.
         .onChange(of: timer.state?.sessionStart) { old, new in
             if new != nil, new != old { tab = .focus }
-            // Al terminar: resumen de los mensajes que llegaron durante la sesión.
+            // Al terminar: «Has apuntado 4 tareas durante tu sesión».
             if let old, new == nil {
-                MessageTriage.summarize(since: old, context: PlanabyStore.container.mainContext)
-                // «Has apuntado 4 tareas durante tu sesión».
                 capture.sessionEnded(start: old)
             }
         }
-        // Lo dictado a Siri ("Planifica con Planaby") se abre en el chat del plan.
+        // Lo dictado a Siri ("Planifica con Planaby") se abre en el chat, desde Hoy.
         .onChange(of: inbox.pending, initial: true) { _, pending in
-            if pending != nil { tab = .plan }
+            if pending != nil { tab = .today }
         }
         // El control del Centro de Control deja la petición en el App Group si no estaba la app.
         .onChange(of: scenePhase) { _, phase in
@@ -271,7 +261,7 @@ struct RootView: View {
         }
     }
 
-    private enum SheetKind { case comms, captures, composer }
+    private enum SheetKind { case captures, composer }
 
     /// Hay otra hoja a la vista o esperando: nunca se abren dos a la vez.
     /// Progreso y Ajustes van encima; si se piden desde otra hoja, se espera a que se cierre.
@@ -288,7 +278,6 @@ struct RootView: View {
 
     private func otherSheet(except kind: SheetKind) -> Bool {
         if leaveGuard.returned != nil || showsStuck || friction.request != nil { return true }
-        if kind != .comms, comms.inboxRequested { return true }
         if kind != .captures, capture.inboxRequested { return true }
         if kind != .composer, capture.composer != nil, !isDesk { return true }
         return false

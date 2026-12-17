@@ -3,16 +3,13 @@ import SwiftUI
 /// Todo lo que hay que hacer a mano fuera de Planaby, paso a paso. Las de notificaciones y StandBy
 /// tienen su propia pantalla porque comprueban más cosas.
 enum Guide: String {
-    case focusMode, isolation, block, messages, mailPassword, mailCheck, outlook, spotify, charger, controls, guidedAccess
+    case focusMode, isolation, block, outlook, spotify, charger, controls, guidedAccess
 
     var title: String {
         switch self {
         case .focusMode: "Concentración y filtro"
         case .isolation: "Los dos atajos de «Aislarme»"
         case .block: "Frenar las apps que evito"
-        case .messages: "iMessage y SMS"
-        case .mailPassword: "Contraseña para el correo"
-        case .mailCheck: "Correo con Planaby cerrada"
         case .outlook: "Calendario de Outlook y Teams"
         case .spotify: "Spotify"
         case .charger: "Abrir al conectar el cargador"
@@ -26,9 +23,6 @@ enum Guide: String {
         case .focusMode: "moon.fill"
         case .isolation: "square.2.layers.3d"
         case .block: "wand.and.stars"
-        case .messages: "message.fill"
-        case .mailPassword: "key.fill"
-        case .mailCheck: "envelope.badge.fill"
         case .outlook: "calendar.badge.plus"
         case .spotify: "music.note"
         case .charger: "powerplug.fill"
@@ -41,7 +35,6 @@ enum Guide: String {
     var lastSignal: Date? {
         switch self {
         case .focusMode: return IntentLog.last(.focusFilter)?.date
-        case .messages: return AppSignals.last(.message, app: CommApp.messages.rawValue)
         case .block:
             let last = UserDefaults.standard.double(forKey: FrictionGuard.Keys.lastTrigger)
             return last > 0 ? Date(timeIntervalSince1970: last) : nil
@@ -60,9 +53,6 @@ enum Guide: String {
         case .focusMode: focusModePages
         case .isolation: isolationPages
         case .block: blockPages
-        case .messages: messagesPages
-        case .mailPassword: mailPasswordPages
-        case .mailCheck: mailCheckPages
         case .outlook: outlookPages
         case .spotify: spotifyPages
         case .charger: chargerPages
@@ -243,83 +233,6 @@ enum Guide: String {
         return names.dropLast().joined(separator: ", ") + " y " + (names.last ?? "")
     }
 
-    // MARK: - Mensajes y correo
-
-    private var messagesPages: [GuidePage] {
-        [
-            GuidePage(
-                symbol: "message.fill", title: "Crea la automatización",
-                lines: [
-                    "Abre Atajos, ve a «Automatización», crea una nueva y elige «Mensaje».",
-                    "Elige de quién, o cualquiera.",
-                    "Elige «Ejecutar inmediatamente».",
-                ],
-                link: .shortcuts,
-                note: "iOS no deja a otras apps leer tus mensajes: esta automatización los pasa uno a uno y nada sale del iPhone."
-            ),
-            GuidePage(
-                symbol: "tray.and.arrow.down.fill", title: "Añade Planaby",
-                lines: [
-                    "Añade la acción «Filtrar mensaje», de Planaby.",
-                    "En «Mensaje», pon la Entrada del atajo.",
-                    "En «Remitente», el remitente del mensaje. Guarda.",
-                ],
-                link: .shortcuts
-            ),
-            GuidePage(
-                symbol: "checkmark.seal.fill", title: "Pruébalo",
-                lines: ["Pide a alguien que te mande un mensaje.", "Vuelve aquí: se comprueba solo."],
-                check: check(waiting: "Esperando el primer mensaje…")
-            ),
-        ]
-    }
-
-    private var mailPasswordPages: [GuidePage] {
-        [
-            GuidePage(
-                symbol: "key.fill", title: "Una contraseña solo para Planaby",
-                lines: [
-                    "Gmail e iCloud piden una «contraseña de aplicación» en lugar de la normal. Puedes anularla cuando quieras.",
-                    "Planaby la guarda en el Llavero del iPhone.",
-                    "Las cuentas de Microsoft 365 del trabajo suelen tener IMAP bloqueado.",
-                ],
-                isInfo: true
-            ),
-            GuidePage(
-                symbol: "lock.rotation", title: "Créala",
-                lines: [
-                    "Gmail: Cuenta de Google › Seguridad › Contraseñas de aplicaciones.",
-                    "iCloud: entra en account.apple.com y busca «Contraseñas específicas de apps».",
-                    "Crea una, llámala Planaby y cópiala.",
-                ],
-                note: "Haz solo la de tu proveedor. Suele hacer falta tener activada la verificación en dos pasos."
-            ),
-            GuidePage(
-                symbol: "envelope.fill", title: "Pégala en Planaby",
-                lines: [
-                    "Vuelve a «Filtro de mensajes» › Correo.",
-                    "Elige tu proveedor, escribe tu correo y pega la contraseña.",
-                    "Toca «Conectar»: Planaby comprueba en ese momento que funciona.",
-                ]
-            ),
-        ]
-    }
-
-    private var mailCheckPages: [GuidePage] {
-        [
-            GuidePage(
-                symbol: "envelope.badge.fill", title: "Que mire el correo solo",
-                lines: [
-                    "Abre Atajos, ve a «Automatización», crea una nueva y elige «Hora del día».",
-                    "Elige la hora y «Ejecutar inmediatamente».",
-                    "Añade la acción «Comprobar correo», de Planaby.",
-                ],
-                link: .shortcuts,
-                note: "Crea una por cada hora a la que quieras mirarlo. Sin ellas, Planaby lo mira al abrirse. Nunca marca los correos como leídos."
-            ),
-        ]
-    }
-
     // MARK: - Calendario y música
 
     private var outlookPages: [GuidePage] {
@@ -438,7 +351,6 @@ struct GuideScreen: View {
     @Environment(\.dismiss) private var dismiss
     /// Al volver de Atajos o de Ajustes se releen las señales.
     @Environment(\.scenePhase) private var scenePhase
-    @State private var comms = CommsCenter.shared
     @SceneStorage private var step: Int
 
     init(_ guide: Guide) {
@@ -448,7 +360,7 @@ struct GuideScreen: View {
     }
 
     var body: some View {
-        _ = (scenePhase, comms.revision)
+        _ = scenePhase
         return GuideView(title: guide.title, pages: guide.pages, step: $step, onFinish: finish) { _ in
             EmptyView()
         }
@@ -497,16 +409,6 @@ struct GuidesView: View {
                 Text("Concentrarte sin ruido")
             } footer: {
                 Text("Para empezar bastan las dos primeras: unos cinco minutos. Todo lo demás es opcional.")
-            }
-            Section("Mensajes y correo") {
-                NavigationLink {
-                    NotificationSetupView()
-                } label: {
-                    Label("Recoger notificaciones (iOS 27)", systemImage: "bell.badge")
-                }
-                GuideLink(guide: .messages)
-                GuideLink(guide: .mailPassword)
-                GuideLink(guide: .mailCheck)
             }
             Section("Calendario y música") {
                 GuideLink(guide: .outlook)

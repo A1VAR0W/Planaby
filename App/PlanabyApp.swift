@@ -30,7 +30,6 @@ struct PlanabyApp: App {
                 .onOpenURL { url in
                     if url.scheme == "planaby" {
                         switch url.host() {
-                        case "inbox": CommsCenter.shared.inboxRequested = true
                         // Captura rápida (widget, control) y «Por organizar».
                         case "capture": capture.open()
                         case "captures": capture.inboxRequested = true
@@ -53,13 +52,13 @@ struct PlanabyApp: App {
                 ReminderScheduler.shared.reschedule()
                 // Outlook y otros calendarios suscritos se descargan de nuevo si hace rato.
                 ExternalCalendars.shared.syncIfNeeded()
+                // Lo de la 1.2 recibe identificador (para editarlo en un espacio de Planaby) y los
+                // bloques de concentración se ponen al día con lo que haya cambiado.
+                AppEvents.prepare(context: PlanabyStore.container.mainContext)
+                FocusBlockScheduler.run(context: PlanabyStore.container.mainContext)
                 Task { await SpotifyController.shared.connectRemote() }
-                // Correos nuevos por el filtro de mensajes (si hay cuenta).
-                MailInbox.shared.checkIfNeeded(context: PlanabyStore.container.mainContext)
-                // «Mientras estabas fuera»: lo nuevo y relevante que no se ha enseñado.
-                CommsCenter.shared.checkAway()
-                // Lo que llegó sin que la IA pudiera clasificarlo.
-                Task { await MessageTriage.reviewPending(context: PlanabyStore.container.mainContext) }
+                // shortcut: la 2.0 ya no recoge mensajes; se vacía la cuenta vieja que leen widgets y StandBy. Se quita en la 2.1 con MessageItem.
+                CommsSnapshot.empty.save()
             } else if phase == .background {
                 LeaveGuard.shared.didLeave()
                 SpotifyController.shared.disconnectRemote()

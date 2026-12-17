@@ -13,10 +13,146 @@ struct Availability: Codable, Equatable, Sendable {
     var dailyCapMinutes: Int
     /// Días con otro horario (p. ej. los viernes hasta las 15:00). Clave: día de la semana.
     var dayHours: [Int: DayHours]? = nil
+    /// Días sueltos, por fecha «yyyy-MM-dd»: mandan sobre el día de la semana. Sin horas: libre.
+    var dates: [String: DateOverride]? = nil
+    /// Días de vacaciones al año, por año («2027»). Opcional: sin él no hay saldo.
+    var vacationAllowance: [String: Int]? = nil
 
+    /// Opcionales nuevos: un horario guardado antes sigue leyéndose igual.
     struct DayHours: Codable, Equatable, Sendable {
         var startMinute: Int
         var endMinute: Int
+        /// Más tramos el mismo día (p. ej. por la tarde).
+        var more: [Span]? = nil
+        var place: Place? = nil
+        /// Ida o vuelta, en minutos. Solo cuenta en la oficina u otro sitio.
+        var commuteMinutes: Int? = nil
+
+        var spans: [Span] { [Span(startMinute: startMinute, endMinute: endMinute)] + (more ?? []) }
+        var commute: Int { (place ?? .home) == .home ? 0 : max(0, commuteMinutes ?? 0) }
+        var isValid: Bool { spans.allSatisfy { $0.endMinute > $0.startMinute } }
+    }
+
+    struct Span: Codable, Equatable, Hashable, Sendable {
+        var startMinute: Int
+        var endMinute: Int
+    }
+
+    enum Place: String, Codable, CaseIterable, Sendable { case home, office, other }
+
+    struct DateOverride: Codable, Equatable, Sendable {
+        /// nil: ese día no se trabaja.
+        var hours: DayHours?
+        /// Festivo, vacaciones o descanso. nil: un cambio suelto («Días sueltos»).
+        var kind: DayOffKind? = nil
+        var name: String? = nil
+    }
+
+    enum DayOffKind: String, Codable, CaseIterable, Sendable {
+        case holiday, vacation, rest
+
+        var title: String {
+            switch self {
+            case .holiday: "Festivo"
+            case .vacation: "Vacaciones"
+            case .rest: "Descanso"
+            }
+        }
+
+        init?(spanish: String) {
+            switch spanish {
+            case "festivo", "festivos", "fiesta": self = .holiday
+            case "vacaciones", "vacacion", "vacación": self = .vacation
+            case "descanso", "libre": self = .rest
+            default: return nil
+            }
+        }
+    }
+
+    /// El horario de siempre de una fecha, sin días sueltos ni vacaciones.
+    func usualHours(on day: Date, calendar: Calendar = .current) -> DayHours? {
+        let weekday = calendar.component(.weekday, from: day)
+        return weekdays.contains(weekday) ? hours(onWeekday: weekday) : nil
+    }
+
+    struct VacationBalance: Equatable, Sendable {
+        var allowance: Int?
+        /// Ya pasados.
+        var taken: Int
+        /// Puestos de hoy en adelante.
+        var planned: Int
+        var left: Int? { allowance.map { $0 - taken - planned } }
+    }
+
+    /// Solo cuentan los días de vacaciones que caen en un día de trabajo (2–13 ago = 10 días).
+    func vacationBalance(year: Int, today: Date, calendar: Calendar = .current) -> VacationBalance {
+        let todayKey = Self.dayKey(today, calendar: calendar)
+        var balance = VacationBalance(allowance: vacationAllowance?[String(year)], taken: 0, planned: 0)
+        for (key, override) in dates ?? [:] where override.kind == .vacation && key.hasPrefix("\(year)-") {
+            guard let day = DaysOffImport.date(key, calendar: calendar), usualHours(on: day, calendar: calendar) != nil else { continue }
+            if key < todayKey { balance.taken += 1 } else { balance.planned += 1 }
+        }
+        return balance
+    }
+
+    /// Días de trabajo de una entrada (lo que gasta de vacaciones).
+    func workingDays(in entry: DaysOffEntry, calendar: Calendar = .current) -> Int {
+        Self.keys(from: entry.start, to: entry.end, calendar: calendar)
+            .filter { DaysOffImport.date($0, calendar: calendar).flatMap { usualHours(on: $0, calendar: calendar) } != nil }.count
+    }
+
+    /// Añade días libres. Un día con otras horas puestas a mano no se pisa salvo que se pida;
+    /// importar lo mismo dos veces no cambia nada. Devuelve los días que cambian.
+    @discardableResult
+    mutating func addDaysOff(_ entries: [DaysOffEntry], replacingHours: Bool = false, calendar: Calendar = .current) -> Int {
+        var all = dates ?? [:]
+        var changed = 0
+        for entry in entries {
+            for key in Self.keys(from: entry.start, to: entry.end, calendar: calendar) {
+                if let current = all[key], current.hours != nil, !replacingHours { continue }
+                let value = DateOverride(hours: nil, kind: entry.kind, name: entry.name)
+                if all[key] != value { all[key] = value; changed += 1 }
+            }
+        }
+        dates = all.isEmpty ? nil : all
+        return changed
+    }
+
+    /// Quita los días libres de una entrada (los cambios sueltos de otras horas se quedan).
+    mutating func removeDaysOff(_ entry: DaysOffEntry, calendar: Calendar = .current) {
+        for key in Self.keys(from: entry.start, to: entry.end, calendar: calendar) where dates?[key]?.kind != nil {
+            dates?[key] = nil
+        }
+        if dates?.isEmpty == true { dates = nil }
+    }
+
+    /// Los días libres guardados, juntando los seguidos con el mismo tipo y nombre.
+    func daysOff(calendar: Calendar = .current) -> [DaysOffEntry] {
+        var result: [DaysOffEntry] = []
+        for (key, override) in (dates ?? [:]).sorted(by: { $0.key < $1.key }) {
+            guard let kind = override.kind, override.hours == nil else { continue }
+            let name = override.name ?? kind.title
+            if var last = result.last, last.kind == kind, last.name == name,
+               let end = DaysOffImport.date(last.end, calendar: calendar),
+               let next = calendar.date(byAdding: .day, value: 1, to: end), Self.dayKey(next, calendar: calendar) == key {
+                last.end = key
+                result[result.count - 1] = last
+            } else {
+                result.append(DaysOffEntry(start: key, end: key, kind: kind, name: name))
+            }
+        }
+        return result
+    }
+
+    static func keys(from start: String, to end: String, calendar: Calendar = .current) -> [String] {
+        guard var day = DaysOffImport.date(start, calendar: calendar), let last = DaysOffImport.date(end, calendar: calendar) else { return [] }
+        var keys: [String] = []
+        while day <= last, keys.count <= 366 {
+            keys.append(dayKey(day, calendar: calendar))
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        return keys
     }
 
     /// Horario de un día de la semana: el suyo propio o el habitual.
@@ -24,9 +160,92 @@ struct Availability: Codable, Equatable, Sendable {
         dayHours?[weekday] ?? DayHours(startMinute: startMinute, endMinute: endMinute)
     }
 
+    /// El horario de una fecha concreta. nil: ese día no se trabaja.
+    func hours(on day: Date, calendar: Calendar = .current) -> DayHours? {
+        if let override = dates?[Self.dayKey(day, calendar: calendar)] { return override.hours }
+        let weekday = calendar.component(.weekday, from: day)
+        return weekdays.contains(weekday) ? hours(onWeekday: weekday) : nil
+    }
+
+    /// Un día suelto marcado libre (no un día que simplemente no se trabaja).
+    func isDayOff(_ day: Date, calendar: Calendar = .current) -> Bool {
+        guard let override = dates?[Self.dayKey(day, calendar: calendar)] else { return false }
+        return override.hours == nil
+    }
+
+    /// Los tramos de una fecha, ya como intervalos.
+    func windows(on day: Date, calendar: Calendar = .current) -> [DateInterval] {
+        let start = calendar.startOfDay(for: day)
+        return (hours(on: day, calendar: calendar)?.spans ?? []).compactMap { span in
+            guard let from = calendar.date(byAdding: .minute, value: span.startMinute, to: start),
+                  let to = calendar.date(byAdding: .minute, value: span.endMinute, to: start), from < to else { return nil }
+            return DateInterval(start: from, end: to)
+        }
+    }
+
+    /// El trayecto de ida y vuelta de una fecha: antes del primer tramo y después del último.
+    func commute(on day: Date, calendar: Calendar = .current) -> [DateInterval] {
+        guard let hours = hours(on: day, calendar: calendar), hours.commute > 0 else { return [] }
+        let windows = windows(on: day, calendar: calendar)
+        guard let first = windows.map(\.start).min(), let last = windows.map(\.end).max() else { return [] }
+        let trip = TimeInterval(hours.commute * 60)
+        return [DateInterval(start: first.addingTimeInterval(-trip), end: first),
+                DateInterval(start: last, end: last.addingTimeInterval(trip))]
+    }
+
+    /// Lunes primero, como se ve en la app.
+    static let weekOrder = [2, 3, 4, 5, 6, 7, 1]
+
+    static func clock(_ minute: Int) -> String { String(format: "%d:%02d", minute / 60, minute % 60) }
+
+    static func text(_ hours: DayHours) -> String {
+        hours.spans.map { "\(clock($0.startMinute))–\(clock($0.endMinute))" }.joined(separator: " y ")
+    }
+
+    /// «De lunes a jueves 9:00–17:00, el viernes 8:00–15:00. Los martes, en la oficina.»
+    func summary(calendar: Calendar = .current) -> String {
+        let names = calendar.standaloneWeekdaySymbols.map { $0.lowercased() }
+        let working = Self.weekOrder.filter(weekdays.contains)
+        guard !working.isEmpty else { return "Sin días de trabajo." }
+        // Días seguidos (en orden de la semana) con las mismas horas van juntos.
+        var groups: [[Int]] = []
+        for day in working {
+            if let last = groups.last?.last, Self.weekOrder.firstIndex(of: last)! + 1 == Self.weekOrder.firstIndex(of: day)!,
+               Self.text(hours(onWeekday: last)) == Self.text(hours(onWeekday: day)) {
+                groups[groups.count - 1].append(day)
+            } else {
+                groups.append([day])
+            }
+        }
+        let parts = groups.map { group -> String in
+            let first = names[group[0] - 1], last = names[group[group.count - 1] - 1]
+            let days = switch group.count {
+            case 1: "el \(first)"
+            case 2: "\(first) y \(last)"
+            default: "de \(first) a \(last)"
+            }
+            return "\(days) \(Self.text(hours(onWeekday: group[0])))"
+        }
+        var sentence = parts.joined(separator: ", ")
+        sentence = sentence.prefix(1).uppercased() + sentence.dropFirst() + "."
+        let away = working.filter { hours(onWeekday: $0).place == .office }
+            .map { names[$0 - 1].hasSuffix("s") ? names[$0 - 1] : names[$0 - 1] + "s" }
+        if !away.isEmpty {
+            let list = away.count == 1 ? away[0] : away.dropLast().joined(separator: ", ") + " y " + away[away.count - 1]
+            sentence += " Los \(list), en la oficina."
+        }
+        return sentence
+    }
+
+    static func dayKey(_ day: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
     /// Todos los horarios tienen el fin después del inicio.
     var isValid: Bool {
-        endMinute > startMinute && (dayHours ?? [:]).values.allSatisfy { $0.endMinute > $0.startMinute }
+        endMinute > startMinute && (dayHours ?? [:]).values.allSatisfy(\.isValid)
+            && (dates ?? [:]).values.allSatisfy { $0.hours?.isValid ?? true }
     }
 
     static let work = Availability(
@@ -123,28 +342,26 @@ struct WorkloadPlanner {
             // Primera pasada: carga repartida; segunda: lo que falte, lo antes posible.
             for spread in finishesEarly ? [false] : [true, false] where remaining > 0 {
                 for (index, day) in days.enumerated() where remaining > 0 {
-                    let weekday = calendar.component(.weekday, from: day)
-                    guard rules.weekdays.contains(weekday) else { continue }
-                    let hours = rules.hours(onWeekday: weekday)
+                    let windows = rules.windows(on: day, calendar: calendar).compactMap { window -> DateInterval? in
+                        let start = max(window.start, itemEarliest)
+                        let end = min(window.end, item.deadline)
+                        return start < end ? DateInterval(start: start, end: end) : nil
+                    }
+                    guard !windows.isEmpty else { continue }
                     let capKey = Self.capKey(group: item.capGroup, day: day)
                     let capLeft = dailyCap - usedPerDay[capKey, default: 0]
                     let wanted = spread
                         ? max(Int((Double(remaining) / Double(days.count - index)).rounded(.up)), min(remaining, rules.minBlockMinutes))
                         : remaining
                     var quota = min(wanted, capLeft, remaining)
-                    guard quota > 0,
-                          let windowStart = calendar.date(byAdding: .minute, value: hours.startMinute, to: day),
-                          let windowEnd = calendar.date(byAdding: .minute, value: hours.endMinute, to: day) else { continue }
-                    let start = max(windowStart, itemEarliest)
-                    let end = min(windowEnd, item.deadline)
-                    guard start < end else { continue }
+                    guard quota > 0 else { continue }
                     let breaks = protectedBreaks.compactMap { $0.interval(on: day, calendar: calendar) }
 
                     while quota > 0 {
                         let blocked = occupied.map {
                             DateInterval(start: $0.start.addingTimeInterval(-padding), end: $0.end.addingTimeInterval(padding))
                         }
-                        let free = Self.subtract(blocked + breaks, from: DateInterval(start: start, end: end))
+                        let free = windows.flatMap { Self.subtract(blocked + breaks, from: $0) }
                         // Un bloque nunca es más corto que el mínimo, salvo que sea lo último que queda.
                         guard let choice = bestSlot(
                             in: free, target: min(quota, rules.maxBlockMinutes),

@@ -21,6 +21,12 @@ struct PlanabyBackup: Codable {
     var distractions: [Distraction]?
     /// Capturas rápidas por organizar (copias desde la 1.0.46).
     var captures: [CaptureBackup]?
+    /// Bloques de concentración de la 2.0 (sus eventos están en el calendario del espacio).
+    var blocks: [Block]?
+
+    struct Block: Codable {
+        var taskUID: UUID, eventID: String, start: Date, end: Date
+    }
 
     struct Session: Codable {
         var start: Date, end: Date, methodName: String, focusedSeconds: Double, completedCycles: Int, taskTitle: String?
@@ -34,11 +40,15 @@ struct PlanabyBackup: Codable {
         var ref: Int, title: String, modeRaw: String, deadline: Date, estimatedMinutes: Int, priority: Int
         var isDone: Bool, created: Date, difficulty: Int, notes: String, completedAt: Date?
         var uid: UUID?, nextStep: String?, blockedNote: String?, blockedAt: Date?
+        // Desde la 2.0.
+        var schedulesBlocks: Bool?, spaceID: UUID?, updatedAt: Date?, deletedAt: Date?
     }
 
     struct Event: Codable {
         var title: String, notes: String, start: Date, end: Date, isAllDay: Bool
         var modeRaw: String, kindRaw: String, recurrenceRaw: String, reminderMinutes: Int?, taskRef: Int?
+        // 2.0 (opcionales: las copias anteriores no los tienen). Lo de «Solo en Planaby» solo vive aquí.
+        var uid: UUID?, spaceID: UUID?, ruleData: Data?, skippedDays: [Date]?, updatedAt: Date?
     }
 
     struct Distraction: Codable {
@@ -66,7 +76,7 @@ enum BackupService {
     private static let localKeys = [
         "deskDimmed", "deskNightMode", "deskNightStart", "deskNightEnd", "deskKeepAwake", "deskShowsTasks", "deskShowsMusic", "frictionApps", "deskAutoMusic", "planShowsMonth", "planShowsList", "spotifyClientID",
         "frictionEnabled", "frictionIntensity", "frictionRules", "adaptiveEnabled", "adaptiveDismissed", "learningResetDate", "prioritySenders", "senderOverrides", "leaveGuardEnabled", "leaveGuardGrace", "leaveGuardStrict", "frictionScope", "frictionPauseSeconds", "frictionPassMinutes", "musicFocusURL", "musicBreakURL", "musicAutoOpen", "messageNotifyLevel",
-        "externalCalendars", "calendarSubscriptions", CalendarMirror.enabledKey, "deviceCalendarsAdopted",
+        "externalCalendars", "calendarSubscriptions", "calendarSpaces", "calendarSpacesAdoptedHome", "calendarSpacesAdoptedSubscriptions", CalendarMirror.enabledKey, "deviceCalendarsAdopted",
         "allowedApps.work", "allowedApps.personal", "allowedAppsCustom", "allowedAppsLimit", "askFocusRating", "secretary.muted",
     ]
     private static let maxFileSize = 10 * 1024 * 1024
@@ -96,6 +106,7 @@ enum BackupService {
         let attachments = (try? context.fetch(FetchDescriptor<TaskAttachment>())) ?? []
         let distractions = (try? context.fetch(FetchDescriptor<DistractionRecord>())) ?? []
         let captures = (try? context.fetch(FetchDescriptor<CapturedTask>())) ?? []
+        let blocks = (try? context.fetch(FetchDescriptor<ScheduledBlock>())) ?? []
 
         return PlanabyBackup(
             created: .now,
@@ -111,12 +122,15 @@ enum BackupService {
                 PlanabyBackup.TaskItem(ref: index, title: task.title, modeRaw: task.modeRaw, deadline: task.deadline,
                       estimatedMinutes: task.estimatedMinutes, priority: task.priority, isDone: task.isDone,
                       created: task.created, difficulty: task.difficulty, notes: task.notes, completedAt: task.completedAt,
-                      uid: task.uid, nextStep: task.nextStep, blockedNote: task.blockedNote, blockedAt: task.blockedAt)
+                      uid: task.uid, nextStep: task.nextStep, blockedNote: task.blockedNote, blockedAt: task.blockedAt,
+                      schedulesBlocks: task.schedulesBlocks, spaceID: task.spaceID, updatedAt: task.updatedAt, deletedAt: task.deletedAt)
             },
             events: events.map { event in
                 PlanabyBackup.Event(title: event.title, notes: event.notes, start: event.start, end: event.end, isAllDay: event.isAllDay,
                       modeRaw: event.modeRaw, kindRaw: event.kindRaw, recurrenceRaw: event.recurrenceRaw,
-                      reminderMinutes: event.reminderMinutes, taskRef: event.task.flatMap { refs[$0.persistentModelID] })
+                      reminderMinutes: event.reminderMinutes, taskRef: event.task.flatMap { refs[$0.persistentModelID] },
+                      uid: event.uid, spaceID: event.spaceID, ruleData: event.ruleData, skippedDays: event.skippedDays,
+                      updatedAt: event.updatedAt)
             },
             attachments: attachments.map { file -> PlanabyBackup.Attachment in
                 let url = AttachmentStore.url(for: file.fileName)
@@ -132,7 +146,8 @@ enum BackupService {
                 PlanabyBackup.Distraction(date: $0.date, app: $0.app, reason: $0.reason, resisted: $0.resisted, duringFocus: $0.duringFocus,
                       kindRaw: $0.kindRaw, motiveRaw: $0.motiveRaw, awaySeconds: $0.awaySeconds)
             },
-            captures: captures.map { CaptureBackup($0) }
+            captures: captures.map { CaptureBackup($0) },
+            blocks: blocks.map { PlanabyBackup.Block(taskUID: $0.taskUID, eventID: $0.eventID, start: $0.start, end: $0.end) }
         )
     }
 
@@ -231,6 +246,10 @@ enum BackupService {
             task.nextStep = item.nextStep ?? ""
             task.blockedNote = item.blockedNote ?? ""
             task.blockedAt = item.blockedAt
+            task.schedulesBlocks = item.schedulesBlocks ?? false
+            task.spaceID = item.spaceID
+            task.updatedAt = item.updatedAt
+            task.deletedAt = item.deletedAt
             context.insert(task)
             tasks[item.ref] = task
         }
@@ -240,6 +259,11 @@ enum BackupService {
                 mode: PlanMode(rawValue: item.modeRaw) ?? .personal, kind: EventKind(rawValue: item.kindRaw) ?? .event,
                 recurrence: Recurrence(rawValue: item.recurrenceRaw) ?? .none, reminderMinutes: item.reminderMinutes
             )
+            if let uid = item.uid { event.uid = uid }
+            event.spaceID = item.spaceID
+            event.ruleData = item.ruleData
+            event.skippedDays = item.skippedDays ?? []
+            if let updatedAt = item.updatedAt { event.updatedAt = updatedAt }
             context.insert(event)
             event.task = item.taskRef.flatMap { tasks[$0] }
         }
@@ -275,12 +299,18 @@ enum BackupService {
             ))
         }
         for item in backup.captures ?? [] { context.insert(item.makeModel()) }
+        // Solo si la copia los trae: los eventos siguen en el calendario aunque se restaure.
+        if let blocks = backup.blocks {
+            for block in (try? context.fetch(FetchDescriptor<ScheduledBlock>())) ?? [] { context.delete(block) }
+            for item in blocks {
+                context.insert(ScheduledBlock(taskUID: item.taskUID, eventID: item.eventID, start: item.start, end: item.end))
+            }
+        }
         try context.save()
 
         apply(backup.groupSettings, to: AppGroup.defaults)
         apply(backup.localSettings, to: .standard)
         PersonalProfile.shared.reload()
-        CommsCenter.shared.settings = CommSettings.load()
         if let chat = backup.chat {
             try? chat.write(to: URL.applicationSupportDirectory.appending(path: "chat.json"), options: .atomic)
         }

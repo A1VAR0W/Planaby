@@ -637,3 +637,59 @@ private struct ProposalTaskEditor: View {
         return changes
     }
 }
+
+// Pasan aquí desde la antigua pestaña Plan: solo los usa la revisión de propuestas del chat.
+
+/// Una aparición de un evento en un día concreto.
+struct AgendaEntry: Identifiable {
+    let event: CalendarEvent
+    let interval: DateInterval
+    var id: String { "\(event.persistentModelID.hashValue)-\(interval.start.timeIntervalSinceReferenceDate)" }
+}
+
+/// Evento de Outlook, Teams u otro calendario: solo lectura, con el color de su calendario.
+struct ExternalAgendaRow: View {
+    let event: ExternalEvent
+
+    var body: some View {
+        HStack(spacing: Space.m) {
+            VStack(alignment: .trailing, spacing: 2) {
+                if event.isAllDay {
+                    Text("Todo el día")
+                        .font(.caption.weight(.medium))
+                } else {
+                    Text(event.start, format: .dateTime.hour().minute())
+                        .font(.subheadline.monospacedDigit().weight(.medium))
+                    Text(event.end, format: .dateTime.hour().minute())
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+            .frame(minWidth: 48, alignment: .trailing)
+
+            Capsule()
+                .fill(event.color)
+                .frame(width: 4)
+                .padding(.vertical, 2)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(event.title)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(event.isBusy ? Color.white : Theme.secondaryText)
+                    .lineLimit(2)
+                Label {
+                    Text([event.sourceTitle, event.calendarTitle, event.isBusy ? nil : "libre"]
+                        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                } icon: {
+                    Image(systemName: "calendar.badge.clock")
+                }
+                .font(.caption)
+                .foregroundStyle(Theme.secondaryText)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, Space.xs)
+        .accessibilityElement(children: .combine)
+    }
+}

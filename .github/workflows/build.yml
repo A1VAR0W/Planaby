@@ -39,7 +39,7 @@ jobs:
       # Solo EventStoreWriter guarda o borra en el Calendario de iOS (la copia de la 1.2 se va en la fase 2).
       - name: Calendar write gate
         run: |
-          if grep -rnE '\.(save|remove)\([^)]*span:' App Shared | grep -vE 'EventStoreWriter\.swift|CalendarMirror\.swift'; then
+          if grep -rnE '\.(save|remove)\([^)]*span:|\.(saveCalendar|removeCalendar)\(' App Shared | grep -vE 'EventStoreWriter\.swift|CalendarMirror\.swift'; then
             echo "::error::Solo EventStoreWriter puede escribir en el calendario"
             exit 1
           fi
@@ -159,6 +159,13 @@ jobs:
               xcrun simctl io "$UDID" screenshot "shots/$route-$orientation.png"
             done
           done
+          # El Calendario en vertical también en día y semana (por defecto abre el mes).
+          for scope in day week; do
+            xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
+            xcrun simctl launch "$UDID" "$BUNDLE" -screenshot calendar portrait -scope "$scope"
+            sleep 15
+            xcrun simctl io "$UDID" screenshot "shots/calendar-$scope-portrait.png"
+          done
 
       # También si se corta por tiempo: la próxima vez sigue donde se quedó.
       - name: Save DerivedData cache
@@ -216,7 +223,8 @@ jobs:
   # no la recoge y nadie recibe una versión a medias.
   dev:
     needs: build
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    # También a mano (p. ej. en Intel cuando los Apple Silicon no tienen sitio), fuera de main.
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -238,6 +246,6 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           body: |
-            Build ${{ github.run_number }} de `${{ github.head_ref }}` (${{ github.event.pull_request.head.sha }}).
+            Build ${{ github.run_number }} de `${{ github.head_ref || github.ref_name }}` (${{ github.event.pull_request.head.sha || github.sha }}).
             LiveContainer: livecontainer://install?url=https://github.com/${{ github.repository }}/releases/download/dev/Planaby.ipa
           files: Planaby.ipa

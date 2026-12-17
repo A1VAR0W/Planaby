@@ -1,19 +1,26 @@
 import Foundation
 
-/// Un espacio de Planaby: Personal, Trabajo, Estudios… Cada uno guarda sus eventos en un solo
-/// calendario de iOS (su casa, en iCloud o Google) y puede ver otros sin tocarlos. «General» no es
-/// un espacio: es todo junto.
+/// Un espacio de Planaby: Personal, Trabajo, Estudios… Cada uno guarda lo que se crea en él en un
+/// calendario del iPhone (su casa, en iCloud o Google) o solo en Planaby, y puede ver otros sin
+/// tocarlos (Outlook de la empresa, un enlace ICS). «General» no es un espacio: es todo junto.
 struct CalendarSpace: Codable, Identifiable, Equatable, Hashable, Sendable {
     var id = UUID()
     var name: String
     /// «#FF7A1A».
     var colorHex: String
-    /// Dónde se guardan sus eventos. nil: aún no se ha elegido.
+    /// El calendario del iPhone donde se guardan sus eventos. nil: solo en Planaby.
     var homeCalendarID: String?
     /// Lo que se ve además, sin escribir nunca: el calendario de la empresa, un enlace ICS…
     var readCalendarIDs: [String] = []
     /// El plan de la 1.2 al que equivale, para lo que aún va por planes (Concentración, apps permitidas).
     var mode: PlanMode
+
+    /// Dónde se crea algo de este espacio: su calendario del iPhone o `planaby-space:<id>`.
+    var storeID: String { homeCalendarID ?? Self.planabyPrefix + id.uuidString }
+    var keepsInPlanaby: Bool { homeCalendarID == nil }
+
+    static let planabyPrefix = "planaby-space:"
+
 
     var calendarIDs: [String] {
         var ids = homeCalendarID.map { [$0] } ?? []
@@ -64,6 +71,12 @@ struct SpaceSet: Codable, Equatable, Sendable {
 
     static func icsID(_ subscription: UUID) -> String { "ics:" + subscription.uuidString }
 
+    /// El espacio de un `storeID` de Planaby; nil si es un calendario del iPhone.
+    static func planabySpaceID(_ storeID: String?) -> UUID? {
+        guard let storeID, storeID.hasPrefix(CalendarSpace.planabyPrefix) else { return nil }
+        return UUID(uuidString: String(storeID.dropFirst(CalendarSpace.planabyPrefix.count)))
+    }
+
     func calendarIDs(for filter: SpaceFilter) -> Set<String> {
         switch filter {
         case .general: Set(spaces.flatMap(\.calendarIDs))
@@ -84,9 +97,24 @@ struct SpaceSet: Codable, Equatable, Sendable {
             && spaces.contains { $0.homeCalendarID == calendarID }
     }
 
-    /// Los espacios donde se puede crear algo ahora mismo.
+    /// Los calendarios elegidos para leer que aún no están en ningún espacio pasan al primero de su
+    /// plan. Así llegan los que se eligen tras crear los espacios (al dar permiso, en Ajustes) y se
+    /// arregla la 2.0.87, que creaba los espacios antes de que el permiso los eligiera. true si cambia.
+    mutating func adopt(_ selection: [String: PlanMode]) -> Bool {
+        let used = Set(spaces.flatMap(\.calendarIDs))
+        var changed = false
+        for (id, mode) in selection.sorted(by: { $0.key < $1.key }) where !used.contains(id) {
+            guard let index = spaces.firstIndex(where: { $0.mode == mode }) ?? spaces.indices.first else { break }
+            spaces[index].readCalendarIDs.append(id)
+            changed = true
+        }
+        return changed
+    }
+
+    /// Los espacios donde se puede crear algo ahora mismo: los de Planaby siempre; los del iPhone si
+    /// su calendario pasa la puerta de escritura.
     func writableSpaces(modifiable: Set<String>) -> [CalendarSpace] {
-        spaces.filter { space in space.homeCalendarID.map { canWrite(to: $0, modifiable: modifiable) } ?? false }
+        spaces.filter { space in space.homeCalendarID.map { canWrite(to: $0, modifiable: modifiable) } ?? true }
     }
 
     /// Lo que había en la 1.2: el plan Normal pasa a Personal y Trabajo a Trabajo, con los mismos

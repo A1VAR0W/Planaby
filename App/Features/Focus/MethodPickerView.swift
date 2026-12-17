@@ -127,7 +127,7 @@ struct CustomMethodEditor: View {
                 Toggle("Sin límite (estilo Flowtime)", isOn: openEnded)
                 if let focus = method.focusMinutes {
                     Stepper(value: Binding(get: { focus }, set: { method.focusMinutes = $0 }), in: 1...240) {
-                        LabeledContent("Duración", value: "\(focus) min")
+                        LabeledContent("Duración", value: "\(FocusStats.format(TimeInterval(focus * 60)))")
                     }
                 }
             }
@@ -139,7 +139,7 @@ struct CustomMethodEditor: View {
                     }
                 } else {
                     Stepper(value: $method.shortBreakMinutes, in: 1...60) {
-                        LabeledContent("Descanso corto", value: "\(method.shortBreakMinutes) min")
+                        LabeledContent("Descanso corto", value: "\(FocusStats.format(TimeInterval(method.shortBreakMinutes * 60)))")
                     }
                 }
                 Stepper(value: $method.cyclesBeforeLongBreak, in: 0...8) {
@@ -150,7 +150,7 @@ struct CustomMethodEditor: View {
                 }
                 if method.cyclesBeforeLongBreak > 0 {
                     Stepper(value: $method.longBreakMinutes, in: 5...90) {
-                        LabeledContent("Duración del largo", value: "\(method.longBreakMinutes) min")
+                        LabeledContent("Duración del largo", value: "\(FocusStats.format(TimeInterval(method.longBreakMinutes * 60)))")
                     }
                 }
             }

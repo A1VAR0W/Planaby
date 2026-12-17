@@ -11,6 +11,7 @@ struct TodayView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var spaces = CalendarSpaces.shared
     @State private var chat: Bool?
+    @Environment(PlanInbox.self) private var inbox
     private let external = ExternalCalendars.shared
 
     var body: some View {
@@ -47,6 +48,10 @@ struct TodayView: View {
         .safeAreaInset(edge: .bottom) { askBar }
         .sheet(item: Binding(get: { chat.map(ChatOpening.init) }, set: { chat = $0?.talking })) { opening in
             NavigationStack { PlanChatView(startsTalking: opening.talking) }
+        }
+        // Lo dictado a Siri («Planifica con Planaby»): el chat lo recoge al abrirse.
+        .onChange(of: inbox.pending != nil, initial: true) { _, waiting in
+            if waiting, chat == nil { chat = false }
         }
         .onChange(of: external.isAuthorized) { spaces.prepare() }
         .onAppear {
@@ -178,7 +183,7 @@ private struct NowCard: View {
         VStack(alignment: .leading, spacing: Space.s) {
             Text("AHORA").font(Theme.eyebrow).foregroundStyle(Theme.orange)
             Text(item.title).font(.title2.bold()).lineLimit(2)
-            Text("\(item.start.formatted(date: .omitted, time: .shortened))–\(item.end.formatted(date: .omitted, time: .shortened)) · quedan \(minutes) min")
+            Text("\(item.start.formatted(date: .omitted, time: .shortened))–\(item.end.formatted(date: .omitted, time: .shortened)) · quedan \(FocusStats.format(TimeInterval(minutes * 60)))")
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondaryText)
             ProgressView(value: min(1, max(0, now.timeIntervalSince(item.start) / max(60, item.end.timeIntervalSince(item.start)))))

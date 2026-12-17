@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Arrastrar entre días</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+.col{position:absolute;top:60px;bottom:16px;width:104px;border-left:1px solid rgba(255,255,255,.06)}
+.d{position:absolute;top:30px;width:104px;text-align:center;font-size:13px;color:#A39C94;font-weight:600}
+.ev{position:absolute;width:96px;border-radius:10px;padding:6px 8px;box-sizing:border-box;font-size:12px}
+.ev b{display:block;font-size:13px}
+</style>
+</helmet>
+<div style="width:844px;height:390px;box-sizing:border-box;background:#000;color:#F5F1EC;font-family:Inter,-apple-system,system-ui,sans-serif;position:relative;overflow:hidden">
+<div class="d" style="left:100px">L 14</div><div class="d" style="left:204px">M 15</div><div class="d" style="left:308px">X 16</div><div class="d" style="left:412px;color:#FF7A1A">J 17</div><div class="d" style="left:516px">V 18</div><div class="d" style="left:620px">S 19</div><div class="d" style="left:724px">D 20</div>
+<div class="col" style="left:100px"></div><div class="col" style="left:204px"></div><div class="col" style="left:308px"></div><div class="col" style="left:412px"></div>
+<div class="col" style="left:516px;background:rgba(255,122,26,.10);border:1px solid rgba(255,122,26,.5);border-radius:10px"></div>
+<div class="col" style="left:620px"></div><div class="col" style="left:724px"></div>
+<div style="position:absolute;left:30px;top:70px;font-size:11px;color:#8A837C;line-height:60px">9<br>10<br>11<br>12<br>13</div>
+
+<div class="ev" style="left:104px;top:80px;height:50px;background:#1E2A3A;border-left:3px solid #5AA9FF"><b>Gimnasio</b>9:00</div>
+<div class="ev" style="left:416px;top:140px;height:56px;border:2px dashed rgba(255,122,26,.45)"></div>
+<div class="ev" style="left:520px;top:200px;height:56px;background:#3A2414;border-left:3px solid #FF7A1A;box-shadow:0 14px 30px rgba(0,0,0,.7),0 0 0 1px rgba(255,122,26,.6);transform:scale(1.04)"><b>Realizar «Informe»</b>11:00–12:00</div>
+<div style="position:absolute;left:520px;top:176px;padding:3px 8px;border-radius:9px;background:#FF7A1A;color:#000;font-size:12px;font-weight:700">Vie 18 · 11:00</div>
+
+<div style="position:absolute;right:16px;bottom:16px;width:200px;padding:10px 12px;border-radius:14px;background:#1E1A17;font-size:12px;line-height:1.4;color:#A39C94">En horizontal, la semana entera: arrastra a otro día y a otra hora en un solo gesto. La columna de destino se ilumina.</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":844,"height":390}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

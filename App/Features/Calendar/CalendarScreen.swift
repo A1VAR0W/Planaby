@@ -22,16 +22,69 @@ struct CalendarScreen: View {
     @Query(sort: \CalendarEvent.start) private var legacy: [CalendarEvent]
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.modelContext) private var context
+    @Environment(ModeController.self) private var modes
     @State private var spaces = CalendarSpaces.shared
     private let external = ExternalCalendars.shared
     @State private var day = Calendar.current.startOfDay(for: .now)
-    @State private var chosenScope: Scope?
+    @State private var chosenScope = ScreenshotMode.scope.flatMap(Scope.init(rawValue:))
     @State private var editing: EventEditor.Request?
     /// Una rutina tocada: ¿solo este día o también los siguientes?
     @State private var routine: CalendarItem?
-    @State private var reading: CalendarItem?
+    /// El evento tocado: hoja abajo en vertical, panel a la derecha en horizontal.
+    @State private var detail: CalendarItem?
+    /// Lo que se hace al cerrarse la hoja del detalle (nunca dos hojas a la vez).
+    @State private var afterDetail: (() -> Void)?
+    @State private var showsMonthPicker = false
+    @State private var newTask = false
+    /// Hacia dónde se desliza al cambiar de mes, semana o día.
+    @State private var forward = true
     @State private var showsSpaces = false
     @State private var problem: String?
+    /// Una rutina soltada en otra hora: ¿solo ese día o también los siguientes?
+    @State private var pendingMove: PendingMove?
+    /// Lo último movido, para «Deshacer».
+    @State private var undo: UndoMove?
+    /// Mientras se arrastra un evento no se pasa de página.
+    @State private var lastDrag = Date.distantPast
+    @State private var movingEvent = false
+    /// El dedo que arrastra un evento y dónde está cada día del mes, para soltarlo encima.
+    /// El dedo va aparte: así moverlo solo redibuja la etiqueta, no todo el calendario.
+    @State private var tracker = DragTracker()
+    @State private var hoveredDay: Date?
+    @State private var cellFrames: [String: CGRect] = [:]
+
+    @Observable
+    final class DragTracker {
+        var point: CGPoint?
+        var title = ""
+    }
+    @State private var dayOff: DayOffTarget?
+
+    struct PendingMove: Identifiable {
+        let item: CalendarItem
+        let start: Date
+        /// Otro día u horas distintas por día: solo se puede mover ese día.
+        let onlyThisDay: Bool
+        var id: String { item.id }
+    }
+
+    struct UndoMove: Identifiable, Equatable {
+        let id = UUID()
+        let item: CalendarItem
+        let moved: EventStoreWriter.Draft
+        let original: EventStoreWriter.Draft
+    }
+
+    enum DayOffTarget: Identifiable {
+        case add(Date), hours(Date)
+        var id: String {
+            switch self {
+            case .add(let date): "add-\(date.timeIntervalSinceReferenceDate)"
+            case .hours(let date): "hours-\(date.timeIntervalSinceReferenceDate)"
+            }
+        }
+    }
 
     private var isLandscape: Bool { verticalSizeClass == .compact }
     private var scope: Scope { chosenScope ?? (isLandscape ? .week : .month) }
@@ -51,7 +104,7 @@ struct CalendarScreen: View {
 
         VStack(spacing: Space.s) {
             header
-            if !external.isAuthorized { accessCard }
+            if !external.isAuthorized { accessCard } else if legacy.contains(where: spaces.awaitsMigration) { migrationCard }
             Group {
                 switch scope {
                 case .day:
@@ -61,24 +114,56 @@ struct CalendarScreen: View {
                 case .month:
                     if isLandscape {
                         HStack(alignment: .top, spacing: Space.m) {
-                            MonthGrid(day: $day, items: items).frame(maxWidth: 340)
+                            monthGrid(items).frame(maxWidth: 340)
                             timeline([day], items)
                         }
                     } else {
-                        MonthGrid(day: $day, items: items)
+                        monthGrid(items)
                         timeline([day], items)
                     }
                 }
             }
+            .id(pageKey)
+            .transition(pageTransition)
             .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { value in
+                // Soltar un evento arrastrado no cambia de semana.
+                guard !movingEvent, Date.now.timeIntervalSince(lastDrag) > 0.5 else { return }
                 guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
                 move(value.translation.width < 0 ? 1 : -1)
             })
         }
+        .coordinateSpace(.named(CalendarTimeline.space))
+        .overlay(alignment: .topLeading) {
+            if let target = hoveredDay { DropChip(tracker: tracker, target: target) }
+        }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: hoveredDay)
+        .clipped()
         .padding(.horizontal, Space.m)
         .background(Color.black)
         .toolbarVisibility(.hidden, for: .navigationBar)
         .animation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion), value: scope)
+        .overlay(alignment: .trailing) {
+            if isLandscape, let item = detail {
+                detailView(item)
+                    .frame(width: 380)
+                    .frame(maxHeight: .infinity)
+                    .background(Color(red: 0.08, green: 0.07, blue: 0.06))
+                    .overlay(alignment: .leading) { Rectangle().fill(Theme.hairline).frame(width: 0.5) }
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+            }
+        }
+        .animation(Motion.adaptive(Motion.panel, reduceMotion: reduceMotion), value: detail?.id)
+        .sheet(item: Binding(get: { isLandscape ? nil : detail }, set: { if $0 == nil { detail = nil } }), onDismiss: {
+            afterDetail?()
+            afterDetail = nil
+        }) { item in
+            detailView(item)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $newTask) {
+            NavigationStack { TaskEditor(request: .new) }
+        }
         .onAppear {
             spaces.prepare()
             external.refreshStatus()
@@ -95,11 +180,40 @@ struct CalendarScreen: View {
         .sheet(item: $editing) { request in
             NavigationStack { EventEditor(request: request) }
         }
-        .sheet(item: $reading) { item in
-            EventReadOnlySheet(item: item).presentationDetents([.medium])
-        }
         .sheet(isPresented: $showsSpaces) {
             NavigationStack { SpacesView() }
+        }
+        .confirmationDialog(pendingMove.map { "Mover «\($0.item.title)»" } ?? "", isPresented: Binding(get: { pendingMove != nil }, set: { if !$0 { pendingMove = nil } }), titleVisibility: .visible, presenting: pendingMove) { move in
+            Button("Solo este día") { commitMove(move.item, to: move.start, span: .thisEvent) }
+            if !move.onlyThisDay {
+                Button("Este y los siguientes") { commitMove(move.item, to: move.start, span: .futureEvents) }
+            }
+        } message: { move in
+            Text(move.onlyThisDay
+                 ? "Es una rutina. A otro día o con horas distintas por día, se mueve solo este."
+                 : "Es una rutina. Lo que cambies solo hoy no toca los demás días.")
+        }
+        .overlay(alignment: .bottom) {
+            if let undo { undoToast(undo) }
+        }
+        .animation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion), value: undo)
+        .task(id: undo?.id) {
+            guard undo != nil else { return }
+            try? await Task.sleep(for: .seconds(5))
+            undo = nil
+        }
+        .sheet(item: $dayOff) { target in
+            NavigationStack {
+                Group {
+                    switch target {
+                    case .add(let date): DaysOffView(mode: .work, startingOn: date)
+                    case .hours(let date): ModeScheduleView(mode: .work, startingOn: date)
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dayOff = nil } }
+                }
+            }
         }
         .alert("No se ha podido", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("Espacios") { showsSpaces = true }
@@ -116,16 +230,29 @@ struct CalendarScreen: View {
             HStack(spacing: Space.s) {
                 Button { move(-1) } label: { Image(systemName: "chevron.left") }
                     .accessibilityLabel("Anterior")
-                Text(title)
-                    .font(.title2.bold())
-                    .contentTransition(.numericText())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                Button { showsMonthPicker = true } label: {
+                    HStack(spacing: 4) {
+                        Text(title)
+                            .font(.title2.bold())
+                            .contentTransition(.numericText())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Theme.orange)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Elegir mes y año")
+                .popover(isPresented: $showsMonthPicker) {
+                    MonthYearPicker(day: Binding(get: { day }, set: { go(to: $0) }), onDone: { showsMonthPicker = false })
+                        .presentationCompactAdaptation(.popover)
+                }
                 Button { move(1) } label: { Image(systemName: "chevron.right") }
                     .accessibilityLabel("Siguiente")
                 Spacer(minLength: Space.xs)
                 if !visibleDays.contains(where: Calendar.current.isDateInToday) || scope == .month && !Calendar.current.isDateInToday(day) {
-                    Button("Hoy") { day = Calendar.current.startOfDay(for: .now) }
+                    Button("Hoy") { go(to: Calendar.current.startOfDay(for: .now)) }
                         .buttonStyle(.glass)
                 }
                 Menu {
@@ -139,17 +266,26 @@ struct CalendarScreen: View {
                 }
                 .buttonStyle(.glass)
                 .accessibilityLabel("Vista: \(scope.title)")
-                Button { create(at: nil) } label: { Image(systemName: "plus").font(.headline) }
-                    .buttonStyle(.glassProminent)
-                    .tint(Theme.orange)
-                    .accessibilityLabel("Añadir evento")
+                Menu {
+                    Button { create(at: nil) } label: { Label("Evento", systemImage: "calendar") }
+                    Button { create(at: nil, routine: true) } label: { Label("Rutina", systemImage: "repeat") }
+                    Button { newTask = true } label: { Label("Tarea", systemImage: "checklist") }
+                    Divider()
+                    Button { dayOff = .add(day) } label: { Label("Vacaciones o festivo", systemImage: "sun.max") }
+                } label: {
+                    Image(systemName: "plus").font(.headline)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.glassProminent)
+                .tint(Theme.orange)
+                .accessibilityLabel("Añadir")
             }
             .buttonStyle(.plain)
             .padding(.top, Space.s)
 
             ScrollView(.horizontal) {
                     HStack(spacing: Space.s) {
-                        chip("General", color: .white, filter: .general)
+                        chip("General", color: nil, filter: .general)
                         ForEach(spaces.spaceSet.spaces) { space in
                             chip(space.name, color: Color(hex: space.colorHex), filter: .space(space.id))
                         }
@@ -168,7 +304,14 @@ struct CalendarScreen: View {
     private var title: String {
         switch scope {
         case .month, .day:
-            let style: Date.FormatStyle = scope == .day ? .dateTime.weekday(.wide).day().month(.wide) : .dateTime.month(.wide)
+            let otherYear = Calendar.current.component(.year, from: day) != Calendar.current.component(.year, from: .now)
+            // En otro año el nombre corto del mes deja sitio al año («Jul 2027»).
+            let style: Date.FormatStyle = switch (scope == .day, otherYear) {
+            case (true, false): .dateTime.weekday(.wide).day().month(.wide)
+            case (true, true): .dateTime.weekday(.abbreviated).day().month(.abbreviated).year()
+            case (false, false): .dateTime.month(.wide)
+            case (false, true): .dateTime.month(.abbreviated).year()
+            }
             let text = day.formatted(style)
             return text.prefix(1).uppercased() + text.dropFirst()
         case .week:
@@ -179,11 +322,11 @@ struct CalendarScreen: View {
         }
     }
 
-    private func chip(_ name: String, color: Color, filter: SpaceFilter) -> some View {
+    private func chip(_ name: String, color: Color?, filter: SpaceFilter) -> some View {
         let isOn = spaces.filter == filter
         return Button { spaces.filter = filter } label: {
             HStack(spacing: 6) {
-                Circle().fill(color).frame(width: 8, height: 8)
+                if let color { Circle().fill(color).frame(width: 8, height: 8) }
                 Text(name).font(.system(size: 13, weight: .semibold))
             }
             .padding(.horizontal, 10)
@@ -212,8 +355,71 @@ struct CalendarScreen: View {
         .card()
     }
 
+    /// Quedan eventos guardados en Planaby 1.2: se ven con candado hasta pasarlos.
+    private var migrationCard: some View {
+        NavigationLink {
+            LegacyMigrationView()
+        } label: {
+            HStack(spacing: Space.m) {
+                Image(systemName: "arrow.right.circle.fill").font(.title2).foregroundStyle(Theme.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Pasa tus eventos de la 1.2").font(.headline)
+                    Text("Van a tus calendarios y se pueden cambiar. Antes se guarda una copia.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(Theme.secondaryText)
+            }
+            .card()
+        }
+        .buttonStyle(.plain)
+    }
+
     private func timeline(_ days: [Date], _ items: [CalendarItem]) -> some View {
-        CalendarTimeline(days: days, items: items, onTap: select, onCreate: { create(at: $0) })
+        CalendarTimeline(days: days, items: items, onTap: select, onCreate: { create(at: $0) }, onMove: moveEvent, onDragging: { dragging in
+            movingEvent = dragging
+            lastDrag = .now
+        }, onDragLocation: { item, point in
+            tracker.title = item.title
+            tracker.point = point
+            // El día del mes bajo el dedo; solo cambia al pasar de un día a otro.
+            let over = point.flatMap { point in
+                scope == .month ? visibleDays.first { cellFrames[Availability.dayKey($0)]?.contains(point) == true } : nil
+            }
+            if over != hoveredDay { hoveredDay = over }
+        }, dropDay: hoveredDay)
+    }
+
+    /// El mes, con los días libres del horario de Trabajo en General y en los espacios de trabajo.
+    private func monthGrid(_ items: [CalendarItem]) -> some View {
+        var showsDaysOff = true
+        if case .space(let id) = spaces.filter { showsDaysOff = spaces.spaceSet.spaces.first { $0.id == id }?.mode == .work }
+        let daysOff = showsDaysOff ? (modes.availability(for: .work).dates ?? [:]).compactMapValues { $0.hours == nil ? $0.kind : nil } : [:]
+        return MonthGrid(day: $day, items: items, daysOff: daysOff, onAction: mark, highlighted: hoveredDay) { date, frame in
+            cellFrames[Availability.dayKey(date)] = frame
+        }
+    }
+
+    private func undoToast(_ undo: UndoMove) -> some View {
+        HStack(spacing: Space.m) {
+            Text("Movido a \(undo.moved.start.formatted(.dateTime.weekday(.abbreviated).day().hour().minute()))")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            Button("Deshacer") {
+                perform { try EventStoreWriter.update(undo.item, to: undo.original, from: undo.moved, span: .thisEvent) }
+                self.undo = nil
+            }
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(Theme.orange)
+        }
+        .padding(.horizontal, Space.m)
+        .frame(height: 48)
+        .background(Theme.surface, in: .capsule)
+        .padding(.horizontal, Space.m)
+        .padding(.bottom, Space.s)
+        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
     }
 
     // MARK: - Acciones
@@ -224,16 +430,62 @@ struct CalendarScreen: View {
         case .week: .weekOfYear
         case .month: .month
         }
-        if let next = Calendar.current.date(byAdding: component, value: step, to: day) { day = next }
+        if let next = Calendar.current.date(byAdding: component, value: step, to: day) { go(to: next) }
+    }
+
+    /// Cambia de día, semana o mes deslizando hacia el lado que toca.
+    private func go(to next: Date) {
+        forward = next > day
+        withAnimation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion)) { day = next }
+    }
+
+    /// Solo cambia al pasar a otro mes, semana o día (elegir un día del mismo mes no desliza).
+    private var pageKey: String {
+        let calendar = Calendar.current
+        switch scope {
+        case .day: return "d\(day.timeIntervalSinceReferenceDate)"
+        case .week: return "w\(CalendarGrid.week(of: day).first?.timeIntervalSinceReferenceDate ?? 0)"
+        case .month:
+            let parts = calendar.dateComponents([.year, .month], from: day)
+            return "m\(parts.year ?? 0)-\(parts.month ?? 0)"
+        }
+    }
+
+    private var pageTransition: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)
+        )
     }
 
     private func select(_ item: CalendarItem) {
-        if !item.isEditable {
-            reading = item
-        } else if item.isRoutine {
-            routine = item
+        detail = item
+    }
+
+    private func detailView(_ item: CalendarItem) -> some View {
+        EventDetail(
+            item: item,
+            onEdit: {
+                closeDetail {
+                    if item.isRoutine { routine = item } else { edit(item, span: .thisEvent) }
+                }
+            },
+            onDelete: { span in
+                closeDetail { perform { try EventStoreWriter.delete(item, span: span) } }
+            },
+            onClose: { closeDetail(nil) }
+        )
+    }
+
+    /// En vertical espera a que se cierre la hoja para abrir otra; en horizontal, al momento.
+    private func closeDetail(_ then: (() -> Void)?) {
+        if isLandscape {
+            detail = nil
+            then?()
         } else {
-            edit(item, span: .thisEvent)
+            afterDetail = then
+            detail = nil
         }
     }
 
@@ -244,7 +496,62 @@ struct CalendarScreen: View {
         }
     }
 
-    private func create(at start: Date?) {
+    // MARK: - Mover y días libres
+
+    /// Soltado en otra hora u otro día. Una rutina pregunta; lo demás se guarda al momento.
+    private func moveEvent(_ item: CalendarItem, to start: Date) {
+        if item.isRoutine {
+            let calendar = Calendar.current
+            let otherDay = !calendar.isDate(start, inSameDayAs: item.start)
+            let perDayTimes = (try? EventStoreWriter.draft(for: item))?.rule?.times != nil
+            pendingMove = PendingMove(item: item, start: start, onlyThisDay: otherDay || perDayTimes)
+        } else {
+            commitMove(item, to: start, span: .thisEvent)
+        }
+    }
+
+    private func commitMove(_ item: CalendarItem, to start: Date, span: EKSpan) {
+        perform {
+            let original = try EventStoreWriter.draft(for: item)
+            var moved = original
+            moved.start = start
+            moved.end = start.addingTimeInterval(original.end.timeIntervalSince(original.start))
+            try EventStoreWriter.update(item, to: moved, from: original, span: span)
+            // En el día y en el mes, el evento pasado a otro día se sigue.
+            if scope != .week, !Calendar.current.isDate(start, inSameDayAs: day) { go(to: Calendar.current.startOfDay(for: start)) }
+            // Deshacer solo lo suelto: en una rutina, el día movido ya es otro evento.
+            guard !item.isRoutine else { return }
+            var after = item
+            after.start = moved.start
+            after.end = moved.end
+            switch item.source {
+            case .eventKit(let id, _): after.source = .eventKit(eventID: id, occurrence: moved.start)
+            case .planaby(let uid, _): after.source = .planaby(uid: uid, occurrence: moved.start)
+            default: return
+            }
+            undo = UndoMove(item: after, moved: moved, original: original)
+        }
+    }
+
+    /// Mantener pulsado un día del mes.
+    private func mark(_ date: Date, _ action: MonthGrid.DayAction) {
+        let key = Availability.dayKey(date)
+        var rules = modes.availability(for: .work)
+        switch action {
+        case .hours:
+            dayOff = .hours(date)
+            return
+        case .vacation, .holiday:
+            let kind: Availability.DayOffKind = action == .vacation ? .vacation : .holiday
+            rules.removeDaysOff(DaysOffEntry(start: key, end: key, kind: kind, name: ""))
+            rules.addDaysOff([DaysOffEntry(start: key, end: key, kind: kind, name: kind.title)], replacingHours: true)
+        case .clear:
+            rules.removeDaysOff(DaysOffEntry(start: key, end: key, kind: .vacation, name: ""))
+        }
+        modes.apply(rules, for: .work, context: context)
+    }
+
+    private func create(at start: Date?, routine: Bool = false) {
         let writable = spaces.writableSpaces
         var current: CalendarSpace?
         if case .space(let id) = spaces.filter { current = writable.first(where: { $0.id == id }) }
@@ -259,8 +566,10 @@ struct CalendarScreen: View {
             let hour = calendar.component(.hour, from: .now) + 1
             return calendar.date(bySettingHour: min(hour, 23), minute: 0, second: 0, of: day) ?? day
         }()
+        let rule = routine ? RoutineRule(frequency: .weekly, weekdays: [calendar.component(.weekday, from: begin)]) : nil
         editing = EventEditor.Request(
-            item: nil, draft: EventStoreWriter.Draft(start: begin, end: begin.addingTimeInterval(3600), calendarID: space.homeCalendarID),
+            item: nil,
+            draft: EventStoreWriter.Draft(start: begin, end: begin.addingTimeInterval(3600), calendarID: space.storeID, rule: rule),
             span: .thisEvent
         )
     }
@@ -270,37 +579,28 @@ struct CalendarScreen: View {
     }
 }
 
-/// Lo que no se puede cambiar desde Planaby: la empresa, un enlace ICS o un evento de la 1.2.
-struct EventReadOnlySheet: View {
-    let item: CalendarItem
+/// La etiqueta que sigue al dedo al arrastrar un evento sobre un día del mes.
+private struct DropChip: View {
+    let tracker: CalendarScreen.DragTracker
+    let target: Date
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.m) {
-            HStack(spacing: Space.s) {
-                Circle().fill(Color(hex: item.colorHex)).frame(width: 10, height: 10)
-                Text(item.spaceName.isEmpty ? item.calendarTitle : "\(item.spaceName) · \(item.calendarTitle)")
-                    .font(Theme.eyebrow)
-                    .foregroundStyle(Theme.secondaryText)
+        if let point = tracker.point {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(tracker.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text("Al \(target.formatted(.dateTime.weekday(.wide).day()))").font(.caption.weight(.bold)).opacity(0.7)
             }
-            Text(item.title).font(.title2.bold())
-            Text(item.isAllDay
-                 ? item.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
-                 : "\(item.start.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))–\(item.end.formatted(date: .omitted, time: .shortened))")
-                .foregroundStyle(Theme.secondaryText)
-            Label(note, systemImage: "lock.fill")
-                .font(.footnote)
-                .foregroundStyle(Theme.secondaryText)
-            Spacer()
-        }
-        .padding(Space.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var note: String {
-        switch item.source {
-        case .legacy: "Es de Planaby 1.2. Se podrá pasar a un calendario en la próxima versión."
-        case .subscription: "Viene de un enlace de calendario: solo se lee."
-        case .eventKit: "Este calendario solo se lee. Planaby nunca escribe en él."
+            .foregroundStyle(.black)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Theme.orange, in: .rect(cornerRadius: 12))
+            .shadow(color: .black.opacity(0.6), radius: 12, y: 6)
+            .fixedSize()
+            .position(x: point.x, y: point.y - 44)
+            .transition(reduceMotion ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }

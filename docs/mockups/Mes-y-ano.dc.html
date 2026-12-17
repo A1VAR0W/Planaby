@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Elegir mes y año</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+a{color:#FF7A1A}a:hover{color:#FF9A4D}
+button{font-family:inherit;cursor:pointer}
+.m{min-height:48px;border:0;border-radius:14px;background:rgba(255,255,255,.06);color:#F5F1EC;font-size:16px;font-weight:600}
+.d{height:44px;display:flex;align-items:center;justify-content:center;font-size:15px;font-variant-numeric:tabular-nums}
+@keyframes slide{from{transform:translateX(46px);opacity:.3}}
+@keyframes pop{from{transform:translateY(-10px) scale(.97);opacity:0}}
+.grid{animation:slide .5s cubic-bezier(.2,.9,.2,1) both}
+.pop{animation:pop .3s cubic-bezier(.2,.9,.2,1) both}
+@media (prefers-reduced-motion: reduce){.grid,.pop{animation:none}}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#000;color:#F5F1EC;font-family:Inter,-apple-system,system-ui,sans-serif;position:relative;overflow:hidden">
+<header style="padding:58px 18px 0;display:flex;align-items:center;gap:10px">
+<button aria-expanded="true" aria-label="Elegir mes y año: diciembre de 2026" style="flex:1;min-height:44px;border:0;background:none;color:#F5F1EC;text-align:left;padding:0;display:flex;align-items:center;gap:8px">
+<span style="font-size:30px;font-weight:700;letter-spacing:-.02em">Diciembre</span><span style="font-size:30px;font-weight:400;color:#A39C94">2026</span>
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF7A1A" stroke-width="2.6" stroke-linecap="round"><path d="M6 15l6-6 6 6"/></svg>
+</button>
+<button aria-label="Nuevo" style="width:44px;height:44px;border-radius:22px;border:0;background:#FF7A1A;color:#000;font-size:26px;line-height:1">+</button>
+</header>
+
+<section class="pop" aria-label="Mes y año" style="margin:10px 12px 0;padding:14px;border-radius:24px;background:#141210;border:1px solid rgba(255,255,255,.08)">
+<div style="display:flex;align-items:center;justify-content:space-between">
+<button aria-label="Año anterior" style="width:44px;height:44px;border-radius:22px;border:0;background:rgba(255,255,255,.06);color:#F5F1EC;font-size:20px">‹</button>
+<p style="margin:0;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums">2026</p>
+<button aria-label="Año siguiente" style="width:44px;height:44px;border-radius:22px;border:0;background:rgba(255,255,255,.06);color:#F5F1EC;font-size:20px">›</button>
+</div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px">
+<button class="m">ene</button><button class="m">feb</button><button class="m">mar</button><button class="m">abr</button>
+<button class="m">may</button><button class="m">jun</button><button class="m">jul</button><button class="m">ago</button>
+<button class="m">sep</button><button class="m">oct</button><button class="m">nov</button><button class="m" aria-current="date" style="background:#FF7A1A;color:#000">dic</button>
+</div>
+<button style="width:100%;min-height:44px;margin-top:10px;border:0;border-radius:14px;background:none;color:#FF7A1A;font-size:15px;font-weight:600">Volver a hoy</button>
+</section>
+
+<div class="grid" aria-hidden="true" style="padding:16px 12px 0;opacity:.45">
+<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));font-size:12px;font-weight:600;color:#8A837C;text-align:center"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr))">
+<span class="d"></span><span class="d">1</span><span class="d">2</span><span class="d">3</span><span class="d">4</span><span class="d">5</span><span class="d">6</span>
+<span class="d">7</span><span class="d">8</span><span class="d">9</span><span class="d">10</span><span class="d">11</span><span class="d">12</span><span class="d">13</span>
+<span class="d">14</span><span class="d">15</span><span class="d">16</span><span class="d">17</span><span class="d">18</span><span class="d">19</span><span class="d">20</span>
+</div>
+</div>
+
+<div style="position:absolute;left:16px;right:16px;bottom:110px;padding:14px 16px;border-radius:18px;background:#1E1A17;display:flex;gap:12px;align-items:center">
+<svg aria-hidden="true" width="40" height="22" viewBox="0 0 40 22" fill="none" stroke="#FF7A1A" stroke-width="2" stroke-linecap="round"><path d="M34 11H6M12 5l-6 6 6 6"/></svg>
+<p style="margin:0;font-size:15px;line-height:1.4">Desliza a los lados y el mes entra con un muelle suave. Tocar el título abre mes y año.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

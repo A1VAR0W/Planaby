@@ -3,10 +3,8 @@ import SwiftUI
 /// Ajustes › Calendarios externos. Lo principal es suscribirse al enlace de Outlook (incluye las
 /// reuniones de Teams): Planaby lo descarga directamente, sin tocar el Calendario de iOS.
 struct ExternalCalendarsView: View {
-    @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @State private var adding = false
-    @State private var showsDeviceCalendars = false
     private let external = ExternalCalendars.shared
 
     var body: some View {
@@ -48,11 +46,13 @@ struct ExternalCalendarsView: View {
             }
 
             Section {
-                DisclosureGroup("Calendarios del iPhone (opcional)", isExpanded: $showsDeviceCalendars) {
-                    deviceCalendars
+                NavigationLink {
+                    SpacesView()
+                } label: {
+                    Label("Calendarios del iPhone", systemImage: "calendar")
                 }
             } footer: {
-                Text("Para ver en Planaby lo que tienes en el Calendario de iOS. Al dar acceso por primera vez se ponen en Normal, menos los cumpleaños, y puedes cambiarlos uno a uno. Cada calendario se ve solo en su plan: los de Normal no salen en Trabajo. Planaby no lee los recordatorios.")
+                Text("Se eligen en Espacios: dónde guarda cada espacio y qué más ve (iCloud, Google, la empresa, cumpleaños…).")
             }
         }
         .navigationTitle("Calendarios externos")
@@ -63,54 +63,6 @@ struct ExternalCalendarsView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { external.refreshStatus() }
-        }
-    }
-
-    @ViewBuilder
-    private var deviceCalendars: some View {
-        switch external.status {
-        case .fullAccess:
-            if external.calendars.isEmpty {
-                Text("No hay calendarios en este iPhone.")
-                    .foregroundStyle(Theme.secondaryText)
-            } else if external.chosenCalendars.isEmpty {
-                Button("Usarlos en el plan Normal", systemImage: "calendar.badge.checkmark") {
-                    external.useDeviceCalendars()
-                }
-            }
-            ForEach(external.calendars) { calendar in
-                Picker(selection: Binding(
-                    get: { external.mode(for: calendar.id)?.rawValue ?? "" },
-                    set: { external.setMode(PlanMode(rawValue: $0), for: calendar.id) }
-                )) {
-                    Text("No usar").tag("")
-                    ForEach(PlanMode.allCases) { mode in
-                        Text(mode.title).tag(mode.rawValue)
-                    }
-                } label: {
-                    Label {
-                        VStack(alignment: .leading) {
-                            Text(calendar.title)
-                            if !calendar.sourceTitle.isEmpty {
-                                Text(calendar.sourceTitle)
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.secondaryText)
-                            }
-                        }
-                    } icon: {
-                        Circle().fill(calendar.color).frame(width: 12, height: 12)
-                    }
-                }
-            }
-        case .notDetermined:
-            Button("Permitir acceso a los calendarios", systemImage: "calendar.badge.plus") {
-                external.requestAccess()
-            }
-        default:
-            Button("Dar acceso en Ajustes de iOS", systemImage: "gear") {
-                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-            }
-            .disabled(IsolationController.shared.isDeep)
         }
     }
 }

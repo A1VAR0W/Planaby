@@ -446,6 +446,8 @@ final class PlanningAssistant {
 
     private(set) var messages: [Message] = []
     private(set) var isThinking = false
+    /// La última pregunta contestada, para entender «¿y mañana?».
+    @ObservationIgnored private var lastQuestion: SecretaryQuestion?
     /// La propuesta que se está editando, con sus versiones.
     private(set) var active: ActiveProposal?
     /// Base de los cambios a mano en la revisión (para enseñar qué cambió al volver).
@@ -576,7 +578,8 @@ final class PlanningAssistant {
         guard !trimmed.isEmpty || !attachments.isEmpty, !isThinking else { return false }
         // Una pregunta a la secretaria no toca la propuesta ni lo que esté por contestar: va antes
         // que las respuestas pendientes («¿qué tengo mañana?» no contesta a «¿qué día?»).
-        if attachments.isEmpty, let question = SecretaryQuestion.detect(trimmed) {
+        if attachments.isEmpty, let question = SecretaryQuestion.detect(trimmed, after: lastQuestion) {
+            lastQuestion = question
             let isPrivate = question == .messages || question == .briefing
             let saysPlan = question != .messages && question != .unsupported
             let note = active != nil && saysPlan ? "\nLa propuesta pendiente no cuenta: aún no está guardada." : ""
@@ -589,6 +592,7 @@ final class PlanningAssistant {
             saveHistory()
             return true
         }
+        lastQuestion = nil
         clearPrompts()
         if !isRetry {
             messages.append(Message(role: .user, text: trimmed.isEmpty ? "Organiza esto" : trimmed, attachmentNames: attachments.map(\.name)))

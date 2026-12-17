@@ -36,7 +36,6 @@ enum SecretaryService {
                     agenda(in: today, context: context), in: today, label: "Hoy", emptyNote: emptyNote, now: now
                 ),
                 SecretaryReply.tasks(tasks(context: context), in: today, label: "Hoy", now: now),
-                messages(),
             ].joined(separator: "\n")
         case .unsupported:
             return SecretaryReply.unsupported
@@ -52,7 +51,7 @@ enum SecretaryService {
         let own = events
             .filter { mode.visibleModes.contains($0.mode) }
             .flatMap { event in
-                event.occurrences(in: interval).map {
+                AppEvents.occurrences(of: event, in: interval).map {
                     AgendaItem(title: event.title, start: $0.start, end: $0.end, modeRaw: event.modeRaw,
                                kindRaw: event.kindRaw, isAllDay: event.isAllDay)
                 }
@@ -73,12 +72,8 @@ enum SecretaryService {
             .map { SecretaryReply.Task(title: $0.title, deadline: $0.deadline) }
     }
 
-    /// Lo mismo que enseña Enfoque: concentrándote, solo lo que puede interrumpir.
+    /// La 2.0 ya no recoge mensajes ni correo: se dice claro en vez de contestar con la agenda.
     private static func messages() -> String {
-        let comms = CommsCenter.shared
-        let senders = comms.items(for: comms.phase)
-            .filter { $0.category == .urgent || $0.category == .important }
-            .map { $0.sender.isEmpty ? $0.appTitle : "\($0.sender), por \($0.appTitle)" }
-        return SecretaryReply.messages(senders, focusing: comms.phase == .focus)
+        "Planaby ya no lee tus mensajes ni tu correo. Mira en cada app."
     }
 }
