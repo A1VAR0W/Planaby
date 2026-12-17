@@ -223,7 +223,8 @@ jobs:
   # no la recoge y nadie recibe una versión a medias.
   dev:
     needs: build
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    # También a mano (p. ej. en Intel cuando los Apple Silicon no tienen sitio), fuera de main.
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -245,6 +246,6 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           body: |
-            Build ${{ github.run_number }} de `${{ github.head_ref }}` (${{ github.event.pull_request.head.sha }}).
+            Build ${{ github.run_number }} de `${{ github.head_ref || github.ref_name }}` (${{ github.event.pull_request.head.sha || github.sha }}).
             LiveContainer: livecontainer://install?url=https://github.com/${{ github.repository }}/releases/download/dev/Planaby.ipa
           files: Planaby.ipa
