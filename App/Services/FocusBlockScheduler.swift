@@ -58,7 +58,8 @@ enum FocusBlockScheduler {
         let horizon = min(needs.map(\.deadline).max() ?? now, now.addingTimeInterval(90 * 24 * 3600))
         let range = DateInterval(start: now, end: max(now, horizon))
         let legacy = (try? context.fetch(FetchDescriptor<CalendarEvent>())) ?? []
-        let busy = spaces.busyIntervals(in: range, excluding: Set(live.map(\.eventID)), legacy: legacy)
+        // Solo se apartan los bloques que se vuelven a repartir: los de tareas sin casa siguen ocupando.
+        let busy = spaces.busyIntervals(in: range, excluding: Set(existing.map(\.id)), legacy: legacy)
 
         let profile = PersonalProfile.shared
         profile.refresh(context: context, now: now)

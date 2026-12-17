@@ -163,7 +163,8 @@ struct EventEditor: View {
     /// L M X J V S D: los días en que se repite. Siempre queda al menos uno.
     private var dayChips: some View {
         HStack(spacing: 6) {
-            ForEach(Self.week, id: \.day) { entry in
+            ForEach(Self.week.indices, id: \.self) { index in
+                let entry = Self.week[index]
                 let isOn = weekdays.contains(entry.day)
                 Button {
                     if isOn, weekdays.count > 1 { weekdays.remove(entry.day) } else { weekdays.insert(entry.day) }

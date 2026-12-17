@@ -125,7 +125,8 @@ enum PlanBuilder {
                 if workload.requestedMinutes != task.estimatedMinutes - started {
                     task.estimatedMinutes = started + workload.requestedMinutes
                 }
-                if writesCalendar { task.schedulesBlocks = true }
+                // Una tarea de la 1.2 sigue con sus bloques de antes hasta pasarla a la 2.0
+                // (si no, se volvería a repartir lo ya hecho).
                 task.updatedAt = .now
                 tasks[workload.id] = task
                 continue
@@ -165,8 +166,11 @@ enum PlanBuilder {
                 continue
             }
             if writesCalendar {
-                if item.taskID != nil { continue }
-                if let calendarID = CalendarSpaces.shared.blockCalendarID(spaceID: nil, mode: item.mode),
+                if let taskID = item.taskID {
+                    // Los bloques de lo nuevo de la 2.0 los pone FocusBlockScheduler.
+                    if tasks[taskID]?.schedulesBlocks == true { continue }
+                    // Bloque de una tarea de la 1.2: se guarda como antes y se pasa al migrar.
+                } else if let calendarID = CalendarSpaces.shared.blockCalendarID(spaceID: nil, mode: item.mode),
                    (try? EventStoreWriter.create(EventStoreWriter.Draft(
                        title: item.title, start: item.start, end: item.end, calendarID: calendarID,
                        rule: RoutineRule(item.recurrence, start: item.start), alarmMinutes: item.reminderMinutes
