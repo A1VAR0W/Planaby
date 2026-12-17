@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Importar con otra IA</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+button{font-family:inherit;cursor:pointer}
+.step{display:flex;gap:12px;margin-top:18px}
+.n{width:28px;height:28px;flex:none;border-radius:14px;background:#FF7A1A;color:#000;display:grid;place-items:center;font-size:14px;font-weight:700}
+.step p{margin:0;font-size:15px;line-height:1.4}
+.step small{display:block;margin-top:4px;font-size:13px;color:#A39C94;line-height:1.4}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#141210;color:#F5F1EC;font-family:Inter,-apple-system,system-ui,sans-serif;position:relative;overflow:hidden;padding:56px 20px 30px">
+<header style="display:flex;align-items:center;justify-content:space-between">
+<button style="min-height:44px;border:0;background:none;color:#FF7A1A;font-size:17px">Cancelar</button>
+<p style="margin:0;font-size:17px;font-weight:600">Con otra IA</p>
+<span style="width:70px"></span>
+</header>
+
+<div class="step"><span class="n">1</span><div><p>Copia las instrucciones</p>
+<small>Dicen a la IA qué formato quiere Planaby. Van con tus días de trabajo y tus vacaciones de este año.</small>
+<button style="margin-top:10px;min-height:44px;padding:0 16px;border-radius:22px;border:0;background:#2A231E;color:#F5F1EC;font-size:15px;font-weight:600">Copiar instrucciones</button></div></div>
+
+<div class="step"><span class="n">2</span><div><p>Pégalas en ChatGPT, Gemini o la que uses, junto con tu calendario laboral</p>
+<small>La foto, el PDF o el texto. La IA te devuelve una lista de días.</small></div></div>
+
+<div class="step"><span class="n">3</span><div style="flex:1"><p>Pega aquí lo que te dé</p>
+<div style="margin-top:10px;padding:12px;border-radius:14px;background:#000;border:1px solid rgba(255,255,255,.12);color:#A39C94;line-height:1.5;min-height:150px">
+<code>{"planaby": "dias-libres", "version": 1,<br>&nbsp;"dias": [<br>&nbsp;&nbsp;{"fecha": "2027-01-01", "tipo": "festivo", "nombre": "Año Nuevo"},<br>&nbsp;&nbsp;{"desde": "2027-08-02", "hasta": "2027-08-13", "tipo": "vacaciones"},<br>&nbsp;&nbsp;…]}</code>
+</div>
+<button style="margin-top:8px;min-height:40px;border:0;background:none;color:#FF7A1A;font-size:15px;padding:0">Pegar</button></div></div>
+
+<div style="margin-top:6px;padding:12px 14px;border-radius:16px;background:#1E1A17;display:flex;gap:10px;align-items:center">
+<span aria-hidden="true" style="color:#7FD1A8;font-size:18px">✓</span>
+<p style="margin:0;font-size:13px;line-height:1.45;color:#A39C94">Se entiende bien: 14 festivos y 22 días de vacaciones. Si algo no cuadra (una fecha que no existe, un día repetido) Planaby te lo marca antes de añadir.</p>
+</div>
+
+<div style="position:absolute;left:20px;right:20px;bottom:30px">
+<button style="width:100%;min-height:52px;border:0;border-radius:26px;background:#FF7A1A;color:#000;font-size:17px;font-weight:600">Revisar 36 días</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
