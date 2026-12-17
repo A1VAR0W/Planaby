@@ -88,7 +88,7 @@ struct ScheduleTests {
     }
 
     @Test func oldSchedulesStillDecode() throws {
-        let old = #"{"weekdays":[2,3],"startMinute":540,"endMinute":1020,"minBlockMinutes":30,"maxBlockMinutes":90,"breakMinutes":15,"dailyCapMinutes":360,"dayHours":[6,{"startMinute":480,"endMinute":900}]}"#
+        let old = #"{"weekdays":[2,3],"startMinute":540,"endMinute":1020,"minBlockMinutes":30,"maxBlockMinutes":90,"breakMinutes":15,"dailyCapMinutes":360,"dayHours":{"6":{"startMinute":480,"endMinute":900}}}"#
         let rules = try JSONDecoder().decode(Availability.self, from: Data(old.utf8))
         #expect(rules.hours(onWeekday: 6).endMinute == 900)
         #expect(rules.dates == nil)

@@ -39,6 +39,19 @@ struct ModeScheduleView: View {
             }
 
             Section {
+                NavigationLink {
+                    DaysOffView(mode: mode)
+                } label: {
+                    LabeledContent("Vacaciones y festivos") {
+                        let balance = availability.vacationBalance(year: Calendar.current.component(.year, from: .now), today: .now)
+                        Text(balance.left.map { "Te quedan \($0)" } ?? "\(availability.daysOff().filter { $0.end >= Availability.dayKey(.now) }.count) próximos")
+                    }
+                }
+            } footer: {
+                Text("Esos días no hay bloques ni rutinas de \(mode.title). Lo de Outlook sigue saliendo.")
+            }
+
+            Section {
                 ForEach(upcomingDates) { item in
                     Button { editing = .date(item.date) } label: {
                         HStack {
@@ -81,6 +94,8 @@ struct ModeScheduleView: View {
             }
         }
         .navigationTitle("Tu horario")
+        // Al volver de «Días libres» se lee lo que allí se guardó, para no pisarlo.
+        .onAppear { availability = modes.availability(for: mode) }
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { target in
             DayHoursEditor(target: target, availability: $availability, tint: mode.tint)
@@ -154,7 +169,7 @@ struct ModeScheduleView: View {
     private var upcomingDates: [DatedOverride] {
         let today = Availability.dayKey(.now)
         return (availability.dates ?? [:])
-            .filter { $0.key >= today }
+            .filter { $0.key >= today && $0.value.kind == nil }
             .compactMap { key, override in Self.date(fromKey: key).map { DatedOverride(key: key, date: $0, override: override) } }
             .sorted { $0.key < $1.key }
     }

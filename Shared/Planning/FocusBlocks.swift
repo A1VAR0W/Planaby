@@ -62,8 +62,9 @@ enum FocusBlocks {
             }
             let used = done[need.taskID, default: 0] + kept.filter { $0.taskID == need.taskID }.reduce(0) { $0 + $1.minutes }
             let clashes = busy.contains { $0.start < block.interval.end && block.interval.start < $0.end }
-            // Fuera del horario (un día que ahora es libre, otras horas): se recoloca.
-            let outside = !need.availability.allows(block.interval, calendar: planner.calendar)
+            // En un día que ahora es libre (vacaciones, festivo) se recoloca. Un bloque movido a mano
+            // a otra hora de un día de trabajo se respeta.
+            let outside = need.availability.windows(on: block.interval.start, calendar: planner.calendar).isEmpty
             if clashes || outside || block.interval.end > need.deadline || used + block.minutes > need.minutes {
                 change.remove.append(block.id)
             } else {

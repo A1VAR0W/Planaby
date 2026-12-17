@@ -49,7 +49,8 @@ enum AppEvents {
     static func draft(for item: CalendarItem) throws -> EventStoreWriter.Draft {
         let (event, occurrence) = try resolve(item)
         return EventStoreWriter.Draft(
-            title: event.title, notes: event.notes, start: occurrence, end: occurrence.addingTimeInterval(event.duration),
+            // La duración de ese día: una rutina puede durar distinto según el día.
+            title: event.title, notes: event.notes, start: occurrence, end: occurrence.addingTimeInterval(max(0, item.end.timeIntervalSince(item.start))),
             isAllDay: event.isAllDay, calendarID: CalendarSpaces.shared.space(of: event)?.storeID,
             rule: event.rule, alarmMinutes: event.reminderMinutes
         )
