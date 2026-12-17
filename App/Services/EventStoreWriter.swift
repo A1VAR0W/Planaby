@@ -16,6 +16,8 @@ enum EventStoreWriter {
         var rule: RoutineRule?
         /// La repetición se puede cambiar aquí: Planaby sabe escribirla igual que estaba.
         var ruleIsSimple = true
+        /// Minutos de antelación del aviso; nil: sin aviso.
+        var alarmMinutes: Int?
     }
 
     enum WriteError: LocalizedError {
@@ -38,9 +40,38 @@ enum EventStoreWriter {
         }
         let event = EKEvent(eventStore: store)
         event.calendar = calendar
-        apply(draft, to: event, rewritesRule: true)
+        apply(draft, to: event, rewritesRule: true, rewritesAlarm: true)
         try store.save(event, span: .thisEvent, commit: true)
         ExternalCalendars.shared.noteChange()
+    }
+
+    /// Bloques de concentración: se quitan y se crean en un solo guardado. Si algo falla no se
+    /// guarda nada (ni medio reparto). Devuelve los identificadores de los creados, en orden.
+    static func applyBlocks(create drafts: [Draft], remove ids: [String]) throws -> [String] {
+        var created: [EKEvent] = []
+        do {
+            for id in ids {
+                guard let event = store.event(withIdentifier: id) else { continue }
+                guard spaces.canWrite(event.calendar) else { throw WriteError.readOnly }
+                try store.remove(event, span: .thisEvent, commit: false)
+            }
+            for draft in drafts {
+                guard let id = draft.calendarID, let calendar = store.calendar(withIdentifier: id), spaces.canWrite(calendar) else {
+                    throw WriteError.readOnly
+                }
+                let event = EKEvent(eventStore: store)
+                event.calendar = calendar
+                apply(draft, to: event, rewritesRule: true, rewritesAlarm: true)
+                try store.save(event, span: .thisEvent, commit: false)
+                created.append(event)
+            }
+            try store.commit()
+        } catch {
+            store.reset()
+            throw error
+        }
+        ExternalCalendars.shared.noteChange()
+        return created.map { $0.eventIdentifier ?? "" }
     }
 
     /// `span`: `.thisEvent` cambia solo ese día de una rutina (iOS guarda la excepción) y
@@ -52,7 +83,7 @@ enum EventStoreWriter {
             event.calendar = target
         }
         // Solo si se ha cambiado: una repetición hecha en Google o en el iPhone se queda como estaba.
-        apply(draft, to: event, rewritesRule: draft.rule != original.rule)
+        apply(draft, to: event, rewritesRule: draft.rule != original.rule, rewritesAlarm: draft.alarmMinutes != original.alarmMinutes)
         try store.save(event, span: span, commit: true)
         ExternalCalendars.shared.noteChange()
     }
@@ -75,7 +106,8 @@ enum EventStoreWriter {
         return Draft(
             title: event.title ?? "", notes: event.notes ?? "", start: event.startDate, end: event.endDate,
             isAllDay: event.isAllDay, calendarID: event.calendar?.calendarIdentifier,
-            rule: rules.first.map(routine), ruleIsSimple: simple
+            rule: rules.first.map(routine), ruleIsSimple: simple,
+            alarmMinutes: event.alarms?.first.flatMap { $0.absoluteDate == nil ? Int((-$0.relativeOffset / 60).rounded()) : nil }
         )
     }
 
@@ -92,13 +124,14 @@ enum EventStoreWriter {
         return event
     }
 
-    private static func apply(_ draft: Draft, to event: EKEvent, rewritesRule: Bool) {
+    private static func apply(_ draft: Draft, to event: EKEvent, rewritesRule: Bool, rewritesAlarm: Bool) {
         event.title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         event.notes = draft.notes.isEmpty ? nil : draft.notes
         event.isAllDay = draft.isAllDay
         event.startDate = draft.start
         event.endDate = max(draft.end, draft.isAllDay ? draft.start : draft.start.addingTimeInterval(15 * 60))
         if rewritesRule { event.recurrenceRules = draft.rule.map { [recurrence($0)] } }
+        if rewritesAlarm { event.alarms = draft.alarmMinutes.map { [EKAlarm(relativeOffset: TimeInterval(-$0 * 60))] } }
     }
 
     static func recurrence(_ rule: RoutineRule) -> EKRecurrenceRule {

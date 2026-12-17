@@ -81,6 +81,9 @@ enum PlanBuilder {
     }
 
     static func accept(_ draft: PlanDraft, context: ModelContext) {
+        // 2.0: con permiso, lo nuevo va al calendario de su espacio y los bloques los reparte
+        // FocusBlockScheduler. Sin permiso se guarda como en la 1.2, para no perder nada.
+        let writesCalendar = ExternalCalendars.shared.isAuthorized
         // Se busca cada cosa guardada entre lo que existe de verdad: si algo se borró mientras
         // tanto, no se recrea ni se toca otro elemento.
         let savedEvents = Dictionary(
@@ -122,6 +125,8 @@ enum PlanBuilder {
                 if workload.requestedMinutes != task.estimatedMinutes - started {
                     task.estimatedMinutes = started + workload.requestedMinutes
                 }
+                if writesCalendar { task.schedulesBlocks = true }
+                task.updatedAt = .now
                 tasks[workload.id] = task
                 continue
             }
@@ -132,6 +137,8 @@ enum PlanBuilder {
             )
             // El mismo identificador que en la propuesta: así se puede enlazar (p. ej. una captura).
             task.uid = workload.id
+            task.schedulesBlocks = writesCalendar
+            task.updatedAt = .now
             context.insert(task)
             for file in workload.attachments {
                 let attachment = TaskAttachment(name: file.name, kind: file.kind, fileName: file.fileName, extractedText: file.text)
@@ -157,6 +164,17 @@ enum PlanBuilder {
                 // Bloque de una tarea que ya no existe.
                 continue
             }
+            if writesCalendar {
+                if item.taskID != nil { continue }
+                if let calendarID = CalendarSpaces.shared.blockCalendarID(spaceID: nil, mode: item.mode),
+                   (try? EventStoreWriter.create(EventStoreWriter.Draft(
+                       title: item.title, start: item.start, end: item.end, calendarID: calendarID,
+                       rule: RoutineRule(item.recurrence, start: item.start), alarmMinutes: item.reminderMinutes
+                   ))) != nil {
+                    continue
+                }
+                // No se ha podido escribir en el calendario: se guarda como en la 1.2 y se pasa al migrar.
+            }
             let event = CalendarEvent(
                 title: item.title, start: item.start, end: item.end, mode: item.mode,
                 kind: item.kind, recurrence: item.recurrence, reminderMinutes: item.reminderMinutes
@@ -168,6 +186,7 @@ enum PlanBuilder {
         }
         try? context.save()
         ReminderScheduler.shared.reschedule()
+        if writesCalendar { FocusBlockScheduler.run(context: context) }
     }
 
     // MARK: - Coincidencias

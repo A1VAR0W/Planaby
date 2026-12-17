@@ -164,6 +164,39 @@ final class CalendarSpaces {
     // MARK: - Leer
 
     /// Todo lo que se ve en un intervalo, sin repetidos. Los eventos de la 1.2 se ven para leer.
+    /// Dónde van los bloques de una tarea: la casa de su espacio (o del primero de su plan), si se
+    /// puede escribir en ella.
+    func blockCalendarID(spaceID: UUID?, mode: PlanMode) -> String? {
+        let space = spaceSet.spaces.first { $0.id == spaceID }
+            ?? spaceSet.spaces.first { $0.mode == mode } ?? spaceSet.spaces.first
+        guard let id = space?.homeCalendarID, spaceSet.canWrite(to: id, modifiable: modifiable) else { return nil }
+        return id
+    }
+
+    /// Lo ocupado de verdad en todos los espacios. No cuentan los eventos de todo el día ni los
+    /// marcados como libres (un cumpleaños no ocupa el día), ni `excluding` (los bloques propios).
+    func busyIntervals(in interval: DateInterval, excluding ids: Set<String>, legacy: [CalendarEvent]) -> [DateInterval] {
+        let wanted = spaceSet.calendarIDs(for: .general)
+        var result: [DateInterval] = []
+        let calendars = readChoices.filter { wanted.contains($0.calendarIdentifier) }
+        if !calendars.isEmpty {
+            let predicate = store.predicateForEvents(withStart: interval.start, end: interval.end, calendars: calendars)
+            for event in store.events(matching: predicate)
+            where !event.isAllDay && event.availability != .free && !ids.contains(event.eventIdentifier ?? "") {
+                result.append(DateInterval(start: event.startDate, end: max(event.startDate, event.endDate)))
+            }
+        }
+        for subscription in external.subscriptions where wanted.contains(SpaceSet.icsID(subscription.id)) {
+            for occurrence in external.occurrences(of: subscription.id, in: interval) where !occurrence.isAllDay && occurrence.isBusy {
+                result.append(DateInterval(start: occurrence.start, end: max(occurrence.start, occurrence.end)))
+            }
+        }
+        for event in legacy where !event.isAllDay {
+            result += event.occurrences(in: interval)
+        }
+        return result
+    }
+
     func items(in interval: DateInterval, legacy: [CalendarEvent], filter: SpaceFilter? = nil) -> [CalendarItem] {
         let filter = filter ?? self.filter
         let wanted = spaceSet.calendarIDs(for: filter)

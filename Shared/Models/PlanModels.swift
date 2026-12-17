@@ -138,6 +138,14 @@ final class PlanTask {
     /// Atascada: qué la bloquea y desde cuándo (vacío si no lo está).
     var blockedNote: String = ""
     var blockedAt: Date? = nil
+    /// 2.0: con tiempo de concentración, Planaby reparte bloques en el calendario de su espacio.
+    /// Sin él, solo fecha límite.
+    var schedulesBlocks: Bool = false
+    /// `CalendarSpace.id`. nil: el primer espacio de su plan.
+    var spaceID: UUID? = nil
+    /// Para sincronizar más adelante (fase 7): último cambio y borrado suave.
+    var updatedAt: Date? = nil
+    var deletedAt: Date? = nil
     @Relationship(deleteRule: .cascade, inverse: \CalendarEvent.task)
     var blocks: [CalendarEvent] = []
     @Relationship(deleteRule: .cascade, inverse: \TaskAttachment.task)

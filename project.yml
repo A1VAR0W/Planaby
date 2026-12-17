@@ -127,6 +127,7 @@ targets:
     sources:
       - Tests
       - Shared/Planning/WorkloadPlanner.swift
+      - Shared/Planning/FocusBlocks.swift
       - Shared/Planning/ICSCalendar.swift
       - Shared/AppGroup.swift
       - Shared/Models/FocusMethod.swift

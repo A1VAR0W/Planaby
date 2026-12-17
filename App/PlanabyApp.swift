@@ -52,6 +52,8 @@ struct PlanabyApp: App {
                 ReminderScheduler.shared.reschedule()
                 // Outlook y otros calendarios suscritos se descargan de nuevo si hace rato.
                 ExternalCalendars.shared.syncIfNeeded()
+                // Los bloques de concentración, al día con lo que haya cambiado en el calendario.
+                FocusBlockScheduler.run(context: PlanabyStore.container.mainContext)
                 Task { await SpotifyController.shared.connectRemote() }
                 // shortcut: la 2.0 ya no recoge mensajes; se vacía la cuenta vieja que leen widgets y StandBy. Se quita en la 2.1 con MessageItem.
                 CommsSnapshot.empty.save()
