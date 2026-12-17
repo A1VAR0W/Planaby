@@ -15,20 +15,20 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: 'Runner de macOS (macos-latest para Apple Silicon: hoy su Xcode más nuevo no compila y se queda en cola)'
+        description: 'Runner de macOS (macos-15-intel si los Apple Silicon se quedan en cola)'
         required: false
-        default: macos-15-intel
+        default: macos-latest
 
 permissions:
   contents: write
 
 concurrency:
-  group: build-${{ github.ref }}-${{ inputs.runner || 'macos-15-intel' }}
+  group: build-${{ github.ref }}-${{ inputs.runner || 'macos-latest' }}
   cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -123,7 +123,7 @@ jobs:
 
   # Va en paralelo con la compilación; la publicación espera a los dos.
   test:
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -156,7 +156,7 @@ jobs:
   # Capturas del simulador de cada pestaña en vertical y en horizontal, para revisar el diseño sin
   # iPhone. Nunca frena la publicación: si falla, solo faltan las capturas.
   screenshots:
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     # Desde cero, el simulador compila MLX (Qwen) entero: unos 50 min en Intel. Con la caché, mucho menos.
     timeout-minutes: 90
     continue-on-error: true
