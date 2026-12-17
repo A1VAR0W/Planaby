@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Enfoque, sin distracciones</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+a{color:#FF7A1A}a:hover{color:#FF9A4D}
+button{font-family:inherit;cursor:pointer}
+.card{border-radius:18px;background:#141210}
+.row{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 14px;box-sizing:border-box}
+.row+.row{border-top:1px solid rgba(255,255,255,.06)}
+.sub{font-size:13px;color:#A39C94}
+.lbl{margin:0 4px 8px;font-size:12px;font-weight:600;letter-spacing:.08em;color:#A39C94}
+.tog{margin-left:auto;width:51px;height:31px;border-radius:16px;background:#FF7A1A;position:relative;flex-shrink:0}
+.tog::after{content:"";position:absolute;right:2px;top:2px;width:27px;height:27px;border-radius:14px;background:#fff}
+.tog.off{background:#3A3531}.tog.off::after{right:auto;left:2px}
+
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#000;color:#F5F1EC;font-family:Inter,-apple-system,system-ui,sans-serif;position:relative;overflow:hidden">
+<div aria-hidden="true" style="position:absolute;inset:0;background:#0B0A09"></div>
+<div style="position:absolute;left:0;right:0;top:44px;bottom:0;border-radius:22px 22px 0 0;background:#000;overflow:hidden">
+<div aria-hidden="true" style="width:36px;height:5px;border-radius:3px;background:#3A3531;margin:8px auto 0"></div>
+<header style="display:flex;align-items:center;justify-content:space-between;padding:12px 20px 0">
+<span style="width:60px"></span>
+<h1 style="margin:0;font-size:17px;font-weight:600">Sin distracciones</h1>
+<a href="Enfoque-vertical.dc.html" style="width:60px;text-align:right;font-size:17px;font-weight:600;text-decoration:none">Listo</a>
+</header>
+<div style="padding:18px 16px 0;display:flex;flex-direction:column;gap:22px">
+<p style="margin:0 4px;font-size:15px;line-height:1.4;color:#A39C94">Sin pagar nada: Planaby enciende tu Concentración del iPhone, te avisa si sales y, si quieres, te deja dentro de la app.</p>
+<section aria-label="Preparar una vez">
+<p class="lbl">SE PREPARA UNA VEZ</p>
+<div class="card">
+<div class="row" style="min-height:64px"><span aria-hidden="true" style="width:28px;height:28px;border-radius:14px;background:#1E1A17;color:#FF7A1A;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">1</span><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:16px">Atajos de Concentración</span><span class="sub">Encender al empezar y apagar al terminar</span></span><button style="margin-left:auto;flex-shrink:0;min-height:36px;padding:0 14px;border:0;border-radius:18px;background:#FF7A1A;color:#000;font-size:14px;font-weight:600">Instalar</button></div><div class="row" style="min-height:64px"><span aria-hidden="true" style="width:28px;height:28px;border-radius:14px;background:#1E1A17;color:#FF7A1A;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">2</span><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:16px">Concentración del iPhone</span><span class="sub">Elige qué apps y personas te avisan</span></span><button style="margin-left:auto;flex-shrink:0;min-height:36px;padding:0 14px;border:0;border-radius:18px;background:#1E1A17;color:#F5F1EC;font-size:14px;font-weight:600">Abrir</button></div></div>
+<p class="sub" style="margin:8px 4px 0">«Instalar» abre los dos atajos en la app Atajos: toca «Añadir atajo» en cada uno y vuelves solo.</p>
+</section>
+<section aria-label="En cada sesión">
+<p class="lbl">EN CADA SESIÓN</p>
+<div class="card">
+<div class="row"><span style="font-size:16px">Silenciar el iPhone</span><span class="tog" role="switch" aria-checked="true" aria-label="Silenciar el iPhone"></span></div>
+<div class="row"><span style="font-size:16px">Avisarme si salgo</span><span class="tog" role="switch" aria-checked="true" aria-label="Avisarme si salgo"></span></div>
+<div class="row"><span style="font-size:16px">Apps permitidas</span><span class="sub" style="margin-left:auto">Música, Notas ›</span></div>
+</div>
+</section>
+<section aria-label="Quedarme en Planaby">
+<p class="lbl">PARA LOS DÍAS DIFÍCILES</p>
+<div class="card" style="padding:16px">
+<p style="margin:0;font-size:16px;font-weight:600">Quedarme en Planaby</p>
+<p class="sub" style="margin:6px 0 12px;line-height:1.4">Con Acceso guiado el iPhone no sale de la app hasta que lo desbloqueas. Se activa una vez en Ajustes y luego basta con pulsar tres veces el botón lateral.</p>
+<button style="min-height:44px;width:100%;border:0;border-radius:22px;background:#1E1A17;color:#F5F1EC;font-size:15px;font-weight:600">Cómo activarlo (1 paso)</button>
+</div>
+</section>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
