@@ -195,7 +195,7 @@ struct CalendarGridTests {
         #expect(week.allSatisfy { madrid.component(.hour, from: $0) == 0 })
         let span = CalendarGrid.span(of: week, calendar: madrid)
         #expect(span?.end == at(3, 30))
-        #expect(span.map { $0.duration / 3600 } == 7 * 24 - 1)
+        #expect(span?.duration == TimeInterval((7 * 24 - 1) * 3600))
     }
 
     @Test func initialsFollowTheFirstWeekday() {
