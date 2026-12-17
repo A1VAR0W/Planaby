@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Vacaciones y días libres</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+button{font-family:inherit;cursor:pointer}
+h2{margin:18px 2px 8px;font-size:13px;font-weight:600;color:#A39C94}
+.list{border-radius:18px;background:#1E1A17;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 14px;border-bottom:1px solid rgba(255,255,255,.06);font-size:15px}
+.row:last-child{border-bottom:0}
+.dot{width:10px;height:10px;border-radius:5px;flex:none}
+.t{flex:1}
+.t small{display:block;font-size:13px;color:#A39C94;margin-top:2px}
+.n{font-size:13px;color:#A39C94;font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#141210;color:#F5F1EC;font-family:Inter,-apple-system,system-ui,sans-serif;position:relative;overflow:hidden;padding:56px 20px 30px">
+<header style="display:flex;align-items:center;justify-content:space-between">
+<button style="min-height:44px;border:0;background:none;color:#FF7A1A;font-size:17px">‹ Tu horario</button>
+<p style="margin:0;font-size:17px;font-weight:600">Días libres</p>
+<button aria-label="Añadir" style="width:44px;height:44px;border:0;border-radius:22px;background:#FF7A1A;color:#000;font-size:24px;font-weight:600">+</button>
+</header>
+
+<!-- Saldo de vacaciones (opcional: solo si pones tus días al año) -->
+<div style="margin-top:10px;padding:16px;border-radius:18px;background:#2A231E">
+<div style="display:flex;align-items:baseline;justify-content:space-between">
+<p style="margin:0;font-size:15px;font-weight:600">Vacaciones 2027</p>
+<p style="margin:0;font-size:13px;color:#A39C94">22 días al año ›</p>
+</div>
+<p style="margin:6px 0 10px;font-size:28px;font-weight:700;font-variant-numeric:tabular-nums">Te quedan 8 <span style="font-size:15px;font-weight:500;color:#A39C94">de 22</span></p>
+<div aria-hidden="true" style="height:8px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden"><div style="width:64%;height:100%;background:#5AA9FF"></div></div>
+</div>
+
+<button style="width:100%;min-height:52px;margin-top:12px;border:1px solid rgba(255,122,26,.5);border-radius:18px;background:rgba(255,122,26,.08);color:#F5F1EC;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:10px">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FF7A1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+Importar calendario laboral o escolar</button>
+
+<h2>Próximos</h2>
+<div class="list" role="list">
+<div role="listitem" class="row"><span class="dot" style="background:#FF7A1A"></span><span class="t">Navidad<small>Festivo · vie 25 dic</small></span><span class="n">1 día</span></div>
+<div role="listitem" class="row"><span class="dot" style="background:#B48CFF"></span><span class="t">Descanso<small>lun 28 dic</small></span><span class="n">1 día</span></div>
+<div role="listitem" class="row"><span class="dot" style="background:#FF7A1A"></span><span class="t">Año Nuevo<small>Festivo · vie 1 ene</small></span><span class="n">1 día</span></div>
+<div role="listitem" class="row"><span class="dot" style="background:#5AA9FF"></span><span class="t">Vacaciones de verano<small>2–13 ago</small></span><span class="n">10 días</span></div>
+<div role="listitem" class="row"><span class="dot" style="background:#5AA9FF"></span><span class="t">Puente de diciembre<small>7 dic</small></span><span class="n">1 día</span></div>
+</div>
+
+<div style="margin-top:14px;padding:12px 14px;border-radius:16px;background:#1E1A17;display:flex;gap:10px">
+<span aria-hidden="true" style="color:#FF7A1A">●</span>
+<p style="margin:0;font-size:13px;line-height:1.45;color:#A39C94">Esos días no hay nada de Trabajo: ni bloques de tareas ni rutinas. Las reuniones de Outlook siguen saliendo, porque no dependen de ti.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
