@@ -21,11 +21,6 @@ struct CalendarSpace: Codable, Identifiable, Equatable, Hashable, Sendable {
 
     static let planabyPrefix = "planaby-space:"
 
-    /// El espacio de un `storeID` de Planaby; nil si es un calendario del iPhone.
-    static func planabySpaceID(_ storeID: String?) -> UUID? {
-        guard let storeID, storeID.hasPrefix(planabyPrefix) else { return nil }
-        return UUID(uuidString: String(storeID.dropFirst(planabyPrefix.count)))
-    }
 
     var calendarIDs: [String] {
         var ids = homeCalendarID.map { [$0] } ?? []
@@ -75,6 +70,12 @@ struct SpaceSet: Codable, Equatable, Sendable {
     var readOnlyCalendarIDs: Set<String> = []
 
     static func icsID(_ subscription: UUID) -> String { "ics:" + subscription.uuidString }
+
+    /// El espacio de un `storeID` de Planaby; nil si es un calendario del iPhone.
+    static func planabySpaceID(_ storeID: String?) -> UUID? {
+        guard let storeID, storeID.hasPrefix(CalendarSpace.planabyPrefix) else { return nil }
+        return UUID(uuidString: String(storeID.dropFirst(CalendarSpace.planabyPrefix.count)))
+    }
 
     func calendarIDs(for filter: SpaceFilter) -> Set<String> {
         switch filter {
