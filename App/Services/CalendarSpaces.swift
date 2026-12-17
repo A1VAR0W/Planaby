@@ -10,7 +10,7 @@ import SwiftData
 final class CalendarSpaces {
     static let shared = CalendarSpaces()
 
-    private(spaceSet) var spaceSet: SpaceSet
+    private(set) var spaceSet: SpaceSet
     /// Lo que se ve en Calendario: General o un espacio.
     var filter: SpaceFilter {
         didSet {
