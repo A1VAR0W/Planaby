@@ -1,4 +1,5 @@
-import ActivityKit
+// ActivityKit aún no marca Activity como Sendable: sin esto, el Xcode 26.6 rechaza update/end desde el actor principal.
+@preconcurrency import ActivityKit
 import Foundation
 
 /// Mantiene una única Live Activity por sesión. Sin push, no puede cambiar de fase sola:
