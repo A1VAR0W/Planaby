@@ -228,7 +228,8 @@ struct DeskView: View {
             .aspectRatio(1, contentMode: .fit)
             .accessibilityElement(children: .combine)
 
-            VStack(spacing: Space.s) {
+            VStack(spacing: Space.m) {
+                Spacer(minLength: 0)
                 Picker("Panel", selection: $showsTasks) {
                     Text("Música").tag(false)
                     Text("Tareas").tag(true)
@@ -238,6 +239,7 @@ struct DeskView: View {
                 ZStack(alignment: .top) {
                     if showsTasks {
                         DeskTaskList(tint: tint, ink: ink, onInteract: reveal)
+                            .frame(maxHeight: 190)
                             .transition(.opacity)
                     } else {
                         VStack(spacing: Space.s) {
@@ -261,23 +263,15 @@ struct DeskView: View {
                         .transition(.opacity)
                     }
                 }
-                .frame(maxHeight: .infinity, alignment: .top)
 
                 HStack(spacing: Space.s) {
-                    pill(state.isPaused ? "Reanudar" : "Pausa") { timer.togglePause() }
-                    pill("Terminar") { confirmingStop = true }
-                    RoundButton(label: state.skipLabel, systemImage: state.skipSymbol, compact: true) { timer.skip() }
-                    QuickCaptureButton()
-                    Button { showsMore = true } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .accessibilityLabel("Más")
-                    .accessibilityHint("Siguiente paso, atascos, apps permitidas, método y otras secciones")
+                    SessionPill(title: state.isPaused ? "Reanudar" : "Pausa", ink: ink, prominent: true, tint: tint) { timer.togglePause() }
+                    SessionPill(title: "Terminar", ink: ink) { confirmingStop = true }
+                    SessionCircle(systemImage: state.skipSymbol, label: state.skipLabel, ink: ink) { timer.skip() }
+                    SessionCircle(systemImage: "ellipsis", label: "Más", ink: ink) { showsMore = true }
+                        .accessibilityHint("Siguiente paso, atascos, apps permitidas, método y otras secciones")
                 }
+                Spacer(minLength: 0)
             }
             .frame(maxWidth: 460)
 
@@ -286,17 +280,8 @@ struct DeskView: View {
         }
         .padding(.horizontal, Space.l)
         .padding(.vertical, Space.m)
+        .overlay(alignment: .topTrailing) { QuickCaptureButton().padding(.trailing, 88) }
         .animation(layoutAnimation, value: showsTasks)
-    }
-
-    private func pill(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 36)
-        }
-        .buttonStyle(.glass)
-        .controlSize(.large)
     }
 
     /// Solo música, solo tareas o las dos a la vez (mitad y mitad del sitio que queda sobre la

@@ -253,9 +253,9 @@ struct DeskNowPlaying: View {
     }
 }
 
-/// Lo que suena con el proveedor elegido. Con Spotify o Apple Music: carátula, canción y
-/// controles; con los demás, su nombre y un botón para abrir la lista. Sin música, nada (o
-/// «Elegir», si se pasa `onChoose`).
+/// Lo que suena con el proveedor elegido, siempre con la misma forma: carátula (o su hueco),
+/// proveedor, canción y, a la derecha o debajo, sus controles o lo único que falta por hacer
+/// (conectar Spotify, poner la lista, abrir su app o elegir dónde suena).
 struct NowPlayingCard: View {
     let phase: PhaseKind
     var compact = false
@@ -264,95 +264,130 @@ struct NowPlayingCard: View {
     var night = false
     /// Spotify solo se sigue desde aquí donde nadie más lo hace (el modo escritorio).
     var watchesSpotify = false
+    /// Abre «Música» (elegir proveedor o conectar la cuenta).
     var onChoose: (() -> Void)?
     @AppStorage(AudioHub.key) private var providerRaw = ""
 
+    private enum Action {
+        case controls(isPlaying: Bool)
+        case button(String, () -> Void)
+        case nothing
+    }
+
     var body: some View {
         let provider = AudioHub.provider(providerRaw)
-        if provider != .off || onChoose != nil {
-            HStack(spacing: Space.m) {
-                if let now = AudioHub.nowPlaying(provider) {
-                    ArtworkView(url: now.artworkURL, image: now.artwork, night: night, cornerRadius: 12)
-                        .frame(width: compact ? 52 : 84, height: compact ? 52 : 84)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Eyebrow(text: provider.title, color: tint)
-                        Text(now.title)
-                            .font(.headline)
-                            .foregroundStyle(ink)
-                        Text(now.artist)
-                            .font(.subheadline)
-                            .foregroundStyle(ink.opacity(0.6))
-                        if !compact { controls(provider, isPlaying: now.isPlaying) }
+        let now = AudioHub.nowPlaying(provider)
+        let action = action(provider, now: now)
+        HStack(spacing: Space.m) {
+            ArtworkView(url: now?.artworkURL, image: now?.artwork, night: night, cornerRadius: compact ? 10 : 14)
+                .frame(width: compact ? 56 : 84, height: compact ? 56 : 84)
+            VStack(alignment: .leading, spacing: 2) {
+                Eyebrow(text: provider == .off ? "Música" : provider.title, color: tint)
+                Text(now?.title ?? (provider == .off ? "Sin música" : "Nada sonando"))
+                    .font(.headline)
+                    .foregroundStyle(ink)
+                Text(now?.artist ?? status(provider))
+                    .font(.subheadline)
+                    .foregroundStyle(ink.opacity(0.6))
+                if !compact { actionView(action, provider: provider).padding(.top, Space.xs) }
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+            if compact { actionView(action, provider: provider) }
+        }
+        .padding(compact ? Space.s + 4 : Space.m)
+        .background(ink.opacity(0.07), in: .rect(cornerRadius: Theme.cardRadius))
+        .task(id: provider) {
+            if provider == .appleMusic { AppleMusicController.shared.watch() }
+            guard provider == .spotify, watchesSpotify, SpotifyController.shared.isConnected else { return }
+            await SpotifyController.shared.connectRemote()
+            await SpotifyController.shared.watch()
+        }
+    }
+
+    /// La línea de debajo cuando no suena nada: por qué y qué falta.
+    private func status(_ provider: AudioProvider) -> String {
+        let spotify = SpotifyController.shared
+        switch provider {
+        case .off: return "Elige dónde suena"
+        case .spotify where !spotify.isConnected: return "Sin conectar"
+        case .spotify where !spotify.isRemoteConnected && !spotify.isWebLinked:
+            return spotify.lastError ?? "Conecta con la app de Spotify"
+        case .appleMusic where !AppleMusicController.shared.isAuthorized: return "Falta el permiso a tu música"
+        case .youtubeMusic, .youtube, .soundcloud: return "Suena en su app"
+        default: return "Pulsa para empezar"
+        }
+    }
+
+    private func action(_ provider: AudioProvider, now: AudioHub.NowPlaying?) -> Action {
+        if let now { return .controls(isPlaying: now.isPlaying) }
+        let spotify = SpotifyController.shared
+        let choose = onChoose.map { Action.button("Elegir", $0) } ?? .nothing
+        switch provider {
+        case .off:
+            return choose
+        case .spotify where !spotify.isConnected:
+            return onChoose.map { Action.button("Conectar", $0) } ?? .nothing
+        case .spotify where !spotify.isRemoteConnected && !spotify.isWebLinked:
+            // Abre Spotify un instante y vuelve solo, conectado (también con una app de Spotify propia).
+            return .button("Conectar") { spotify.wakeSpotify() }
+        case .appleMusic where !AppleMusicController.shared.isAuthorized:
+            return .button("Permitir") { Task { await AppleMusicController.shared.requestAccess() } }
+        case .spotify, .appleMusic:
+            return .button("Poner") {
+                if MusicLinks.hasLink(for: phase) { MusicLinks.open(for: phase) } else { Task { await AudioHub.togglePlay(provider) } }
+            }
+        case .youtubeMusic, .youtube, .soundcloud:
+            return MusicLinks.hasLink(for: phase) ? .button("Abrir") { MusicLinks.open(for: phase) } : choose
+        }
+    }
+
+    @ViewBuilder
+    private func actionView(_ action: Action, provider: AudioProvider) -> some View {
+        switch action {
+        case .controls(let isPlaying):
+            HStack(spacing: Space.xs) {
+                if !compact {
+                    Button { Task { await AudioHub.previous(provider) } } label: {
+                        Image(systemName: "backward.fill").frame(width: 44, height: 44)
                     }
-                    .lineLimit(1)
-                    .accessibilityElement(children: .combine)
-                    Spacer(minLength: 0)
-                    if compact { playButton(provider, isPlaying: now.isPlaying) }
-                } else {
-                    Image(systemName: provider == .off ? "speaker.slash" : "music.note")
-                        .font(.title3)
-                        .foregroundStyle(tint)
+                    .accessibilityLabel("Canción anterior")
+                }
+                Button { Task { await AudioHub.togglePlay(provider) } } label: {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.black)
                         .frame(width: 44, height: 44)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(provider.title)
-                            .font(.headline)
-                            .foregroundStyle(ink)
-                        Text(provider == .off ? "Elige dónde suena" : provider.isControlled ? "Nada sonando" : "Suena en su app")
-                            .font(.subheadline)
-                            .foregroundStyle(ink.opacity(0.6))
+                        .background(ink, in: .circle)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .accessibilityLabel(isPlaying ? "Pausar música" : "Reproducir música")
+                .sensoryFeedback(.selection, trigger: isPlaying)
+                if !compact {
+                    Button { Task { await AudioHub.next(provider) } } label: {
+                        Image(systemName: "forward.fill").frame(width: 44, height: 44)
                     }
-                    Spacer(minLength: 0)
-                    if provider != .off, MusicLinks.hasLink(for: phase) {
-                        Button(provider.isControlled ? "Poner" : "Abrir") { MusicLinks.open(for: phase) }
-                            .buttonStyle(.glass)
-                            .disabled(!provider.isControlled && IsolationController.shared.isDeep)
-                    } else if let onChoose {
-                        Button("Elegir", action: onChoose).buttonStyle(.glass)
-                    }
+                    .accessibilityLabel("Canción siguiente")
                 }
             }
-            .padding(Space.m)
-            .background(ink.opacity(0.07), in: .rect(cornerRadius: Theme.cardRadius))
-            .task(id: provider) {
-                if provider == .appleMusic { AppleMusicController.shared.watch() }
-                guard provider == .spotify, watchesSpotify, SpotifyController.shared.isConnected else { return }
-                await SpotifyController.shared.connectRemote()
-                await SpotifyController.shared.watch()
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(ink)
+            .buttonStyle(.plain)
+            .padding(.leading, compact ? 0 : -Space.s)
+        case .button(let title, let run):
+            Button(action: run) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, Space.m)
+                    .frame(minHeight: 36)
+                    .background(tint, in: .capsule)
             }
+            .buttonStyle(PressableButtonStyle())
+            .disabled(IsolationController.shared.isDeep && provider != .appleMusic)
+        case .nothing:
+            EmptyView()
         }
-    }
-
-    private func controls(_ provider: AudioProvider, isPlaying: Bool) -> some View {
-        HStack(spacing: Space.xs) {
-            Button { Task { await AudioHub.previous(provider) } } label: {
-                Image(systemName: "backward.fill").frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Canción anterior")
-            playButton(provider, isPlaying: isPlaying)
-            Button { Task { await AudioHub.next(provider) } } label: {
-                Image(systemName: "forward.fill").frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Canción siguiente")
-        }
-        .font(.system(size: 18, weight: .semibold))
-        .foregroundStyle(ink)
-        .buttonStyle(.plain)
-        .padding(.leading, -Space.s)
-    }
-
-    private func playButton(_ provider: AudioProvider, isPlaying: Bool) -> some View {
-        Button { Task { await AudioHub.togglePlay(provider) } } label: {
-            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.black)
-                .frame(width: 44, height: 44)
-                .background(ink, in: .circle)
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(isPlaying ? "Pausar música" : "Reproducir música")
-        .sensoryFeedback(.selection, trigger: isPlaying)
     }
 }
 

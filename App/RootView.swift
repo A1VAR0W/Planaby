@@ -115,7 +115,9 @@ struct RootView: View {
                             NavigationStack { TasksScreen() }.modifier(ShellChrome())
                         }
                         Tab("Enfoque", systemImage: "timer", value: AppTab.focus) {
-                            NavigationStack { FocusView() }.modifier(ShellChrome())
+                            // Concentrándose, sin pestañas (en pausa vuelven).
+                            NavigationStack { FocusView() }
+                                .modifier(ShellChrome(hidesTabBar: timer.state.map { !$0.isPaused } ?? false))
                         }
                     }
                     .tabBarMinimizeBehavior(.onScrollDown)
@@ -293,10 +295,12 @@ struct RootView: View {
 
 /// En horizontal, la barra de pestañas se esconde: manda `ShellRail`.
 private struct ShellChrome: ViewModifier {
+    var hidesTabBar = false
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     func body(content: Content) -> some View {
-        content.toolbarVisibility(verticalSizeClass == .compact ? .hidden : .automatic, for: .tabBar)
+        // Esta es la que manda: un `.toolbarVisibility` de la tabBar dentro de la pestaña no la oculta.
+        content.toolbarVisibility(verticalSizeClass == .compact || hidesTabBar ? .hidden : .automatic, for: .tabBar)
     }
 }
 
