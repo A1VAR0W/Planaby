@@ -19,7 +19,7 @@ enum MusicLinks {
 
     static func hasLink(for phase: PhaseKind) -> Bool {
         switch AudioHub.provider() {
-        case .none: false
+        case .off: false
         case .appleMusic: AppleMusicController.hasPlaylist(for: phase) || url(from: link(for: phase)) != nil
         default: url(from: link(for: phase)) != nil
         }
@@ -28,7 +28,7 @@ enum MusicLinks {
     /// Abre la música de la fase. Los enlaces de Spotify se abren directamente en su app.
     static func open(for phase: PhaseKind) {
         switch AudioHub.provider() {
-        case .none: return
+        case .off: return
         // Una lista de la biblioteca suena en la app Música sin salir de Planaby.
         case .appleMusic where AppleMusicController.shared.play(for: phase): return
         default: break

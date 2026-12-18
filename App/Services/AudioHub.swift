@@ -6,13 +6,13 @@ import UIKit
 /// Planaby; el resto se abre con su enlace (`MusicLinks`) y solo se maneja el volumen del sistema.
 @MainActor
 enum AudioHub {
-    static let key = "audioProvider"
+    nonisolated static let key = "audioProvider"
 
     /// Sin elegir: Spotify si está conectado; si no, el de la lista de concentración pegada.
     static func provider(_ raw: String? = nil) -> AudioProvider {
         if let chosen = AudioProvider(rawValue: raw ?? UserDefaults.standard.string(forKey: key) ?? "") { return chosen }
         if SpotifyController.shared.isConnected { return .spotify }
-        return AudioProvider.detect(MusicLinks.link(for: .focus)) ?? .none
+        return AudioProvider.detect(MusicLinks.link(for: .focus)) ?? .off
     }
 
     struct NowPlaying {
@@ -35,7 +35,7 @@ enum AudioHub {
             guard let title = music.title else { return nil }
             return NowPlaying(title: title, artist: music.artist ?? "", artwork: music.artwork,
                               artworkURL: nil, isPlaying: music.isPlaying)
-        case .youtubeMusic, .youtube, .soundcloud, .none:
+        case .youtubeMusic, .youtube, .soundcloud, .off:
             return nil
         }
     }

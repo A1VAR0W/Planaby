@@ -269,7 +269,7 @@ struct NowPlayingCard: View {
 
     var body: some View {
         let provider = AudioHub.provider(providerRaw)
-        if provider != .none || onChoose != nil {
+        if provider != .off || onChoose != nil {
             HStack(spacing: Space.m) {
                 if let now = AudioHub.nowPlaying(provider) {
                     ArtworkView(url: now.artworkURL, image: now.artwork, night: night, cornerRadius: 12)
@@ -289,7 +289,7 @@ struct NowPlayingCard: View {
                     Spacer(minLength: 0)
                     if compact { playButton(provider, isPlaying: now.isPlaying) }
                 } else {
-                    Image(systemName: provider == .none ? "speaker.slash" : "music.note")
+                    Image(systemName: provider == .off ? "speaker.slash" : "music.note")
                         .font(.title3)
                         .foregroundStyle(tint)
                         .frame(width: 44, height: 44)
@@ -298,12 +298,12 @@ struct NowPlayingCard: View {
                         Text(provider.title)
                             .font(.headline)
                             .foregroundStyle(ink)
-                        Text(provider == .none ? "Elige dónde suena" : provider.isControlled ? "Nada sonando" : "Suena en su app")
+                        Text(provider == .off ? "Elige dónde suena" : provider.isControlled ? "Nada sonando" : "Suena en su app")
                             .font(.subheadline)
                             .foregroundStyle(ink.opacity(0.6))
                     }
                     Spacer(minLength: 0)
-                    if provider != .none, MusicLinks.hasLink(for: phase) {
+                    if provider != .off, MusicLinks.hasLink(for: phase) {
                         Button(provider.isControlled ? "Poner" : "Abrir") { MusicLinks.open(for: phase) }
                             .buttonStyle(.glass)
                             .disabled(!provider.isControlled && IsolationController.shared.isDeep)

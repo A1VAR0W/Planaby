@@ -230,7 +230,7 @@ private struct IdleFocusView: View {
                     )
                     let provider = AudioHub.provider(providerRaw)
                     OptionRow(
-                        title: provider == .none ? "Sin música" : provider.title, value: "Cambiar",
+                        title: provider == .off ? "Sin música" : provider.title, value: "Cambiar",
                         systemImage: "music.note", tint: Color(red: 0.50, green: 0.82, blue: 0.66), action: onMusic
                     )
                 }

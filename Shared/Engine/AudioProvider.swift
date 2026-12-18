@@ -3,7 +3,7 @@ import Foundation
 /// Dónde suena la música de Enfoque. Spotify y Apple Music se controlan desde Planaby; el resto
 /// se abre con su enlace y Planaby solo maneja el volumen del sistema.
 enum AudioProvider: String, CaseIterable, Codable, Sendable {
-    case spotify, appleMusic, youtubeMusic, youtube, soundcloud, none
+    case spotify, appleMusic, youtubeMusic, youtube, soundcloud, off
 
     var title: String {
         switch self {
@@ -12,7 +12,7 @@ enum AudioProvider: String, CaseIterable, Codable, Sendable {
         case .youtubeMusic: "YouTube Music"
         case .youtube: "YouTube"
         case .soundcloud: "SoundCloud"
-        case .none: "Sin música"
+        case .off: "Sin música"
         }
     }
 

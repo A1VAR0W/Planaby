@@ -44,7 +44,7 @@ struct MusicSheet: View {
                 }
             }
 
-            if provider != .none {
+            if provider != .off {
                 Section {
                     if provider == .appleMusic {
                         appleLists
@@ -121,7 +121,7 @@ struct MusicSheet: View {
         case .spotify: SpotifyController.shared.isConnected ? "Conectado · se controla desde Planaby" : "Se abre su app · conéctalo para controlarlo"
         case .appleMusic: "Tus listas · se controla desde Planaby"
         case .youtubeMusic, .youtube, .soundcloud: "Se abre su app · volumen desde Planaby"
-        case .none: nil
+        case .off: nil
         }
     }
 
@@ -132,7 +132,7 @@ struct MusicSheet: View {
         case .youtubeMusic: "play.circle"
         case .youtube: "play.rectangle"
         case .soundcloud: "cloud"
-        case .none: "speaker.slash"
+        case .off: "speaker.slash"
         }
     }
 }
