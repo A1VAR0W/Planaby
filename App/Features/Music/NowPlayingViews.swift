@@ -330,15 +330,15 @@ struct NowPlayingCard: View {
             return onChoose.map { Action.button("Conectar", $0) } ?? .nothing
         case .spotify where !spotify.isRemoteConnected && !spotify.isWebLinked:
             // Abre Spotify un instante y vuelve solo, conectado (también con una app de Spotify propia).
-            return .button("Conectar") { spotify.wakeSpotify() }
+            return .button("Conectar", { spotify.wakeSpotify() })
         case .appleMusic where !AppleMusicController.shared.isAuthorized:
-            return .button("Permitir") { Task { await AppleMusicController.shared.requestAccess() } }
+            return .button("Permitir", { Task { await AppleMusicController.shared.requestAccess() } })
         case .spotify, .appleMusic:
-            return .button("Poner") {
+            return .button("Poner", {
                 if MusicLinks.hasLink(for: phase) { MusicLinks.open(for: phase) } else { Task { await AudioHub.togglePlay(provider) } }
-            }
+            })
         case .youtubeMusic, .youtube, .soundcloud:
-            return MusicLinks.hasLink(for: phase) ? .button("Abrir") { MusicLinks.open(for: phase) } : choose
+            return MusicLinks.hasLink(for: phase) ? .button("Abrir", { MusicLinks.open(for: phase) }) : choose
         }
     }
 
