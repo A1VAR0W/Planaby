@@ -2,18 +2,17 @@ import Charts
 import SwiftData
 import SwiftUI
 
-/// Pestaña Progreso: hoy frente al objetivo, racha, últimos 7 días, métodos, sesiones recientes
-/// y el análisis (cuándo rindes, plan cumplido, estimaciones, distracciones y entregas).
+/// Tu semana en Enfoque: lo concentrado frente a la semana anterior, cada día, sesiones, racha y
+/// en qué. El análisis (cuándo rindes, plan cumplido, distracciones…) queda un paso más allá.
 struct StatsView: View {
     let onStartFocus: () -> Void
     @Query(sort: \FocusSessionRecord.start, order: .reverse) private var sessions: [FocusSessionRecord]
     @AppStorage(Preferences.dailyGoalMinutes, store: AppGroup.defaults) private var goalMinutes = Preferences.defaultDailyGoal
 
-    private enum Route: Hashable { case history }
+    private enum Route: Hashable { case history, analysis }
 
     var body: some View {
         let stats = FocusStats(sessions: sessions)
-        let goal = TimeInterval(goalMinutes * 60)
 
         ScrollView {
             if sessions.isEmpty {
@@ -34,75 +33,76 @@ struct StatsView: View {
                 .padding(.top, Space.xxl)
             } else {
                 VStack(spacing: Space.m) {
-                    TodayCard(stats: stats, goal: goal)
-
-                    DaySummaryCard()
-
-                    HStack(spacing: Space.m) {
-                        StatTile(
-                            title: "Racha", value: stats.streak == 1 ? "1 día" : "\(stats.streak) días",
-                            systemImage: "flame.fill"
-                        )
-                        StatTile(
-                            title: "Media por sesión", value: FocusStats.format(stats.averageSession),
-                            systemImage: "timer"
-                        )
-                    }
+                    WeekHeader(total: stats.weekTotal, previous: stats.previousWeekTotal)
 
                     WeekCard(days: stats.lastSevenDays, total: stats.weekTotal, goalMinutes: goalMinutes)
 
-                    if !stats.topMethods.isEmpty {
-                        MethodsCard(methods: stats.topMethods)
+                    HStack(spacing: Space.s) {
+                        StatTile(title: "sesiones", value: "\(stats.weekSessions)", systemImage: "number")
+                        StatTile(
+                            title: "de racha", value: stats.streak == 1 ? "1 día" : "\(stats.streak) días",
+                            systemImage: "flame.fill"
+                        )
+                        StatTile(title: "por sesión", value: FocusStats.format(stats.averageSession), systemImage: "timer")
                     }
 
-                    RecentCard(sessions: Array(sessions.prefix(4)))
+                    if !stats.topTasks.isEmpty {
+                        TasksCard(tasks: stats.topTasks)
+                    }
 
-                    InsightsSection()
+                    VStack(spacing: 0) {
+                        LinkRow(title: "Ver todas las sesiones", route: .history)
+                        Divider().overlay(Theme.hairline)
+                        LinkRow(title: "Cuándo rindes, plan cumplido y más", route: .analysis)
+                    }
+                    .card()
                 }
                 .padding(.horizontal, Space.m)
                 .padding(.bottom, Space.l)
             }
         }
         .background(Color.black)
-        .navigationTitle("Progreso")
-        .navigationDestination(for: Route.self) { _ in SessionHistoryView() }
+        .navigationTitle("Tu semana")
+        .navigationDestination(for: Route.self) { route in
+            switch route {
+            case .history:
+                SessionHistoryView()
+            case .analysis:
+                ScrollView {
+                    VStack(spacing: Space.m) {
+                        DaySummaryCard()
+                        InsightsSection()
+                    }
+                    .padding(.horizontal, Space.m)
+                    .padding(.bottom, Space.l)
+                }
+                .background(Color.black)
+                .navigationTitle("Análisis")
+            }
+        }
     }
 
     // MARK: - Tarjetas
 
-    private struct TodayCard: View {
-        let stats: FocusStats
-        let goal: TimeInterval
+    private struct WeekHeader: View {
+        let total: TimeInterval
+        let previous: TimeInterval
 
         var body: some View {
-            let progress = goal > 0 ? min(1, stats.today / goal) : 0
-            HStack(spacing: Space.l) {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    Eyebrow(text: "Hoy", color: Theme.orange)
-                    Text(FocusStats.format(stats.today))
-                        .font(.system(.largeTitle, design: .rounded).weight(.light).monospacedDigit())
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Text(progress >= 1
-                         ? "Objetivo cumplido"
-                         : "Te quedan \(FocusStats.format(goal - stats.today)) para tu objetivo")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.secondaryText)
-                    Text(stats.todaySessions == 1 ? "1 sesión" : "\(stats.todaySessions) sesiones")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                Spacer(minLength: 0)
-                ZStack {
-                    ProgressRing(progress: progress, tint: Theme.orange, lineWidth: 8)
-                    Text(progress.formatted(.percent.precision(.fractionLength(0))))
-                        .font(.system(.headline, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.white)
-                }
-                .frame(width: 92, height: 92)
+            let difference = total - previous
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(FocusStats.format(total))
+                    .font(.system(.largeTitle, design: .rounded).weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.white)
+                Text(previous < 60 ? "en los últimos 7 días"
+                     : difference >= 60 ? "\(FocusStats.format(difference)) más que los 7 días anteriores"
+                     : difference <= -60 ? "\(FocusStats.format(-difference)) menos que los 7 días anteriores"
+                     : "lo mismo que los 7 días anteriores")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
             }
-            .card(padding: Space.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, Space.s)
             .accessibilityElement(children: .combine)
         }
     }
@@ -188,14 +188,14 @@ struct StatsView: View {
         }
     }
 
-    private struct MethodsCard: View {
-        let methods: [FocusStats.MethodShare]
+    private struct TasksCard: View {
+        let tasks: [FocusStats.Share]
 
         var body: some View {
-            let maximum = methods.first?.seconds ?? 1
+            let maximum = tasks.first?.seconds ?? 1
             VStack(alignment: .leading, spacing: Space.m) {
-                Text("Métodos esta semana").font(.headline)
-                ForEach(methods) { method in
+                Text("En qué").font(.headline)
+                ForEach(tasks) { method in
                     VStack(alignment: .leading, spacing: Space.xs + 2) {
                         HStack {
                             Text(method.name).font(.subheadline)
@@ -215,32 +215,23 @@ struct StatsView: View {
         }
     }
 
-    private struct RecentCard: View {
-        let sessions: [FocusSessionRecord]
+    private struct LinkRow: View {
+        let title: String
+        let route: Route
 
         var body: some View {
-            VStack(alignment: .leading, spacing: Space.s) {
-                Text("Recientes").font(.headline)
-                ForEach(sessions) { session in
-                    SessionRow(session: session, showsDay: true)
-                    if session.id != sessions.last?.id {
-                        Divider().overlay(Theme.hairline)
-                    }
+            NavigationLink(value: route) {
+                HStack {
+                    Text(title)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
                 }
-                NavigationLink(value: Route.history) {
-                    HStack {
-                        Text("Ver todo el historial")
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Theme.orange)
-                    .frame(minHeight: 44)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Theme.orange)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
             }
-            .card()
+            .buttonStyle(.plain)
         }
     }
 }

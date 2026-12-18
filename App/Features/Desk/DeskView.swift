@@ -31,6 +31,8 @@ struct DeskView: View {
     /// Hasta cuándo se ven los controles mientras la sesión corre.
     @State private var controlsUntil = Date.now.addingTimeInterval(DeskView.controlsTimeout)
     @State private var confirmingStop = false
+    @State private var showsMore = false
+    @State private var showsMusicChoice = false
     /// Cápsula vertical del volumen abierta (nace del botón del altavoz, a la derecha de la barra).
     @State private var showsVolume = false
     /// Captura rápida: el panel flota a la derecha y la cifra sigue a la vista.
@@ -57,7 +59,6 @@ struct DeskView: View {
             let state = timer.state
             let tint = night ? Theme.night : (state?.phase.tint ?? Theme.orange)
             let ink = night ? Theme.night : Color.white
-            let showControls = state == nil || state?.isPaused == true || showsVolume || context.date < controlsUntil
             let presentation = DeskPresentation(state: state, comms: commsSnapshot, agenda: agenda, now: context.date)
 
             ZStack {
@@ -69,38 +70,31 @@ struct DeskView: View {
                     animated: !night && !dimmed
                 )
 
-                VStack(spacing: 0) {
-                    panels(state: state, presentation: presentation, date: context.date, tint: tint, ink: ink, night: night)
-                        // Con el volumen abierto, tocar fuera de él lo recoge (sin pulsar nada debajo).
-                        .overlay {
-                            if showsVolume {
-                                Color.clear
-                                    .contentShape(.rect)
-                                    .onTapGesture { closeVolume() }
-                                    .accessibilityHidden(true)
+                if let state {
+                    session(state, date: context.date, tint: tint, ink: ink, night: night)
+                } else {
+                    VStack(spacing: 0) {
+                        panels(state: state, presentation: presentation, date: context.date, tint: tint, ink: ink, night: night)
+                            // Con el volumen abierto, tocar fuera de él lo recoge (sin pulsar nada debajo).
+                            .overlay {
+                                if showsVolume {
+                                    Color.clear
+                                        .contentShape(.rect)
+                                        .onTapGesture { closeVolume() }
+                                        .accessibilityHidden(true)
+                                }
                             }
-                        }
 
-                    ZStack(alignment: .bottom) {
-                        if showControls {
-                            bottomBar(state: state, tint: tint, ink: ink)
-                                .transition(.opacity)
-                        } else if let state, state.phaseEnd != nil {
-                            ProgressLine(progress: state.progress(at: context.date), tint: tint)
-                                .padding(.horizontal, Space.xxl)
-                                .padding(.bottom, Space.s)
-                                .transition(.opacity)
-                        }
+                        bottomBar(tint: tint, ink: ink)
+                            .frame(height: 72)
+                            // La cápsula del volumen sube por encima de los paneles.
+                            .zIndex(1)
                     }
-                    .frame(height: 72)
-                    // La cápsula del volumen sube por encima de los paneles.
-                    .zIndex(1)
+                    .padding(.horizontal, Space.l)
+                    .padding(.vertical, Space.s)
+                    .animation(layoutAnimation, value: showsTasks)
+                    .animation(layoutAnimation, value: musicVisible)
                 }
-                .padding(.horizontal, Space.l)
-                .padding(.vertical, Space.s)
-                .animation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion), value: showControls)
-                .animation(layoutAnimation, value: showsTasks)
-                .animation(layoutAnimation, value: musicVisible)
 
                 if dimmed {
                     Color.black.opacity(0.45)
@@ -119,8 +113,8 @@ struct DeskView: View {
             if id != nil { showsVolume = false }
         }
         // Reproductor automático: escucha a Spotify aunque la carátula no esté a la vista.
-        .task(id: autoMusic && !musicVisible) {
-            guard autoMusic, !musicVisible, SpotifyController.shared.isConnected else { return }
+        .task(id: autoMusic && !musicVisible && timer.state == nil) {
+            guard autoMusic, !musicVisible, timer.state == nil, SpotifyController.shared.isConnected else { return }
             await SpotifyController.shared.connectRemote()
             await SpotifyController.shared.watch()
         }
@@ -170,6 +164,16 @@ struct DeskView: View {
             }
         }
         .animation(Motion.adaptive(Motion.emphasized, reduceMotion: reduceMotion), value: capture.composer?.id)
+        .sheet(isPresented: $showsMore) {
+            NavigationStack { SessionMoreSheet() }
+        }
+        .sheet(isPresented: $showsMusicChoice) {
+            NavigationStack {
+                MusicSheet().toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Listo") { showsMusicChoice = false } }
+                }
+            }
+        }
         .confirmationDialog("¿Terminar la sesión?", isPresented: $confirmingStop, titleVisibility: .visible) {
             Button("Terminar", role: .destructive) {
                 timer.stop()
@@ -196,6 +200,104 @@ struct DeskView: View {
     }
 
     // MARK: - Partes
+
+    /// La sesión en horizontal: el anillo a la izquierda; a la derecha, música o tareas, los
+    /// controles siempre a mano y el volumen del iPhone de pie en el borde.
+    private func session(_ state: TimerState, date: Date, tint: Color, ink: Color, night: Bool) -> some View {
+        HStack(spacing: Space.xl) {
+            ZStack {
+                ProgressRing(progress: state.progress(at: date), tint: tint, lineWidth: 8, glows: !night)
+                VStack(spacing: Space.xs) {
+                    Eyebrow(text: state.isAwaitingChoice ? "Descanso listo" : state.isPaused ? "En pausa" : state.phase.title, color: tint)
+                    Text(state.clockText(at: date))
+                        .font(Theme.clock(72))
+                        .foregroundStyle(ink.opacity(state.isPaused ? 0.55 : 1))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .contentTransition(.numericText(countsDown: true))
+                    if let task = state.taskTitle {
+                        Text(task)
+                            .font(.subheadline)
+                            .foregroundStyle(ink.opacity(0.64))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .padding(Space.xl)
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .accessibilityElement(children: .combine)
+
+            VStack(spacing: Space.s) {
+                Picker("Panel", selection: $showsTasks) {
+                    Text("Música").tag(false)
+                    Text("Tareas").tag(true)
+                }
+                .pickerStyle(.segmented)
+
+                ZStack(alignment: .top) {
+                    if showsTasks {
+                        DeskTaskList(tint: tint, ink: ink, onInteract: reveal)
+                            .transition(.opacity)
+                    } else {
+                        VStack(spacing: Space.s) {
+                            NowPlayingCard(phase: state.phase, tint: tint, ink: ink, night: night, watchesSpotify: true) {
+                                showsMusicChoice = true
+                            }
+                            if let step = SessionContext.load(for: state.sessionStart)?.nextStep, !step.isEmpty {
+                                VStack(alignment: .leading, spacing: Space.xs) {
+                                    Eyebrow(text: "Siguiente paso", color: ink.opacity(0.6))
+                                    Text(step)
+                                        .font(.body)
+                                        .foregroundStyle(ink)
+                                        .lineLimit(2)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(Space.m)
+                                .background(ink.opacity(0.07), in: .rect(cornerRadius: Theme.cardRadius))
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                        .transition(.opacity)
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+
+                HStack(spacing: Space.s) {
+                    pill(state.isPaused ? "Reanudar" : "Pausa") { timer.togglePause() }
+                    pill("Terminar") { confirmingStop = true }
+                    RoundButton(label: state.skipLabel, systemImage: state.skipSymbol, compact: true) { timer.skip() }
+                    QuickCaptureButton()
+                    Button { showsMore = true } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 16, weight: .semibold))
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .accessibilityLabel("Más")
+                    .accessibilityHint("Siguiente paso, atascos, apps permitidas, método y otras secciones")
+                }
+            }
+            .frame(maxWidth: 460)
+
+            VolumeCapsule(tint: tint, ink: ink, volume: SystemVolume.shared, reduceMotion: reduceMotion)
+                .onAppear { SystemVolume.shared.start() }
+        }
+        .padding(.horizontal, Space.l)
+        .padding(.vertical, Space.m)
+        .animation(layoutAnimation, value: showsTasks)
+    }
+
+    private func pill(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 36)
+        }
+        .buttonStyle(.glass)
+        .controlSize(.large)
+    }
 
     /// Solo música, solo tareas o las dos a la vez (mitad y mitad del sitio que queda sobre la
     /// barra). Siempre la misma composición —panel principal y lista de tareas— y solo cambian
@@ -319,7 +421,7 @@ struct DeskView: View {
     /// Una sola barra: método a la izquierda, acción principal en el centro y atenuar a la derecha.
     /// Tres columnas: las laterales se reparten el sitio que deja la central, así los controles
     /// de la sesión nunca se montan sobre los botones (el nombre del método se acorta si hace falta).
-    private func bottomBar(state: TimerState?, tint: Color, ink: Color) -> some View {
+    private func bottomBar(tint: Color, ink: Color) -> some View {
         HStack(spacing: Space.m) {
             HStack(spacing: Space.s) {
                 methodMenu(ink: ink)
@@ -332,42 +434,21 @@ struct DeskView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let state {
-                HStack(spacing: Space.m) {
-                    RoundButton(label: "Terminar", systemImage: "stop.fill", compact: true) {
-                        reveal()
-                        confirmingStop = true
-                    }
-                    RoundButton(
-                        label: state.isPaused ? "Reanudar" : "Pausar",
-                        systemImage: state.isPaused ? "play.fill" : "pause.fill",
-                        prominent: true, tint: tint, compact: true
-                    ) {
-                        reveal()
-                        timer.togglePause()
-                    }
-                    RoundButton(label: state.skipLabel, systemImage: state.skipSymbol, compact: true) {
-                        reveal()
-                        timer.skip()
-                    }
+            Button {
+                Task {
+                    await NotificationAccess.requestIfNeeded()
+                    timer.start(library.selected)
                 }
-            } else {
-                Button {
-                    Task {
-                        await NotificationAccess.requestIfNeeded()
-                        timer.start(library.selected)
-                    }
-                } label: {
-                    Text("Empezar")
-                        .font(.headline)
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, Space.xl)
-                        .frame(minHeight: 36)
-                }
-                .buttonStyle(.glassProminent)
-                .tint(tint)
-                .controlSize(.large)
+            } label: {
+                Text("Empezar")
+                    .font(.headline)
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, Space.xl)
+                    .frame(minHeight: 36)
             }
+            .buttonStyle(.glassProminent)
+            .tint(tint)
+            .controlSize(.large)
 
             HStack(spacing: Space.s) {
                 if SpotifyController.shared.isConnected { musicButton }
@@ -512,26 +593,5 @@ struct DeskView: View {
         return nightStart < nightEnd
             ? (nightStart..<nightEnd).contains(hour)
             : hour >= nightStart || hour < nightEnd
-    }
-}
-
-/// Línea de progreso finísima en la parte inferior.
-private struct ProgressLine: View {
-    let progress: Double
-    let tint: Color
-
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.06))
-                Capsule()
-                    .fill(tint)
-                    .frame(width: proxy.size.width * progress)
-                    .shadow(color: tint.opacity(0.6), radius: 6)
-                    .animation(.linear(duration: 1), value: progress)
-            }
-        }
-        .frame(height: 3)
-        .accessibilityHidden(true)
     }
 }
