@@ -130,6 +130,9 @@ targets:
       - Shared/Planning/FocusBlocks.swift
       - Shared/Planning/CalendarDrag.swift
       - Shared/Exchange/DaysOffImport.swift
+      - Shared/Exchange/StudyPlanFormat.swift
+      - Shared/Exchange/ImportDedup.swift
+      - Shared/Exchange/PlanabyExport.swift
       - Shared/Planning/LegacyMigrationPlan.swift
       - Shared/Planning/ICSCalendar.swift
       - Shared/AppGroup.swift

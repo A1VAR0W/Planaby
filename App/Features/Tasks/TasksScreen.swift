@@ -1,8 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// Pestaña Tareas: solo tareas (los eventos están en Calendario). «Esta semana», «Más adelante»
-/// y las hechas, plegadas.
+/// Pestaña Tareas: tareas o notas, con un selector arriba (los eventos están en Calendario).
+/// Tareas: «Esta semana», «Más adelante» y las hechas, plegadas.
 struct TasksScreen: View {
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -11,6 +11,8 @@ struct TasksScreen: View {
     @State private var capture = CaptureCenter.shared
     @State private var editing: TaskEditor.Request?
     @State private var showsDone = false
+    @State private var showsNotes = false
+    @State private var openNote: Note?
 
     private var open: [PlanTask] { tasks.filter { !$0.isDone && $0.deletedAt == nil } }
     private var doneThisWeek: [PlanTask] {
@@ -27,6 +29,34 @@ struct TasksScreen: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Space.s) {
                 header
+                Picker("Ver", selection: $showsNotes.animation(Motion.adaptive(Motion.quick, reduceMotion: reduceMotion))) {
+                    Text("Tareas").tag(false)
+                    Text("Notas").tag(true)
+                }
+                .pickerStyle(.segmented)
+                if showsNotes {
+                    NotesList(open: $openNote)
+                } else {
+                tasksList(toOrganize: toOrganize, soon: soon)
+                }
+            }
+            .padding(.horizontal, Space.m)
+            .padding(.bottom, Space.xl)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Color.black)
+        .toolbarVisibility(.hidden, for: .navigationBar)
+        .sheet(item: $editing) { request in
+            NavigationStack { TaskEditor(request: request) }
+        }
+        .sheet(item: $openNote) { note in
+            NavigationStack { NoteEditor(note: note) }
+        }
+    }
+
+    @ViewBuilder
+    private func tasksList(toOrganize: Int, soon: Date) -> some View {
                 if toOrganize > 0 {
                     Button { capture.inboxRequested = true } label: {
                         Label(toOrganize == 1 ? "1 cosa apuntada por organizar" : "\(toOrganize) cosas apuntadas por organizar", systemImage: "tray.and.arrow.down.fill")
@@ -59,33 +89,31 @@ struct TasksScreen: View {
                         ForEach(doneThisWeek) { card($0) }
                     }
                 }
-            }
-            .padding(.horizontal, Space.m)
-            .padding(.bottom, Space.xl)
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
-        }
-        .background(Color.black)
-        .toolbarVisibility(.hidden, for: .navigationBar)
-        .sheet(item: $editing) { request in
-            NavigationStack { TaskEditor(request: request) }
-        }
     }
 
     private var header: some View {
         HStack {
-            Text("Tareas")
+            Text(showsNotes ? "Notas" : "Tareas")
                 .font(.largeTitle.bold())
+                .contentTransition(.opacity)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            Button { editing = .new } label: {
+            Button {
+                if showsNotes {
+                    let note = Note()
+                    context.insert(note)
+                    openNote = note
+                } else {
+                    editing = .new
+                }
+            } label: {
                 Image(systemName: "plus")
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.black)
                     .frame(width: 44, height: 44)
                     .background(Theme.orange, in: .circle)
             }
-            .accessibilityLabel("Nueva tarea")
+            .accessibilityLabel(showsNotes ? "Nueva nota" : "Nueva tarea")
         }
         .padding(.top, Space.m)
     }

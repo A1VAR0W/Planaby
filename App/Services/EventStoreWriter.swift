@@ -87,6 +87,16 @@ enum EventStoreWriter {
         }
     }
 
+    /// Importar a un espacio: en uno «Solo en Planaby» uno a uno; en el iPhone, todos o ninguno.
+    static func createMany(_ drafts: [Draft]) throws {
+        guard let first = drafts.first else { return }
+        if SpaceSet.planabySpaceID(first.calendarID) != nil {
+            for draft in drafts { try create(draft) }
+        } else {
+            _ = try createAll(drafts)
+        }
+    }
+
     /// Varios eventos nuevos en un solo guardado (pasar la 1.2): o todos o ninguno.
     static func createAll(_ drafts: [Draft]) throws -> [String] {
         try applyBlocks(create: drafts, remove: [])

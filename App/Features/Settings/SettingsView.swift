@@ -266,7 +266,7 @@ struct SettingsView: View {
             Entry(title: "Modo escritorio", words: "standby cargar pantalla noche", symbol: "platter.filled.bottom.iphone", view: AnyView(Form { deskSection }.navigationTitle("Modo escritorio"))),
             Entry(title: "Notificaciones", words: "avisos sonido fase permiso", symbol: "bell", view: AnyView(Form { notificationsSection }.navigationTitle("Notificaciones"))),
             Entry(title: "Atajos y Siri", words: "shortcuts voz control", symbol: "command", view: AnyView(Form { shortcutsSection }.navigationTitle("Atajos y Siri"))),
-            Entry(title: "Copias, importar y exportar", words: "copia seguridad backup restaurar datos", symbol: "externaldrive.badge.checkmark", view: AnyView(BackupsView())),
+            Entry(title: "Copias, importar y exportar", words: "copia seguridad backup restaurar datos exportar importar markdown json icloud plan estudios ics 1.2", symbol: "externaldrive.badge.checkmark", view: AnyView(BackupsView())),
             Entry(title: "Pasar a la 2.0", words: "migrar 1.2 eventos antiguos", symbol: "arrow.right.circle", view: AnyView(LegacyMigrationView())),
             Entry(title: "Guías paso a paso", words: "ayuda configurar", symbol: "list.number", view: AnyView(GuidesView())),
         ]
