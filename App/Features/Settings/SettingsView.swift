@@ -20,9 +20,6 @@ struct SettingsView: View {
     @AppStorage(Preferences.deskNightMode) private var nightMode = true
     @AppStorage(Preferences.deskNightStart) private var nightStart = 22
     @AppStorage(Preferences.deskNightEnd) private var nightEnd = 7
-    @AppStorage(MusicLinks.Keys.focus) private var focusMusic = ""
-    @AppStorage(MusicLinks.Keys.rest) private var restMusic = ""
-    @AppStorage(MusicLinks.Keys.autoOpen) private var musicAutoOpen = false
 
     @State private var notificationStatus: UNAuthorizationStatus?
     @State private var query = ""
@@ -87,10 +84,10 @@ struct SettingsView: View {
                 Label("Distracciones y apps", systemImage: "moon.fill")
             }
             NavigationLink {
-                Form { musicSection }.navigationTitle("Música")
+                MusicSheet()
             } label: {
                 LabeledContent {
-                    Text(SpotifyController.shared.isConnected ? "Spotify" : "")
+                    Text(AudioHub.provider().title)
                 } label: {
                     Label("Música", systemImage: "music.note")
                 }
@@ -262,7 +259,7 @@ struct SettingsView: View {
             Entry(title: "IA de planificación", words: "modelo qwen apple intelligence", symbol: "sparkles", view: AnyView(LocalModelView())),
             Entry(title: "Método de concentración", words: "pomodoro tiempo descanso enfoque", symbol: "timer", view: AnyView(MethodPickerView(dismissesOnSelect: false))),
             Entry(title: "Distracciones y apps", words: "aislamiento bloquear apps concentración salir", symbol: "moon.fill", view: AnyView(IsolationSettingsView())),
-            Entry(title: "Música", words: "spotify apple music youtube lista", symbol: "music.note", view: AnyView(Form { musicSection }.navigationTitle("Música"))),
+            Entry(title: "Música", words: "spotify apple music youtube lista", symbol: "music.note", view: AnyView(MusicSheet())),
             Entry(title: "Modo escritorio", words: "standby cargar pantalla noche", symbol: "platter.filled.bottom.iphone", view: AnyView(Form { deskSection }.navigationTitle("Modo escritorio"))),
             Entry(title: "Notificaciones", words: "avisos sonido fase permiso", symbol: "bell", view: AnyView(Form { notificationsSection }.navigationTitle("Notificaciones"))),
             Entry(title: "Atajos y Siri", words: "shortcuts voz control", symbol: "command", view: AnyView(Form { shortcutsSection }.navigationTitle("Atajos y Siri"))),
@@ -384,48 +381,6 @@ struct SettingsView: View {
             Text("Atajos y Siri")
         } footer: {
             Text("Di «Concentración en Planaby» para empezar, o «Planifica con Planaby» para dictar algo a tu plan.")
-        }
-    }
-
-    private var musicSection: some View {
-        Section {
-            NavigationLink {
-                SpotifySettingsView()
-            } label: {
-                LabeledContent {
-                    Text(SpotifyController.shared.isConnected ? (SpotifyController.shared.accountName ?? "Conectado") : "Sin conectar")
-                } label: {
-                    Label("Spotify", systemImage: "dot.radiowaves.left.and.right")
-                }
-            }
-            LabeledContent {
-                TextField("Enlace de la lista", text: $focusMusic)
-                    .textContentType(.URL)
-                    .keyboardType(.URL)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .multilineTextAlignment(.trailing)
-            } label: {
-                Label("Concentración", systemImage: "headphones")
-            }
-            LabeledContent {
-                TextField("Enlace de la lista", text: $restMusic)
-                    .textContentType(.URL)
-                    .keyboardType(.URL)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .multilineTextAlignment(.trailing)
-            } label: {
-                Label("Descanso", systemImage: "cup.and.saucer")
-            }
-            Toggle(isOn: $musicAutoOpen) {
-                Label("Reproducir al empezar cada fase", systemImage: "play.circle")
-            }
-            .disabled(!SpotifyController.shared.isConnected && MusicLinks.url(from: focusMusic) == nil && MusicLinks.url(from: restMusic) == nil)
-        } header: {
-            Text("Música")
-        } footer: {
-            Text("Con Spotify conectado, Planaby muestra lo que suena con su carátula (Enfoque y modo escritorio) y lo controla. Las listas: pega el enlace de una lista de Spotify (Compartir › Copiar enlace), Apple Music o YouTube Music. Con «Reproducir al empezar cada fase», al empezar una sesión o un descanso con Planaby abierta suena su lista; con Spotify conectado y sin lista, al concentrarte reanuda lo que tenías y al terminar la sesión lo pausa. En el modo escritorio, la carátula aparece sola cuando empieza a sonar (se cambia en Modo escritorio).")
         }
     }
 

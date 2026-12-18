@@ -6,7 +6,7 @@ import SwiftUI
 /// mirar está en «Más», que también lleva a Plan, Progreso o Ajustes sin parar el temporizador.
 struct FocusView: View {
     private enum FocusSheet: String, Identifiable {
-        case methods, startNow, more, player
+        case methods, startNow, more, music, distractions
         var id: String { rawValue }
     }
 
@@ -16,7 +16,8 @@ struct FocusView: View {
     @State private var ratingStart: Date?
     @Namespace private var clock
     @AppStorage("askFocusRating") private var asksRating = true
-    @AppStorage(MusicLinks.Keys.focus) private var focusMusic = ""
+    @Environment(\.openTab) private var openTab
+    @Query(sort: \FocusSessionRecord.start, order: .reverse) private var sessions: [FocusSessionRecord]
 
     var body: some View {
         let isRunning = timer.state.map { !$0.isPaused } ?? false
@@ -37,7 +38,8 @@ struct FocusView: View {
                 .transition(.opacity)
             } else {
                 IdleFocusView(
-                    clock: clock, onChangeMethod: { sheet = .methods }, onStartNow: { sheet = .startNow }
+                    clock: clock, onChangeMethod: { sheet = .methods }, onStartNow: { sheet = .startNow },
+                    onMusic: { sheet = .music }, onDistractions: { sheet = .distractions }
                 )
                 .transition(.opacity)
             }
@@ -54,12 +56,20 @@ struct FocusView: View {
             }
             .padding(Space.m)
         }
-        // Música, solo sin sesión: con ella está en «Más».
+        // Lo concentrado esta semana; abre el resumen. Solo sin sesión.
         .overlay(alignment: .topLeading) {
             if timer.state == nil {
-                music
-                    .padding(Space.m)
-                    .transition(.opacity)
+                Button { openTab(.stats) } label: {
+                    Text("\(FocusStats.format(FocusStats(sessions: sessions).weekTotal)) esta semana ›")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.secondaryText)
+                        .frame(minHeight: 44)
+                        .padding(.horizontal, Space.s)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Abre el resumen de tu semana")
+                .padding(Space.m)
+                .transition(.opacity)
             }
         }
         // Spotify se sigue aquí (y no en su botón): la música de cada fase y la pausa al terminar
@@ -70,7 +80,6 @@ struct FocusView: View {
             await SpotifyController.shared.watch()
         }
         .toolbarVisibility(.hidden, for: .navigationBar)
-        .toolbarVisibility(isRunning ? .hidden : .visible, for: .tabBar)
         .animation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion), value: isRunning)
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         .sheet(item: $sheet) { sheet in
@@ -91,27 +100,16 @@ struct FocusView: View {
             StartNowView()
         case .more:
             SessionMoreSheet()
-        case .player:
-            NowPlayingView()
-                .presentationDetents([.large])
+        case .music:
+            MusicSheet().toolbar { done }
+        case .distractions:
+            DistractionSheet().toolbar { done }
         }
     }
 
-    @ViewBuilder
-    private var music: some View {
-        if SpotifyController.shared.isConnected {
-            // Lo que suena en Spotify; al tocarlo, la carátula grande con los controles.
-            MiniPlayer { sheet = .player }
-        } else if MusicLinks.url(from: focusMusic) != nil {
-            Button { MusicLinks.open(for: .focus) } label: {
-                Image(systemName: "music.note")
-                    .font(.system(size: 18, weight: .semibold))
-                    .frame(width: 44, height: 44)
-            }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            .disabled(IsolationController.shared.isDeep)
-            .accessibilityLabel("Música para concentrarte")
+    private var done: some ToolbarContent {
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Listo") { sheet = nil }
         }
     }
 }
@@ -155,6 +153,8 @@ private struct ClockFace: View {
     var tint: Color = Theme.focus
     var isDimmed = false
     var label: String?
+    /// La tarea, dentro del anillo y debajo de la cifra.
+    var subtitle: String?
     var breathes = false
 
     var body: some View {
@@ -168,6 +168,13 @@ private struct ClockFace: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .contentTransition(.numericText(countsDown: true))
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                }
                 if breathes { BreathingHint(tint: tint) }
             }
             .padding(Space.xl)
@@ -190,6 +197,11 @@ private struct IdleFocusView: View {
     let clock: Namespace.ID
     let onChangeMethod: () -> Void
     let onStartNow: () -> Void
+    let onMusic: () -> Void
+    let onDistractions: () -> Void
+    @AppStorage(Preferences.focusIsolates) private var isolates = false
+    @AppStorage(LeaveGuard.Keys.enabled) private var warnsOnLeave = true
+    @AppStorage(AudioHub.key) private var providerRaw = ""
     @Environment(FocusTimer.self) private var timer
     @Environment(MethodLibrary.self) private var library
     @Environment(ModeController.self) private var modes
@@ -219,6 +231,20 @@ private struct IdleFocusView: View {
                 MethodButton(name: method.name, detail: method.detail, action: onChangeMethod)
                     .padding(.top, Space.m)
 
+                VStack(spacing: Space.s) {
+                    OptionRow(
+                        title: "Silenciar y avisar si salgo", value: isolates || warnsOnLeave ? "Sí" : "No",
+                        systemImage: "moon.fill", tint: Theme.orange, action: onDistractions
+                    )
+                    let provider = AudioHub.provider(providerRaw)
+                    OptionRow(
+                        title: provider == .off ? "Sin música" : provider.title, value: "Cambiar",
+                        systemImage: "music.note", tint: Color(red: 0.50, green: 0.82, blue: 0.66), action: onMusic
+                    )
+                }
+                .frame(maxWidth: 480)
+                .padding(.top, Space.l)
+
                 Spacer(minLength: Space.m)
 
                 IsolationLeftoverCard()
@@ -229,7 +255,7 @@ private struct IdleFocusView: View {
         } controls: {
             VStack(spacing: Space.s) {
                 Button {
-                    start(method, task: main)
+                    start(method, task: main, isolated: isolates)
                 } label: {
                     Text("Empezar")
                         .font(.headline)
@@ -241,8 +267,8 @@ private struct IdleFocusView: View {
                 .controlSize(.large)
 
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Space.s) { alternatives(method, task: main) }
-                    VStack(spacing: Space.s) { alternatives(method, task: main) }
+                    HStack(spacing: Space.s) { alternatives() }
+                    VStack(spacing: Space.s) { alternatives() }
                 }
             }
         }
@@ -250,14 +276,7 @@ private struct IdleFocusView: View {
     }
 
     @ViewBuilder
-    private func alternatives(_ method: FocusMethod, task: PlanTask?) -> some View {
-        Button { start(method, task: task, isolated: true) } label: {
-            Self.alternative("Aislarme", systemImage: "moon.fill")
-        }
-        .buttonStyle(.glass)
-        .controlSize(.large)
-        .accessibilityHint("Empieza la sesión y activa la Concentración con tu atajo")
-
+    private func alternatives() -> some View {
         // Para cuando no apetece: cinco minutos y un primer paso.
         Button(action: onStartNow) {
             Self.alternative("5 minutos", systemImage: "figure.walk")
@@ -378,37 +397,56 @@ private struct ActiveSessionView: View {
     var body: some View {
         FocusLayout {
             VStack(spacing: 0) {
-                status
-                    .padding(.top, 68)
+                VStack(spacing: Space.s) {
+                    if let end = state.phaseEnd, !state.isPaused {
+                        Text("Termina a las \(end.formatted(date: .omitted, time: .shortened))")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    status
+                }
+                .padding(.top, 68)
 
                 Spacer(minLength: Space.m)
-
-                taskLabel
-                    .padding(.bottom, Space.l)
 
                 clockFace
                     .sharedClock("sesión", in: clock, reduceMotion: reduceMotion)
 
                 CycleDots(state: state)
-                    .padding(.top, Space.l)
+                    .padding(.top, Space.m)
 
-                Button(action: onMore) {
-                    Label("Más", systemImage: "ellipsis")
-                        .font(.subheadline.weight(.medium))
-                        .frame(minHeight: 32)
-                        .padding(.horizontal, Space.s)
+                VStack(spacing: Space.s) {
+                    NowPlayingCard(phase: state.phase, compact: true)
+                    if let step = nextStep {
+                        VStack(alignment: .leading, spacing: Space.xs) {
+                            Eyebrow(text: "Siguiente paso", color: Theme.secondaryText)
+                            Text(step)
+                                .font(.body)
+                                .lineLimit(2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(Space.m)
+                        .background(Theme.surface, in: .rect(cornerRadius: Theme.cardRadius))
+                        .accessibilityElement(children: .combine)
+                    }
                 }
-                .buttonStyle(.glass)
-                .padding(.top, Space.m)
-                .accessibilityHint("Siguiente paso, atascos, apps permitidas, música, método y otras secciones")
+                .frame(maxWidth: 480)
+                .padding(.top, Space.l)
 
                 Spacer(minLength: Space.m)
             }
-            .padding(.horizontal, Space.l)
+            .padding(.horizontal, Space.m)
             .animation(Motion.adaptive(Motion.panel, reduceMotion: reduceMotion), value: state.phase)
             .animation(Motion.adaptive(Motion.quick, reduceMotion: reduceMotion), value: state.isPaused)
         } controls: {
-            controls
+            VStack(spacing: Space.s) {
+                controls
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    Text("Gira el iPhone para ver tus tareas y el volumen")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
         }
         .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: state.isPaused)
         .confirmationDialog("¿Terminar la sesión?", isPresented: $confirmingStop, titleVisibility: .visible) {
@@ -435,28 +473,6 @@ private struct ActiveSessionView: View {
         }
     }
 
-    @ViewBuilder
-    private var taskLabel: some View {
-        let step = nextStep
-        VStack(spacing: Space.xs) {
-            if let title = state.taskTitle {
-                Text(title)
-                    .font(.title3.weight(.semibold))
-                    .lineLimit(2)
-                    .accessibilityLabel("Tarea: \(title)")
-            }
-            if let step {
-                Text(step)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryText)
-                    .lineLimit(2)
-                    .accessibilityLabel("Siguiente paso: \(step)")
-            }
-        }
-        .multilineTextAlignment(.center)
-        .contentTransition(.opacity)
-    }
-
     private var clockFace: some View {
         // En pausa la cifra no cambia: basta con mirar cada minuto.
         let tick = RefreshPolicy.tickInterval(sessionRunning: !state.isPaused)
@@ -465,6 +481,7 @@ private struct ActiveSessionView: View {
                 text: state.clockText(at: context.date), progress: state.progress(at: context.date),
                 tint: state.phase.tint, isDimmed: state.isPaused,
                 label: state.isAwaitingChoice ? "Descanso listo" : state.isPaused ? "En pausa" : state.phase.title,
+                subtitle: state.taskTitle,
                 breathes: state.phase.isBreak && !state.isPaused
             )
             .accessibilityElement(children: .combine)
@@ -472,16 +489,12 @@ private struct ActiveSessionView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: Space.xl) {
-            RoundButton(label: "Terminar", systemImage: "stop.fill") { confirmingStop = true }
-            RoundButton(
-                label: state.isPaused ? "Reanudar" : "Pausar",
-                systemImage: state.isPaused ? "play.fill" : "pause.fill",
-                prominent: true, tint: state.phase.tint
-            ) {
-                timer.togglePause()
-            }
-            RoundButton(label: state.skipLabel, systemImage: state.skipSymbol) { timer.skip() }
+        HStack(spacing: Space.s) {
+            SessionPill(title: state.isPaused ? "Reanudar" : "Pausa", prominent: true, tint: state.phase.tint) { timer.togglePause() }
+            SessionPill(title: "Terminar") { confirmingStop = true }
+            SessionCircle(systemImage: state.skipSymbol, label: state.skipLabel) { timer.skip() }
+            SessionCircle(systemImage: "ellipsis", label: "Más", action: onMore)
+                .accessibilityHint("Siguiente paso, atascos, apps permitidas, música, método y otras secciones")
         }
     }
 }
@@ -543,5 +556,37 @@ private struct CycleDots: View {
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryText)
         }
+    }
+}
+
+/// Una opción de la sesión, tocable entera: icono, qué es y su valor.
+private struct OptionRow: View {
+    let title: String
+    let value: String
+    let systemImage: String
+    let tint: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Space.m) {
+                Image(systemName: systemImage)
+                    .foregroundStyle(tint)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Spacer(minLength: Space.s)
+                Text(value)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .font(.body)
+            .padding(.horizontal, Space.m)
+            .frame(minHeight: 52)
+            .background(Theme.surface, in: .rect(cornerRadius: 16))
+            .contentShape(.rect)
+        }
+        .buttonStyle(PressableButtonStyle(scale: 0.97))
     }
 }

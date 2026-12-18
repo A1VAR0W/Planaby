@@ -75,6 +75,7 @@ targets:
               - planaby
         LSApplicationQueriesSchemes:
           - spotify
+        NSAppleMusicUsageDescription: Planaby pone tus listas de Apple Music al concentrarte y al descansar, y te enseña lo que suena.
         NSMicrophoneUsageDescription: Planaby usa el micrófono para que hables con la secretaria y dictes tareas y citas.
         NSSpeechRecognitionUsageDescription: Planaby convierte lo que dices en texto para contestarte y crear tareas y citas.
         NSCalendarsFullAccessUsageDescription: Planaby enseña tus calendarios y guarda tus eventos solo en los de tus espacios. En el de tu empresa nunca escribe.
@@ -146,6 +147,7 @@ targets:
       - Shared/Engine/CommApps.swift
       - Shared/Engine/CommPolicy.swift
       - Shared/Engine/DeskLaunch.swift
+      - Shared/Engine/AudioProvider.swift
       - Shared/Engine/DeskPresentation.swift
       - Shared/Planning/AgendaSnapshot.swift
       - Shared/Models/PlanModels.swift

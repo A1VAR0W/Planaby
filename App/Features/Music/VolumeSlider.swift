@@ -165,7 +165,7 @@ private struct VolumeButtonFace: View {
 
 /// Cápsula flotante: cristal negro translúcido, el porcentaje discreto arriba, el control
 /// vertical del sistema en el centro (relleno naranja desde abajo) y el altavoz abajo.
-private struct VolumeCapsule: View {
+struct VolumeCapsule: View {
     let tint: Color
     let ink: Color
     let volume: SystemVolume
