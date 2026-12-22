@@ -154,7 +154,7 @@ struct SecretaryReplyTests {
         #expect(next(["fontanero"]).hasPrefix("No encuentro «fontanero»"))
     }
 
-    /// Sin calendarios externos en el plan, «no tienes nada» tiene que decir dónde ha mirado.
+    /// Sin permiso para ver el Calendario del iPhone, «no tienes nada» tiene que decir dónde ha mirado.
     @Test func onlyEmptyAnswersSayThatNoCalendarWasRead() {
         let note = SecretaryReply.onlyPlanaby
         func week(_ items: [AgendaItem]) -> String {
@@ -167,10 +167,10 @@ struct SecretaryReplyTests {
         }
         #expect(week([]) == "Esta semana ya no tienes nada en la agenda. " + note)
         #expect(next([], []).hasSuffix(note))
-        #expect(next(["fontanero"], items).hasSuffix(note))
+        #expect(next(["fontanero"], items).hasSuffix(note + " Si es algo general, dime «busca fontanero»."))
         #expect(!week(items).contains(note))
         #expect(!next([], items).contains(note))
-        #expect(note.contains("plan Normal"))
+        #expect(note.contains("no tengo permiso"))
         #expect(SecretaryReply.spoken(note) == note)
     }
 
