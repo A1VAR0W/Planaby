@@ -123,10 +123,11 @@ enum WebLookup {
     }
 
     private static func url(_ base: String, _ fields: [String: String]) -> URL? {
-        var parts = URLComponents(string: base)
-        parts?.queryItems = fields.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        guard var parts = URLComponents(string: base) else { return nil }
+        parts.queryItems = fields.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         // `URLComponents` deja el «+», que al llegar se lee como un espacio.
-        parts?.percentEncodedQuery = parts?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        return parts?.url
+        let query = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        parts.percentEncodedQuery = query
+        return parts.url
     }
 }
