@@ -379,7 +379,8 @@ final class SecretaryChat {
                     agendaTurns = Array((agendaTurns + [turns]).suffix(8))
                     unseen = ""
                 } else {
-                    generalTurns = Array((generalTurns + [turns]).suffix(8))
+                    // Sin las páginas leídas, que no hacen falta otra vez.
+                    generalTurns = Array((generalTurns + [[service.userTurn(text)] + turns.dropFirst()]).suffix(8))
                 }
                 return reply
             }
@@ -459,10 +460,13 @@ final class SecretaryChat {
                 topic = name
                 let direct = (try? await WebLookup.fetch(WebLookup.titleURL(name))).map(WebLookup.articles) ?? []
                 var article = WebLookup.best(direct, for: name)
-                // Si no hay un artículo con ese nombre, mejor toda la web que uno parecido.
                 let canSearch = AssistantSettings.shared.canSearch
-                if article == nil, !canSearch {
-                    article = WebLookup.best(WebLookup.articles(try await WebLookup.fetch(WebLookup.articlesURL(name))), for: name)
+                if article == nil {
+                    do {
+                        article = WebLookup.best(WebLookup.articles(try await WebLookup.fetch(WebLookup.articlesURL(name))), for: name)
+                    } catch where canSearch {}
+                    // Pudiendo buscar en toda la web, uno parecido no vale.
+                    if canSearch, let near = article, ProposalText.words(near.title) != ProposalText.words(name) { article = nil }
                 }
                 guard let article else {
                     guard AssistantSettings.shared.active == nil, !canSearch else { return try await read(about: text) }

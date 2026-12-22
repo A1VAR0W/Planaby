@@ -75,7 +75,7 @@ enum WebSearch {
     private static func json(_ data: Data, status: Int) throws -> JSONValue {
         switch status {
         case 200: break
-        case 401, 403: throw Failure.badKey
+        case 401: throw Failure.badKey
         // Límite del plan y de pago por uso.
         case 432, 433: throw Failure.spent
         default: throw Failure.failed

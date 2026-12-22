@@ -43,7 +43,9 @@ struct WebSearchTests {
         #expect(try WebSearch.found(from: Data(#"{"answer":null,"results":[]}"#.utf8), status: 200) == nil)
         #expect(throws: WebSearch.Failure.badKey) { try WebSearch.found(from: Data(), status: 401) }
         #expect(throws: WebSearch.Failure.spent) { try WebSearch.found(from: Data(), status: 432) }
-        #expect(throws: WebSearch.Failure.failed) { try WebSearch.found(from: Data(), status: 429) }
+        for status in [403, 429, 500] {
+            #expect(throws: WebSearch.Failure.failed) { try WebSearch.found(from: Data(), status: status) }
+        }
     }
 
     @Test func usageIsRead() throws {
@@ -359,8 +361,10 @@ struct SecretaryRulesTests {
         #expect(web("Por favor, búscame Goya") == .topic("Goya"))
         #expect(web("¿Quién fue Marie Curie?") == .topic("Marie Curie"))
         #expect(web("¿Por qué el cielo es azul?") == .open)
-        #expect(web("noticias de hoy") == .open)
+        for news in ["noticias de hoy", "Dime las últimas noticias de Apple", "¿Qué noticias hay?"] { #expect(web(news) == .open) }
+        for task in ["recuérdame ver las noticias a las 9", "ver las noticias mañana", "apunta leer las noticias"] { #expect(web(task) == nil) }
         #expect(web("¿A qué hora cierra el Mercadona?") == .open)
+        #expect(web("Busca el precio de la gasolina") == .open)
         // De la agenda o dudoso: no sale del iPhone.
         #expect(web("¿A qué hora quedé con Ana?") == nil)
         #expect(web("¿Hay clase mañana?") == nil)

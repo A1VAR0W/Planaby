@@ -76,6 +76,11 @@ enum WebQuestion: Equatable, Sendable {
     ]
     /// Se habla con el secretario, no se pregunta nada de fuera.
     private static let chat: Set<String> = ["te", "tu", "eres", "estas", "llamas", "puedes", "sabes", "haces", "tal"]
+    /// «Últimas noticias», pero no «recuérdame ver las noticias».
+    private static let newsStarts: Set<String> = ["noticias", "ultimas", "las", "que", "hay", "dime", "dame", "cuentame"]
+    private static let changing: Set<String> = [
+        "precio", "precios", "horario", "horarios", "resultado", "resultados", "noticias", "entradas", "hoy", "ayer", "manana",
+    ]
     private static let outside: Set<String> = ["abre", "abren", "cierra", "cierran", "juega", "juegan", "echan", "ponen"]
     static let asking: Set<String> = [
         "que", "quien", "quienes", "cual", "cuales", "cuando", "cuanto", "cuanta", "cuantos", "cuantas", "donde", "como", "por", "en",
@@ -135,10 +140,11 @@ enum WebQuestion: Equatable, Sendable {
         for start in topics where joined.hasPrefix(" " + start + " ") {
             let name = trimmed(raw.dropFirst(start.split(separator: " ").count))
             guard !name.isEmpty else { return nil }
-            return name.split(separator: " ").count <= 5 ? .topic(name) : .open
+            // Lo que cambia cada día no lo sabe una enciclopedia.
+            return name.split(separator: " ").count <= 5 && changing.isDisjoint(with: words) ? .topic(name) : .open
         }
         // «¿A qué hora cierra…?», pero no «¿a qué hora quedé…?», que es de su agenda.
-        if words.contains(where: { $0 == "noticia" || $0 == "noticias" }) { return .open }
+        if newsStarts.contains(words[0]), words.contains("noticias") { return .open }
         if joined.hasPrefix(" a que hora "), !outside.isDisjoint(with: words) { return .open }
         return words.count >= 3 && asking.contains(words[0]) && chat.isDisjoint(with: words) ? .open : nil
     }
