@@ -344,7 +344,7 @@ private struct ShellChrome: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     /// Al volver de la sesión en horizontal las pestañas son nuevas y no hacen caso de esconderse
-    /// desde el principio: se esconden una vez puestas.
+    /// hasta que acaba el giro: entonces se esconden.
     @State private var isPlaced = false
 
     func body(content: Content) -> some View {
@@ -370,7 +370,10 @@ private struct ShellChrome: ViewModifier {
                     }
                 }
             }
-            .task { isPlaced = true }
+            .task {
+                try? await Task.sleep(for: .milliseconds(500))
+                isPlaced = true
+            }
     }
 }
 
