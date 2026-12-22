@@ -148,6 +148,7 @@ enum WebLookup {
         func field(_ row: JSONValue, _ key: String) -> String { row[key]?["value"]?.text ?? "" }
         guard let first = rows.first else { return nil }
         let name = field(first, "itemLabel")
+        let title = name.prefix(1).uppercased() + name.dropFirst()
         let own = rows.filter { field($0, "num") == field(first, "num") }
         func values(_ property: String, _ key: String = "v") -> [String] {
             own.filter { field($0, "p") == property }.map { field($0, key) }
@@ -163,24 +164,24 @@ enum WebLookup {
             own.first { field($0, "p") == property }.flatMap { day(field($0, "v"), precision: Int(field($0, "prec")) ?? 9) }
         }
         switch fact {
-        case .height: return amount.map { "\(name): \(number($0)) metros de \(property == "P2044" ? "altitud" : "altura")." }
-        case .length: return amount.map { "\(name): \($0 >= 1_000 ? number($0 / 1_000) + " kilómetros" : number($0) + " metros") de longitud." }
-        case .area: return amount.map { "\(name): \(number($0 / 1_000_000)) km² de superficie." }
-        case .population: return amount.map { "\(name): \(number($0)) habitantes." }
+        case .height: return amount.map { "\(title): \(number($0)) metros de \(property == "P2044" ? "altitud" : "altura")." }
+        case .length: return amount.map { "\(title): \($0 >= 1_000 ? number($0 / 1_000) + " kilómetros" : number($0) + " metros") de longitud." }
+        case .area: return amount.map { "\(title): \(number($0 / 1_000_000)) km² de superficie." }
+        case .population: return amount.map { "\(title): \(number($0)) habitantes." }
         case .capital: return "La capital de \(name) es \(things)."
         case .government: return "Jefatura del Gobierno de \(name): \(things)."
         case .leader: return "Jefatura del Estado de \(name): \(things)."
-        case .birthplace: return "\(name) nació en \(things)."
-        case .author: return "\(name) es obra de \(things)."
+        case .birthplace: return "\(title) nació en \(things)."
+        case .author: return "\(title) es obra de \(things)."
         case .currency: return "Moneda de \(name): \(things)."
         case .language: return "Idioma oficial de \(name): \(things)."
-        case .died: return date("P570").map { "\(name) murió \($0)" + ($0.hasSuffix(".") ? "" : ".") }
+        case .died: return date("P570").map { "\(title) murió \($0)" + ($0.hasSuffix(".") ? "" : ".") }
         case .born:
             guard let born = date("P569") else { return nil }
-            if let died = date("P570") { return "\(name) nació \(born) y murió \(died)" + (died.hasSuffix(".") ? "" : ".") }
+            if let died = date("P570") { return "\(title) nació \(born) y murió \(died)" + (died.hasSuffix(".") ? "" : ".") }
             let years = ProposalFormat.day(String(values("P569")[0].prefix(10)), calendar: calendar)
                 .flatMap { calendar.dateComponents([.year], from: $0, to: now).year } ?? 0
-            return "\(name) nació \(born)" + (born.hasPrefix("el") && (0...115).contains(years) ? ": tiene \(years) años." : ".")
+            return "\(title) nació \(born)" + (born.hasPrefix("el") && (0...115).contains(years) ? ": tiene \(years) años." : ".")
         }
     }
 

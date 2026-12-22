@@ -145,6 +145,8 @@ struct SecretaryActionTests {
         #expect(create.text(done: true, now: now, calendar: calendar) == "Añadido «Dentista», mañana, de 17:00 a 18:00")
         #expect(SecretaryAction.createTask(title: "Informe", deadline: at(22, 20)).text(done: true, now: now, calendar: calendar)
             == "Apuntada la tarea «Informe», para hoy")
+        let move = SecretaryAction.moveEvent(item(isEditable: true), start: at(28, 12), end: at(28, 13))
+        #expect(move.text(done: true, now: now, calendar: calendar) == "Movido «Inglés» al lunes 28 de diciembre, de 12:00 a 13:00")
     }
 
     @Test func deletingAsksAndOutlookIsRefused() {
@@ -353,7 +355,7 @@ struct SecretaryRulesTests {
             "vLabel":{"value":"\#(label)"},"prec":{"value":"\#(precision)"}}
             """#
         }
-        #expect(try answer(.height, row(0, "torre Eiffel", "P2048", "330") + "," + row(3, "otra", "P2048", "9")) == "torre Eiffel: 330 metros de altura.")
+        #expect(try answer(.height, row(0, "torre Eiffel", "P2048", "330") + "," + row(3, "otra", "P2048", "9")) == "Torre Eiffel: 330 metros de altura.")
         #expect(try answer(.leader, row(0, "Francia", "P35", "x", "Emmanuel Macron")) == "Jefatura del Estado de Francia: Emmanuel Macron.")
         #expect(try answer(.length, row(0, "Nilo", "P2043", "6650000")) == "Nilo: 6650 kilómetros de longitud.")
         #expect(try answer(.died, row(0, "Julio César", "P570", "-0043-03-15T00:00:00Z", "", 9)) == "Julio César murió en 43 a. C.")

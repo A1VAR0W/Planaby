@@ -32,7 +32,7 @@ enum SecretaryAction: Equatable, Sendable {
         }
         return switch self {
         case .createEvent(let title, let start, let end, _): "\(done ? "Añadido" : "Añadir") «\(title)», \(when(start, end))"
-        case .moveEvent(let item, let start, let end): "\(done ? "Movido" : "Mover") «\(item.title)» a \(when(start, end))"
+        case .moveEvent(let item, let start, let end): "\(done ? "Movido" : "Mover") «\(item.title)» a \(when(start, end))".replacingOccurrences(of: "» a el ", with: "» al ")
         case .deleteEvent(let item): "\(done ? "Borrado" : "Borrar") «\(item.title)», \(when(item.start, item.end))"
         case .createTask(let title, let deadline):
             "\(done ? "Apuntada" : "Apuntar") la tarea «\(title)», para \(SecretaryReply.day(deadline, now: now, calendar: calendar))"

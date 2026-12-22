@@ -104,6 +104,10 @@ final class SecretaryChat {
         guard !SecretaryAction.claimsChange(answer) else {
             return say("No he cambiado nada. Dime qué, qué día y a qué hora, y lo hago.")
         }
+        // Lo que no es de la agenda lo rechaza con sus palabras, y a veces no se entienden.
+        if ProposalText.words(answer).contains("busca") {
+            return say("Eso no está en tu agenda. Si quieres que lo mire en internet, empieza por «busca».")
+        }
         return say(answer)
     }
 
