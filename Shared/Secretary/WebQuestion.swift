@@ -103,6 +103,8 @@ enum WebQuestion: Equatable, Sendable {
     }
 
     static func detect(_ text: String, now: Date = .now, calendar: Calendar = .current) -> WebQuestion? {
+        // «¿Qué hay este mes?» es de la agenda, aunque no se sepa contestar con reglas.
+        guard SecretaryQuestion.detect(text, now: now, calendar: calendar) == nil else { return nil }
         // Con sus tildes y mayúsculas, para buscar, y sin ellas, para entender.
         var raw = text.split(whereSeparator: { $0.isWhitespace || "¿?¡!.,;:«»\"()".contains($0) }).map(String.init)
         // «Por favor, busca…» se quita; «por qué…» no.

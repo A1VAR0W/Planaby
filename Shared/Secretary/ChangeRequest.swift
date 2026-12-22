@@ -80,8 +80,8 @@ struct ChangeRequest: Equatable, Sendable {
             // «El del jueves al viernes»: el primero es donde está.
             request.currentDay = days.first { $0.isCurrent }?.day ?? (days.count > 1 ? days[0].day : nil)
             request.day = days.last { !$0.isCurrent }?.day
-            // «De las 21 a las 20»: la nueva es la segunda.
-            request.start = range?.end ?? time
+            // «De las 21 a las 20»: la nueva es la segunda. «Al jueves de 10 a 12»: empieza a las 10.
+            request.start = (request.day == nil ? range?.end : range?.start) ?? time
             if request.start == nil, let length = AnswerParsing.duration(text) {
                 request.shift = verb.hasPrefix("adelant") ? -length : length
             }

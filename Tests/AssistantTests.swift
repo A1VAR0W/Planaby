@@ -287,7 +287,8 @@ struct SecretaryRulesTests {
         #expect(web("¿Por qué el cielo es azul?") == .open)
         #expect(web("¿Cuántos huesos tiene el cuerpo humano?") == .open)
         #expect(WebQuestion.searchTerms("¿Cuántos huesos tiene el cuerpo humano?") == "huesos cuerpo humano")
-        for text in ["Busca mi reunión con Ana", "¿Quién eres?", "¿Cómo estás?", "gracias", "¿Qué puedes hacer?"] {
+        for text in ["Busca mi reunión con Ana", "¿Quién eres?", "¿Cómo estás?", "gracias", "¿Qué puedes hacer?",
+                     "¿Qué hay este mes?", "¿Qué hay el lunes y el martes?", "¿Qué hay mañana a primera hora?"] {
             #expect(web(text) == nil, "\(text)")
         }
     }
@@ -301,6 +302,8 @@ struct SecretaryRulesTests {
         #expect(told?.kind == .createEvent && told?.title == "Dentista" && told?.day == day(24) && told?.start == 1050)
         let lunch = change("añade comida con Ana el viernes a las 14 durante dos horas")
         #expect(lunch?.title == "Comida con Ana" && lunch?.day == day(25) && lunch?.start == 840 && lunch?.minutes == 120)
+        // «2 amigos» no son las 2 a. m.
+        #expect(change("Añade cena con dos amigos el viernes")?.start == nil)
         let task = change("Apunta comprar pan para mañana")
         #expect(task?.kind == .createTask && task?.title == "Comprar pan" && task?.day == day(23))
         #expect(change("crea yoga todos los lunes a las 9")?.repeats == true)
@@ -320,6 +323,8 @@ struct SecretaryRulesTests {
     @Test func movingAndDeleting() {
         let move = change("Mueve la reunión del jueves al viernes a las 12")
         #expect(move?.kind == .move && move?.title == "Reunión" && move?.currentDay == day(24) && move?.day == day(25) && move?.start == 720)
+        #expect(change("Mueve la reunión al jueves de 10 a 12")?.start == 600)
+        #expect(change("Mueve la cena de las 21 a las 22")?.start == 1320)
         let later = change("Mueve el dentista de mañana a las 18")
         #expect(later?.title == "Dentista" && later?.currentDay == day(23) && later?.day == nil && later?.start == 1080)
         #expect(change("retrasa el dentista una hora")?.shift == 60)

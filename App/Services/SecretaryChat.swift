@@ -85,7 +85,9 @@ final class SecretaryChat {
         let missing = pending
         pending = nil
         let change = ChangeRequest.parse(text, spaces: CalendarSpaces.shared.writableSpaces.map(\.name))
-        let lookup = change == nil ? WebQuestion.detect(text, after: lastLookup) : nil
+        var lookup = change == nil ? WebQuestion.detect(text, after: lastLookup) : nil
+        // «¿Cuándo empieza el examen?», si hay un examen en la agenda, no se busca fuera.
+        if lookup == .open, isAboutAgenda(text) { lookup = nil }
         lastLookup = lookup
         if let request = change ?? (lookup == nil ? missing?.answered(with: text) : nil),
            let answer = handle(request, isSpoken: isSpoken) { return answer }
@@ -509,6 +511,13 @@ final class SecretaryChat {
         guard !words.isEmpty else { return [] }
         let same = items.filter { ProposalText.keywords(title($0)) == words }
         return same.isEmpty ? items.filter { ProposalText.score(query: words, title: title($0)) == words.count } : same
+    }
+
+    private func isAboutAgenda(_ text: String) -> Bool {
+        let words = ProposalText.keywords(WebQuestion.searchTerms(text))
+        let titles = SecretaryService.items(in: DateInterval(start: .now, duration: 60 * 24 * 3600), context: context).map(\.title)
+            + SecretaryService.openTasks(context: context).map(\.title)
+        return titles.contains { ProposalText.score(query: words, title: $0) > 0 }
     }
 
     private func hasTwin(_ title: String, _ start: Date, _ end: Date) -> Bool {

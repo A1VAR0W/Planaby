@@ -510,7 +510,7 @@ enum AnswerParsing {
             hour = Int(match[1] ?? "")
             if match[2] == "media" { minute = 30 } else if match[2] == "cuarto" { minute = 15 }
             if match[3] != nil, let current = hour { hour = current - 1; minute = 45 }
-        } else if let match = groups(#"(?<!\d)(\d{1,2})\s*(?:de la (?:manana|tarde|noche|madrugada)|am|pm)"#, in: value) {
+        } else if let match = groups(#"(?<!\d)(\d{1,2})\s*(?:de la (?:manana|tarde|noche|madrugada)|am|pm)\b"#, in: value) {
             hour = Int(match[1] ?? "")
         } else if let match = groups(#"^\s*(\d{1,2})\s*$"#, in: value) {
             hour = Int(match[1] ?? "")
