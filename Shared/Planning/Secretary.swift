@@ -14,7 +14,7 @@ enum SecretaryQuestion: Equatable {
     case unsupported
 
     private static let courtesy: Set<String> = [
-        "hola", "oye", "planaby", "secretaria", "por", "favor", "dime", "cuentame", "me", "puedes", "podrias", "decir",
+        "hola", "oye", "planaby", "secretaria", "secretario", "por", "favor", "dime", "cuentame", "me", "puedes", "podrias", "decir",
         "decirme", "dices", "quiero", "saber", "sabes", "y", "gracias",
     ]
     private static let briefings: Set<String> = [
@@ -70,9 +70,9 @@ enum SecretaryQuestion: Equatable {
 
     static func detect(_ text: String, now: Date = .now, calendar: Calendar = .current) -> SecretaryQuestion? {
         var words = ProposalText.words(text)
-        if briefings.contains(words.filter { !["planaby", "secretaria"].contains($0) }.joined(separator: " ")) { return .briefing }
+        if briefings.contains(words.filter { !["planaby", "secretaria", "secretario"].contains($0) }.joined(separator: " ")) { return .briefing }
         words = Array(words.drop(while: courtesy.contains))
-        while let last = words.last, ["favor", "por", "gracias", "planaby", "secretaria"].contains(last) { words.removeLast() }
+        while let last = words.last, ["favor", "por", "gracias", "planaby", "secretaria", "secretario"].contains(last) { words.removeLast() }
 
         // «Esta mañana» es hoy; «la agenda de mañana», el día siguiente, y «más tarde» no es «por
         // la tarde».
@@ -156,7 +156,7 @@ enum SecretaryQuestion: Equatable {
 
     /// «Gracias», «eso es todo»: se acaba la conversación hablada.
     static func isFarewell(_ text: String) -> Bool {
-        let said = ProposalText.words(text).filter { !["planaby", "secretaria"].contains($0) }.joined(separator: " ")
+        let said = ProposalText.words(text).filter { !["planaby", "secretaria", "secretario"].contains($0) }.joined(separator: " ")
         return [
             "gracias", "muchas gracias", "no gracias", "nada mas", "nada mas gracias", "eso es todo", "eso es todo gracias",
             "adios", "hasta luego",
@@ -182,10 +182,8 @@ enum SecretaryReply {
 
     static let unsupported = "Eso aún no sé contestarlo. Pregúntame por un día o una semana, por lo próximo, por tus tareas o por los mensajes importantes."
 
-    /// Al no encontrar nada en un plan sin calendarios externos. También se lee en voz alta.
-    static func onlyPlanaby(_ mode: PlanMode) -> String {
-        "Solo he mirado en Planaby: el plan \(mode.title) no usa calendarios externos. En Calendario, con el botón de Espacios, eliges qué ve cada uno."
-    }
+    /// Al no encontrar nada sin permiso para el Calendario del iPhone. También se lee en voz alta.
+    static let onlyPlanaby = "Solo he mirado en Planaby: no tengo permiso para ver el Calendario del iPhone."
 
     /// «hoy», «mañana» o «el jueves 3 de diciembre».
     static func day(_ date: Date, now: Date, calendar: Calendar = .current) -> String {

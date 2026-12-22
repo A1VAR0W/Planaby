@@ -64,7 +64,7 @@ struct PlanModeFocusFilter: SetFocusFilterIntent {
     }
 }
 
-/// "Planifica con Planaby": abre el chat del plan con lo que se dicte a Siri.
+/// "Planifica con Planaby": le pide al secretario lo que se dicte a Siri.
 struct AddToPlanIntent: AppIntent {
     static let title: LocalizedStringResource = "Planificar con Planaby"
     static let openAppWhenRun = true
@@ -79,7 +79,7 @@ struct AddToPlanIntent: AppIntent {
     }
 }
 
-/// Peticiones que llegan desde Siri o Atajos para que el chat las recoja al abrirse.
+/// Peticiones que llegan desde Siri o Atajos para que el secretario las recoja al abrirse.
 @Observable
 @MainActor
 final class PlanInbox {

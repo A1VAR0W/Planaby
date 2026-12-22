@@ -1,15 +1,11 @@
 import Foundation
 import SwiftData
 
-/// Busca lo que necesita cada pregunta. Enseña lo mismo que la pestaña Plan: los planes visibles
-/// y los calendarios externos del plan actual.
+/// Busca lo que necesita cada pregunta, en todos los espacios (lo mismo que se ve en General).
 @MainActor
 enum SecretaryService {
-    /// Si el plan actual no lee calendarios externos, lo que se añade cuando no hay nada.
-    static var emptyNote: String {
-        let mode = ModeController.shared.mode
-        return ExternalCalendars.shared.reads(mode) ? "" : SecretaryReply.onlyPlanaby(mode)
-    }
+    /// Lo que se añade cuando no hay nada y no se ha podido mirar el Calendario del iPhone.
+    static var emptyNote: String { ExternalCalendars.shared.isAuthorized ? "" : SecretaryReply.onlyPlanaby }
 
     static func answer(
         _ question: SecretaryQuestion, context: ModelContext, emptyNote: String, now: Date = .now
@@ -43,7 +39,16 @@ enum SecretaryService {
     }
 
     private static func agenda(in interval: DateInterval, context: ModelContext) -> [AgendaItem] {
-        agenda(of: (try? context.fetch(FetchDescriptor<CalendarEvent>())) ?? [], in: interval)
+        items(in: interval, context: context).map {
+            AgendaItem(title: $0.title, start: $0.start, end: $0.end, modeRaw: PlanMode.personal.rawValue,
+                       kindRaw: EventKind.event.rawValue, isAllDay: $0.isAllDay)
+        }
+    }
+
+    static func items(in interval: DateInterval, context: ModelContext) -> [CalendarItem] {
+        CalendarSpaces.shared.items(
+            in: interval, legacy: (try? context.fetch(FetchDescriptor<CalendarEvent>())) ?? [], filter: .general
+        )
     }
 
     static func agenda(of events: [CalendarEvent], in interval: DateInterval) -> [AgendaItem] {
@@ -66,10 +71,12 @@ enum SecretaryService {
     }
 
     private static func tasks(context: ModelContext) -> [SecretaryReply.Task] {
-        let visible = ModeController.shared.mode.visibleModes
-        return ((try? context.fetch(FetchDescriptor<PlanTask>(predicate: #Predicate { !$0.isDone }))) ?? [])
-            .filter { visible.contains($0.mode) }
-            .map { SecretaryReply.Task(title: $0.title, deadline: $0.deadline) }
+        openTasks(context: context).map { SecretaryReply.Task(title: $0.title, deadline: $0.deadline) }
+    }
+
+    static func openTasks(context: ModelContext) -> [PlanTask] {
+        ((try? context.fetch(FetchDescriptor<PlanTask>(predicate: #Predicate { !$0.isDone }))) ?? [])
+            .filter { $0.deletedAt == nil }
     }
 
     /// La 2.0 ya no recoge mensajes ni correo: se dice claro en vez de contestar con la agenda.

@@ -10,8 +10,6 @@ struct TodayView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var spaces = CalendarSpaces.shared
-    @State private var chat: Bool?
-    @Environment(PlanInbox.self) private var inbox
     private let external = ExternalCalendars.shared
 
     var body: some View {
@@ -45,24 +43,11 @@ struct TodayView: View {
         }
         .background(Color.black)
         .toolbarVisibility(.hidden, for: .navigationBar)
-        .safeAreaInset(edge: .bottom) { askBar }
-        .sheet(item: Binding(get: { chat.map(ChatOpening.init) }, set: { chat = $0?.talking })) { opening in
-            NavigationStack { PlanChatView(startsTalking: opening.talking) }
-        }
-        // Lo dictado a Siri («Planifica con Planaby»): el chat lo recoge al abrirse.
-        .onChange(of: inbox.pending != nil, initial: true) { _, waiting in
-            if waiting, chat == nil { chat = false }
-        }
         .onChange(of: external.isAuthorized) { spaces.prepare() }
         .onAppear {
             spaces.prepare()
             external.refreshStatus()
         }
-    }
-
-    private struct ChatOpening: Identifiable {
-        let talking: Bool
-        var id: Bool { talking }
     }
 
     private func greeting(_ now: Date) -> some View {
@@ -142,32 +127,6 @@ struct TodayView: View {
             }
             .sensoryFeedback(.success, trigger: due.count)
         }
-    }
-
-    private var askBar: some View {
-        HStack(spacing: Space.s) {
-            Button { chat = false } label: {
-                Text("Escribe o habla")
-                    .foregroundStyle(Theme.secondaryText)
-                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                    .padding(.leading, Space.m)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            Button { chat = true } label: {
-                Image(systemName: "mic.fill")
-                    .font(.headline)
-                    .foregroundStyle(.black)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.orange, in: .circle)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Hablar con la secretaria")
-        }
-        .padding(Space.xs)
-        .glassEffect(.regular, in: .capsule)
-        .padding(.horizontal, Space.m)
-        .padding(.bottom, Space.s)
     }
 }
 

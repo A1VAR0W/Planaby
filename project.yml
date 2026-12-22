@@ -175,6 +175,7 @@ targets:
       - Shared/Planning/CalendarGrid.swift
       - Shared/Secretary/AssistantAPI.swift
       - Shared/Secretary/ActionPolicy.swift
+      - Shared/Secretary/SecretaryAction.swift
       - Shared/Design/MotionTiming.swift
       - Shared/Design/SunsetMotion.swift
       - Shared/Engine/RefreshPolicy.swift

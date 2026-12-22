@@ -120,3 +120,66 @@ struct ActionPolicyTests {
         }
     }
 }
+
+@Suite("Cambios que pide el modelo")
+struct SecretaryActionTests {
+    private let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Madrid")!
+        return calendar
+    }()
+    private var now: Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 14))! }
+    private func at(_ day: Int, _ hour: Int) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))!
+    }
+    private func item(isEditable: Bool) -> CalendarItem {
+        CalendarItem(
+            id: "1", title: "Inglés", start: at(23, 9), end: at(23, 10), isAllDay: false, colorHex: "", spaceName: "Trabajo",
+            calendarTitle: "Outlook", isRoutine: false, isEditable: isEditable, source: .legacy
+        )
+    }
+
+    @Test func planabyTellsWhatItDid() {
+        let create = SecretaryAction.createEvent(title: "Dentista", start: at(23, 17), end: at(23, 18), spaceID: nil)
+        #expect(create.text(done: false, now: now, calendar: calendar) == "Añadir «Dentista», mañana, de 17:00 a 18:00")
+        #expect(create.text(done: true, now: now, calendar: calendar) == "Añadido «Dentista», mañana, de 17:00 a 18:00")
+        #expect(SecretaryAction.createTask(title: "Informe", deadline: at(22, 20)).text(done: true, now: now, calendar: calendar)
+            == "Apuntada la tarea «Informe», para hoy")
+    }
+
+    @Test func deletingAsksAndOutlookIsRefused() {
+        let create = SecretaryAction.createTask(title: "Informe", deadline: at(23, 20))
+        #expect(SecretaryAction.decide([create], usedWeb: false, isSpoken: false) == .doIt)
+        guard case .ask = SecretaryAction.decide([.deleteEvent(item(isEditable: true))], usedWeb: false, isSpoken: false),
+              case .ask = SecretaryAction.decide([create, create], usedWeb: false, isSpoken: false),
+              // Lo dictado se confirma siempre con un toque.
+              case .ask = SecretaryAction.decide([create], usedWeb: false, isSpoken: true),
+              case .refuse = SecretaryAction.decide([.deleteEvent(item(isEditable: false))], usedWeb: false, isSpoken: false) else {
+            Issue.record("Borrar o varios cambios preguntan; Outlook no se toca")
+            return
+        }
+    }
+
+    /// Si el modelo dice que lo ha hecho sin pedirlo, no se enseña.
+    @Test func falseClaimsAreCaught() {
+        for text in ["He añadido el dentista mañana.", "Ya está guardado.", "Hecho.", "¡Listo! Lo tienes mañana.", "Añadido a tu agenda."] {
+            #expect(SecretaryAction.claimsChange(text), "\(text)")
+        }
+        for text in ["Mañana tienes 3 cosas.", "¿A qué hora lo añado?", "He mirado tu agenda y estás libre.", "¿Qué día quieres?"] {
+            #expect(!SecretaryAction.claimsChange(text), "\(text)")
+        }
+    }
+
+    @Test func hoursAreNeverInvented() {
+        func times(_ start: String?, _ end: String? = nil) -> [Date]? {
+            SecretaryAction.times(start: start, end: end, calendar: calendar).map { [$0.start, $0.end] }
+        }
+        #expect(times("2026-12-23 17:00") == [at(23, 17), at(23, 18)])
+        #expect(times("2026-12-23T17:00:00", "2026-12-23 19:00") == [at(23, 17), at(23, 19)])
+        #expect(times("2026-12-23 17:00", "2026-12-23 17:05") == [at(23, 17), at(23, 17).addingTimeInterval(900)])
+        #expect(times("2026-12-23") == nil)
+        #expect(times("mañana a las cinco") == nil)
+        #expect(times(nil) == nil)
+        #expect(times("2026-12-23 17:00", "2026-12-23 16:00") == nil)
+    }
+}

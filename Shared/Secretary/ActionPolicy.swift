@@ -1,7 +1,7 @@
 import Foundation
 
 /// Qué hace el secretario sin preguntar. Lo sencillo, al momento y con «Deshacer»; lo que cuesta
-/// arreglar o viene de fuera, con un toque; lo que no es suyo, nunca. Lo decide Planaby, no el modelo.
+/// arreglar, viene de fuera o se ha dictado, con un toque; lo que no es suyo, nunca. Lo decide Planaby, no el modelo.
 enum ActionPolicy {
     enum Decision: Equatable, Sendable {
         case doIt
@@ -19,6 +19,8 @@ enum ActionPolicy {
         var usedWeb = false
         /// Borra, o toca más de un día de una rutina.
         var isHardToUndo = false
+        /// Se ha dictado: se entiende mal con facilidad.
+        var isSpoken = false
     }
 
     static func decide(_ request: Request) -> Decision {
@@ -26,6 +28,7 @@ enum ActionPolicy {
         if request.usedWeb { return .ask("Sale de una búsqueda en internet. ¿Lo guardo?") }
         if request.isHardToUndo { return .ask("Esto no se deshace fácilmente. ¿Lo hago?") }
         if request.changes > 1 { return .ask("Son \(request.changes) cambios. ¿Los hago?") }
+        if request.isSpoken { return .ask("Te he entendido esto. ¿Lo hago?") }
         return .doIt
     }
 }

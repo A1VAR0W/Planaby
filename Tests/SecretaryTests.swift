@@ -39,6 +39,7 @@ struct SecretaryQuestionTests {
     @Test func andTomorrowFollowsThePreviousQuestion() {
         let today = agenda(at(2), at(3), "Hoy")
         #expect(SecretaryQuestion.detect("Y mañana?", after: today, now: now, calendar: calendar) == agenda(at(3), at(4), "Mañana"))
+        #expect(detect("Oye secretario, ¿qué tengo mañana?") == agenda(at(3), at(4), "Mañana"))
         #expect(SecretaryQuestion.detect("y el viernes", after: today, now: now, calendar: calendar) == agenda(at(4), at(5), "El viernes 4 de diciembre"))
         #expect(SecretaryQuestion.detect("¿Y mañana?", after: .tasks(nil, label: ""), now: now, calendar: calendar)
             == .tasks(DateInterval(start: at(3), end: at(4)), label: "Mañana"))
@@ -155,7 +156,7 @@ struct SecretaryReplyTests {
 
     /// Sin calendarios externos en el plan, «no tienes nada» tiene que decir dónde ha mirado.
     @Test func onlyEmptyAnswersSayThatNoCalendarWasRead() {
-        let note = SecretaryReply.onlyPlanaby(.personal)
+        let note = SecretaryReply.onlyPlanaby
         func week(_ items: [AgendaItem]) -> String {
             SecretaryReply.agenda(
                 items, in: DateInterval(start: at(0), end: at(7)), label: "Esta semana", emptyNote: note, now: now, calendar: calendar

@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// Pestañas: Hoy, Calendario, Tareas (`plan`) y Enfoque. Progreso y Ajustes se abren encima,
-/// desde el avatar de Hoy o desde Enfoque.
+/// desde el avatar de Hoy o desde Enfoque. `secretary` es el botón del centro: no es una pantalla,
+/// abre el panel flotante sobre la que haya.
 enum AppTab: String, Hashable, Identifiable {
-    case today, calendar, plan, focus, stats, settings
+    case today, calendar, secretary, plan, focus, stats, settings
 
     var id: Self { self }
     var isSheet: Bool { self == .stats || self == .settings }
@@ -77,7 +78,8 @@ struct RootView: View {
     @Environment(PlanInbox.self) private var inbox
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.scenePhase) private var scenePhase
-    @State private var tab: AppTab = ScreenshotMode.tab.flatMap { $0.isSheet ? nil : $0 } ?? .today
+    @State private var tab: AppTab = ScreenshotMode.tab.flatMap { $0.isSheet || $0 == .secretary ? nil : $0 } ?? .today
+    @State private var secretary = SecretaryChat.shared
     /// Progreso o Ajustes, abiertos encima de la pestaña.
     @State private var section: AppTab?
     @State private var showsInterview = ScreenshotMode.tab == nil && PersonalProfile.shared.shouldOfferInterview
@@ -106,18 +108,27 @@ struct RootView: View {
                     if verticalSizeClass == .compact { ShellRail(tab: $tab) }
                     TabView(selection: $tab) {
                         Tab("Hoy", systemImage: "sun.max.fill", value: AppTab.today) {
-                            NavigationStack { TodayView() }.modifier(ShellChrome())
+                            NavigationStack { TodayView() }.modifier(ShellChrome(isCurrent: tab == .today))
                         }
                         Tab("Calendario", systemImage: "calendar", value: AppTab.calendar) {
-                            NavigationStack { CalendarScreen() }.modifier(ShellChrome())
+                            NavigationStack { CalendarScreen() }.modifier(ShellChrome(isCurrent: tab == .calendar))
+                        }
+                        Tab(value: AppTab.secretary) {
+                            Color.black.ignoresSafeArea()
+                        } label: {
+                            if secretary.isOpen {
+                                Label("Cerrar", systemImage: "xmark.circle.fill")
+                            } else {
+                                Label { Text(SecretaryChat.name) } icon: { Image(uiImage: SecretaryIcon.orb) }
+                            }
                         }
                         Tab("Tareas", systemImage: "checklist", value: AppTab.plan) {
-                            NavigationStack { TasksScreen() }.modifier(ShellChrome())
+                            NavigationStack { TasksScreen() }.modifier(ShellChrome(isCurrent: tab == .plan))
                         }
                         Tab("Enfoque", systemImage: "timer", value: AppTab.focus) {
                             // Concentrándose, sin pestañas (en pausa vuelven).
                             NavigationStack { FocusView() }
-                                .modifier(ShellChrome(hidesTabBar: timer.state.map { !$0.isPaused } ?? false))
+                                .modifier(ShellChrome(isCurrent: tab == .focus, hidesTabBar: timer.state.map { !$0.isPaused } ?? false))
                         }
                     }
                     .tabBarMinimizeBehavior(.onScrollDown)
@@ -242,18 +253,45 @@ struct RootView: View {
                 capture.sessionEnded(start: old)
             }
         }
-        // Lo dictado a Siri ("Planifica con Planaby") se abre en el chat, desde Hoy.
+        // El botón del centro no es una pantalla: se vuelve a la que había y se abre o cierra el panel.
+        // Ir a otra pestaña lo cierra.
+        .onChange(of: tab) { old, new in
+            if new == .secretary {
+                tab = old
+                toggleSecretary()
+            } else if old != .secretary {
+                secretary.isOpen = false
+            }
+        }
+        // Lo dictado a Siri («Planifica con Planaby») se lo pide al secretario.
         .onChange(of: inbox.pending, initial: true) { _, pending in
-            if pending != nil { tab = .today }
+            guard let pending else { return }
+            inbox.pending = nil
+            Task {
+                // El modo escritorio no enseña el panel. Al cambiar de pestaña se cierra: se abre después.
+                if isDesk {
+                    tab = .today
+                    try? await Task.sleep(for: .milliseconds(400))
+                }
+                secretary.isOpen = true
+                await secretary.send(pending, isSpoken: true)
+            }
+        }
+        // En el modo escritorio no hay panel: tampoco se queda escuchando.
+        .onChange(of: isDesk) { _, desk in
+            if desk { secretary.isOpen = false }
         }
         // El control del Centro de Control deja la petición en el App Group si no estaba la app.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { capture.consumePendingRequest() }
+            // Ni el micrófono ni la voz siguen al salir de Planaby.
+            if phase == .background { secretary.talk.stop() }
         }
         .task {
             ScreenshotMode.applyOrientation()
             // Una hoja pedida antes de que haya ventana no se abre: va con la misma espera que el menú.
             if let screen = ScreenshotMode.tab, screen.isSheet { show(screen) }
+            if ScreenshotMode.tab == .secretary { secretary.isOpen = true }
             PlanabyStore.backfillIdentifiers()
             capture.consumePendingRequest()
         }
@@ -268,6 +306,10 @@ struct RootView: View {
                 timer.reconcile()
             }
         }
+    }
+
+    private func toggleSecretary() {
+        withAnimation(Motion.adaptive(Motion.panel, reduceMotion: reduceMotion)) { secretary.isOpen.toggle() }
     }
 
     private enum SheetKind { case captures, composer }
@@ -293,9 +335,13 @@ struct RootView: View {
     }
 }
 
-/// En horizontal, la barra de pestañas se esconde: manda `ShellRail`.
+/// En horizontal, la barra de pestañas se esconde: manda `ShellRail`. El secretario flota dentro de
+/// cada pestaña, y no por encima de todas: así la barra queda a la vista para cerrarlo.
 private struct ShellChrome: ViewModifier {
+    let isCurrent: Bool
     var hidesTabBar = false
+    @State private var secretary = SecretaryChat.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     /// Al volver de la sesión en horizontal las pestañas son nuevas y no hacen caso de esconderse
     /// desde el principio: se esconden una vez puestas.
@@ -305,6 +351,25 @@ private struct ShellChrome: ViewModifier {
         // Esta es la que manda: un `.toolbarVisibility` de la tabBar dentro de la pestaña no la oculta.
         content
             .toolbarVisibility(verticalSizeClass == .compact || (hidesTabBar && isPlaced) ? .hidden : .automatic, for: .tabBar)
+            .overlay(alignment: verticalSizeClass == .compact ? .bottomLeading : .bottom) {
+                // Cada uno con su condición: dentro de un `if` común, el panel no crecería desde el botón.
+                ZStack(alignment: verticalSizeClass == .compact ? .bottomLeading : .bottom) {
+                    if isCurrent, secretary.isOpen {
+                        Color.black.opacity(0.55)
+                            .ignoresSafeArea()
+                            .onTapGesture {
+                                withAnimation(Motion.adaptive(Motion.exit, reduceMotion: reduceMotion)) { secretary.isOpen = false }
+                            }
+                            .accessibilityHidden(true)
+                            .transition(.opacity)
+                    }
+                    if isCurrent, secretary.isOpen {
+                        SecretaryPanel()
+                            .transition(reduceMotion ? .opacity
+                                : .scale(scale: 0.2, anchor: verticalSizeClass == .compact ? .leading : .bottom).combined(with: .opacity))
+                    }
+                }
+            }
             .task { isPlaced = true }
     }
 }
@@ -312,11 +377,13 @@ private struct ShellChrome: ViewModifier {
 /// Las pestañas en una barra lateral, más cómoda con el iPhone tumbado.
 private struct ShellRail: View {
     @Binding var tab: AppTab
+    @State private var secretary = SecretaryChat.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: Space.s) {
             ForEach(AppTab.tabs.indices, id: \.self) { index in
+                if index == AppTab.tabs.count / 2 { secretaryButton }
                 let entry = AppTab.tabs[index]
                 let isOn = tab == entry.tab
                 Button {
@@ -339,5 +406,23 @@ private struct ShellRail: View {
         .frame(maxHeight: .infinity)
         .padding(.horizontal, Space.xs)
         .background(Color.black)
+    }
+
+    private var secretaryButton: some View {
+        Button {
+            withAnimation(Motion.adaptive(Motion.panel, reduceMotion: reduceMotion)) { secretary.isOpen.toggle() }
+        } label: {
+            VStack(spacing: 3) {
+                if secretary.isOpen {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 24, weight: .semibold))
+                } else {
+                    Image(uiImage: SecretaryIcon.orb)
+                }
+                Text(secretary.isOpen ? "Cerrar" : SecretaryChat.name).font(.system(size: 10, weight: .medium))
+            }
+            .frame(width: 64, height: 52)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 }
