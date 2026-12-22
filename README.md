@@ -27,6 +27,24 @@ Todo se compila en los Mac de GitHub Actions; en el PC solo se edita.
   gh run watch
   gh run download -n Planaby-capturas -D capturas
   ```
+- **Probar por cable:** con el iPhone conectado, desbloqueado y con el modo de desarrollador activado, el PC instala la
+  build `dev` en LiveContainer, la abre, toca la pantalla y hace capturas. No necesita administrador ni otro App ID.
+
+  ```
+  python -m venv $HOME\.venvs\pmd3
+  & $HOME\.venvs\pmd3\Scripts\pip install pymobiledevice3
+  ```
+
+  Con ese `python` y ese `pymobiledevice3`:
+
+  | Qué | Orden |
+  |---|---|
+  | Una vez tras reiniciar el iPhone | `pymobiledevice3 mounter auto-mount` |
+  | Instalar la build `dev` | `python tools/iphone.py instalar` y elegir «com.alvaro.planaby.app» |
+  | Abrir la copia de prueba | `python tools/iphone.py abrir` |
+  | Captura | `pymobiledevice3 developer dvt screenshot captura.png` |
+  | Tocar (0–65535 en cada eje, en vertical) | `pymobiledevice3 developer core-device universal-hid-service tap X Y` |
+  | Registros en vivo | `pymobiledevice3 developer dvt oslog` |
 
 ## App IDs (cuenta gratuita, máximo 3)
 
