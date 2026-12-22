@@ -1,0 +1,31 @@
+import Foundation
+
+/// Qué hace el secretario sin preguntar. Lo sencillo, al momento y con «Deshacer»; lo que cuesta
+/// arreglar o viene de fuera, con un toque; lo que no es suyo, nunca. Lo decide Planaby, no el modelo.
+enum ActionPolicy {
+    enum Decision: Equatable, Sendable {
+        case doIt
+        /// Se enseña lo que va a hacer y se espera el toque.
+        case ask(String)
+        case refuse(String)
+    }
+
+    struct Request: Equatable, Sendable {
+        /// Cuántas cosas cambia a la vez, contando todo el turno.
+        var changes = 1
+        /// Todo pasa la puerta de escritura (nada de Outlook ni de enlaces ICS).
+        var isEditable = true
+        /// El modelo ha leído páginas en esta conversación: podrían llevar órdenes escondidas.
+        var usedWeb = false
+        /// Borra, o toca más de un día de una rutina.
+        var isHardToUndo = false
+    }
+
+    static func decide(_ request: Request) -> Decision {
+        if !request.isEditable { return .refuse("Ese calendario solo se lee: no puedo cambiarlo.") }
+        if request.usedWeb { return .ask("Sale de una búsqueda en internet. ¿Lo guardo?") }
+        if request.isHardToUndo { return .ask("Esto no se deshace fácilmente. ¿Lo hago?") }
+        if request.changes > 1 { return .ask("Son \(request.changes) cambios. ¿Los hago?") }
+        return .doIt
+    }
+}

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Conectar un servicio con tu clave</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+a{color:#FF7A1A}a:hover{color:#FF9A4D}
+button{font-family:inherit;cursor:pointer}
+.card{border-radius:18px;background:#141210}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 14px;box-sizing:border-box}
+.row+.row{border-top:1px solid rgba(255,255,255,.06)}
+.two{display:flex;flex-direction:column;gap:2px;min-width:0}
+.t{font-size:16px}
+.sub{font-size:13px;line-height:1.35;color:#A39C94}
+.end{margin-left:auto;flex-shrink:0}
+.lbl{margin:0 4px 8px;font-size:12px;font-weight:600;letter-spacing:.08em;color:#A39C94}
+.note{margin:8px 4px 0;font-size:13px;line-height:1.4;color:#A39C94}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#000;color:#F5F1EC;font-family:Inter,-apple-system,system-ui,sans-serif;position:relative;overflow:hidden">
+<header style="display:flex;align-items:center;justify-content:space-between;padding:58px 20px 0;font-size:17px">
+<span style="width:84px;color:#FF7A1A">Cancelar</span>
+<h1 style="margin:0;font-size:17px;font-weight:600">Gemini</h1>
+<span style="width:84px;text-align:right;font-weight:600;color:#FF7A1A">Guardar</span>
+</header>
+<div style="padding:22px 16px 0;display:flex;flex-direction:column;gap:22px">
+<section aria-label="Clave">
+<p class="lbl">TU CLAVE</p>
+<div class="card"><div class="row" ><span class="two"><span class="t">••••••••••••••••</span><span class="sub">Guardada en el Llavero de este iPhone</span></span><span class="end" style="font-size:15px;font-weight:600;color:#FF7A1A">Cambiar</span></div><div class="row" ><span class="two"><span class="t">Conseguir una clave</span><span class="sub">Google AI Studio, gratis</span></span><span class="end" style="font-size:15px;font-weight:600;color:#FF7A1A">Abrir ↗</span></div></div>
+</section>
+<section aria-label="Modelo">
+<p class="lbl">MODELO · LOS QUE PERMITE TU CLAVE</p>
+<div class="card">
+<div class="row" role="radio" aria-checked="true" tabindex="0"><span class="two"><span class="t">gemini-flash</span></span><svg class="end" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FF7A1A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>
+<div class="row" role="radio" aria-checked="false" tabindex="0"><span class="two"><span class="t">gemini-flash-lite</span></span></div>
+<div class="row" role="radio" aria-checked="false" tabindex="0"><span class="two"><span class="t">gemini-pro</span></span></div>
+</div>
+</section>
+<section aria-label="Internet">
+<div class="card"><div class="row" ><span class="two"><span class="t">Buscar en internet</span><span class="sub">Puede necesitar una clave de pago</span></span><span class="end" role="switch" aria-checked="false" aria-label="Buscar en internet" tabindex="0" style="width:51px;height:31px;border-radius:16px;background:#3A3531;position:relative"><span style="position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:14px;background:#fff"></span></span></div></div>
+</section>
+<section aria-label="Privacidad" class="card" style="padding:14px">
+<p style="margin:0;font-size:15px;font-weight:600">Qué sale del iPhone</p>
+<p class="note" style="margin:6px 0 0">Lo que preguntas y los eventos o tareas que haga falta mirar. Con la clave gratis, Google puede usarlo para mejorar sus productos. Con Apple o Qwen no sale nada.</p>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

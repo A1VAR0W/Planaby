@@ -173,6 +173,8 @@ targets:
       - Shared/Planning/CalendarItem.swift
       - Shared/Planning/RoutineRule.swift
       - Shared/Planning/CalendarGrid.swift
+      - Shared/Secretary/AssistantAPI.swift
+      - Shared/Secretary/ActionPolicy.swift
       - Shared/Design/MotionTiming.swift
       - Shared/Design/SunsetMotion.swift
       - Shared/Engine/RefreshPolicy.swift
