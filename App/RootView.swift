@@ -24,7 +24,7 @@ enum ScreenshotMode {
         .flatMap { arguments.indices.contains($0 + 1) ? AppTab(rawValue: arguments[$0 + 1]) : nil }
 
     /// `-scope day|week|month`: la vista del Calendario, para capturar también día y semana.
-    /// En Ajustes, `assistant|key`: «Tu asistente» y la pantalla de la clave.
+    /// En Ajustes, `assistant|key|search`: «Tu asistente» y las pantallas de las claves.
     static let scope: String? = arguments.firstIndex(of: "-scope")
         .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
 
@@ -146,6 +146,8 @@ struct RootView: View {
                         AssistantView()
                     } else if ScreenshotMode.scope == "key" {
                         AssistantConnectionView(connection: AssistantConnection())
+                    } else if ScreenshotMode.scope == "search" {
+                        SearchKeyView()
                     } else {
                         SettingsView()
                     }

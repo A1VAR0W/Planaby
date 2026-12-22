@@ -4,6 +4,7 @@ import SwiftUI
 /// Ajustes › Tu asistente: cómo se llama, con qué voz habla y quién contesta.
 struct AssistantView: View {
     @State private var editing: AssistantConnection?
+    @State private var isEditingSearch = false
     @State private var sample = SpeechOutput()
     @Environment(\.scenePhase) private var scenePhase
     @State private var voices = SpeechOutput.spanishVoices
@@ -64,6 +65,18 @@ struct AssistantView: View {
                 LabeledContent("Sin conexión contesta", value: "Apple")
             }
 
+            Section {
+                Button { isEditingSearch = true } label: {
+                    row("Tavily", settings.quota.map { "\($0.used.formatted()) de \($0.limit.formatted()) búsquedas este mes" }
+                        ?? "1.000 búsquedas gratis al mes, con tu clave",
+                        trailing: Text(settings.quota == nil ? "Conectar" : "Editar").foregroundStyle(Theme.orange))
+                }
+            } header: {
+                Text("Buscar en internet")
+            } footer: {
+                Text("Para noticias, precios, horarios y lo que no está en Wikipedia. Tu agenda, el tiempo y los datos exactos no gastan búsquedas.")
+            }
+
             Section("Qué puede hacer") {
                 row("Una cosa sencilla", "Al momento, con «Deshacer»", trailing: EmptyView())
                 row("Varios cambios, borrar o algo dicho por voz", "Te lo enseña y lo confirmas con un toque", trailing: EmptyView())
@@ -75,6 +88,8 @@ struct AssistantView: View {
         .sheet(item: $editing) { connection in
             NavigationStack { AssistantConnectionView(connection: connection) }
         }
+        .sheet(isPresented: $isEditingSearch) { NavigationStack { SearchKeyView() } }
+        .task { if settings.quota != nil { try? await settings.checkSearch() } }
         .onDisappear { sample.stop() }
         // Al volver de descargar una voz en Ajustes de iOS.
         .onChange(of: scenePhase) { if scenePhase == .active { voices = SpeechOutput.spanishVoices } }
@@ -103,6 +118,88 @@ struct AssistantView: View {
             trailing
         }
         .contentShape(.rect)
+    }
+}
+
+/// La clave de Tavily, para buscar en toda la web.
+struct SearchKeyView: View {
+    @State private var key = ""
+    @State private var problem: String?
+    @State private var isChecking = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var typedKey: String { key.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        let isConnected = AssistantSettings.shared.quota != nil
+        Form {
+            Section {
+                SecureField(isConnected ? "Pega otra clave para cambiarla" : "Pega aquí tu clave", text: $key)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .onSubmit { Task { await save() } }
+                if let url = URL(string: "https://app.tavily.com") {
+                    Link(destination: url) {
+                        LabeledContent {
+                            Image(systemName: "arrow.up.right").foregroundStyle(Theme.orange)
+                        } label: {
+                            Text("Conseguir una clave").foregroundStyle(Color.primary)
+                            Text("Gratis y sin tarjeta, para mayores de edad")
+                        }
+                    }
+                }
+            } header: {
+                Text("Tu clave")
+            } footer: {
+                if let problem {
+                    Text(problem).foregroundStyle(Theme.orange)
+                } else {
+                    Text(isConnected ? "Guardada en el Llavero de este iPhone." : "Se guarda en el Llavero de este iPhone.")
+                }
+            }
+
+            Section {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text("Qué sale del iPhone").font(.headline)
+                    Text("Solo la pregunta que haces, nunca tus eventos ni tus tareas. Tavily la guarda y puede usarla para mejorar: no escribas datos personales en lo que busques.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+
+            if isConnected {
+                Button("Quitar Tavily", role: .destructive) {
+                    AssistantSettings.shared.removeSearch()
+                    dismiss()
+                }
+            }
+        }
+        .navigationTitle("Tavily")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                if isChecking {
+                    ProgressView()
+                } else {
+                    Button("Guardar") { Task { await save() } }.disabled(typedKey.isEmpty)
+                }
+            }
+        }
+    }
+
+    private func save() async {
+        guard !typedKey.isEmpty, !isChecking else { return }
+        isChecking = true
+        defer { isChecking = false }
+        do {
+            try await AssistantSettings.shared.checkSearch(newKey: typedKey)
+            dismiss()
+        } catch {
+            problem = AssistantClient.isOffline(error) ? "No hay conexión a internet."
+                : error as? WebSearch.Failure == .badKey ? "Esa clave no vale. Cópiala otra vez entera." : error.localizedDescription
+        }
     }
 }
 
@@ -192,7 +289,7 @@ struct AssistantConnectionView: View {
                         Text("Necesita una clave de pago")
                     }
                 } footer: {
-                    Text("Sin esto, el tiempo, los datos y las búsquedas siguen saliendo de Open-Meteo, Wikidata y Wikipedia.")
+                    Text("Sin esto, el tiempo, los datos y las búsquedas siguen saliendo de Open-Meteo, Wikidata, Wikipedia y Tavily.")
                 }
             }
 

@@ -170,7 +170,7 @@ jobs:
       - name: Build, launch and capture
         continue-on-error: ${{ !inputs.pantallas }}
         env:
-          PANTALLAS: ${{ inputs.pantallas || 'today calendar secretary plan focus stats settings calendar:portrait:day calendar:portrait:week settings:portrait:assistant settings:portrait:key' }}
+          PANTALLAS: ${{ inputs.pantallas || 'today calendar secretary plan focus stats settings calendar:portrait:day calendar:portrait:week settings:portrait:assistant settings:portrait:key settings:portrait:search' }}
         run: |
           set -o pipefail
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
@@ -185,7 +185,7 @@ jobs:
           mkdir -p shots
           # Pestañas que entiende `-screenshot` (ScreenshotMode en RootView.swift). Sin orientación, las dos.
           for item in $PANTALLAS; do
-            [[ "$item" =~ ^(today|calendar|secretary|plan|focus|stats|settings)(:(portrait|landscape)(:(day|week|month|assistant|key))?)?$ ]] || { echo "::error::No conozco la pantalla «$item»"; exit 1; }
+            [[ "$item" =~ ^(today|calendar|secretary|plan|focus|stats|settings)(:(portrait|landscape)(:(day|week|month|assistant|key|search))?)?$ ]] || { echo "::error::No conozco la pantalla «$item»"; exit 1; }
             route=${BASH_REMATCH[1]} scope=${BASH_REMATCH[5]}
             for orientation in ${BASH_REMATCH[3]:-portrait landscape}; do
               xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true

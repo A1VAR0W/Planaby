@@ -76,6 +76,7 @@ enum WebQuestion: Equatable, Sendable {
     ]
     /// Se habla con el secretario, no se pregunta nada de fuera.
     private static let chat: Set<String> = ["te", "tu", "eres", "estas", "llamas", "puedes", "sabes", "haces", "tal"]
+    private static let outside: Set<String> = ["abre", "abren", "cierra", "cierran", "juega", "juegan", "echan", "ponen"]
     static let asking: Set<String> = [
         "que", "quien", "quienes", "cual", "cuales", "cuando", "cuanto", "cuanta", "cuantos", "cuantas", "donde", "como", "por", "en",
     ]
@@ -136,6 +137,9 @@ enum WebQuestion: Equatable, Sendable {
             guard !name.isEmpty else { return nil }
             return name.split(separator: " ").count <= 5 ? .topic(name) : .open
         }
+        // «¿A qué hora cierra…?», pero no «¿a qué hora quedé…?», que es de su agenda.
+        if words.contains(where: { $0 == "noticia" || $0 == "noticias" }) { return .open }
+        if joined.hasPrefix(" a que hora "), !outside.isDisjoint(with: words) { return .open }
         return words.count >= 3 && asking.contains(words[0]) && chat.isDisjoint(with: words) ? .open : nil
     }
 

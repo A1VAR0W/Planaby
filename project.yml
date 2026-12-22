@@ -178,6 +178,7 @@ targets:
       - Shared/Secretary/SecretaryAction.swift
       - Shared/Secretary/WebLookup.swift
       - Shared/Secretary/WebQuestion.swift
+      - Shared/Secretary/WebSearch.swift
       - Shared/Secretary/ChangeRequest.swift
       - Shared/Design/MotionTiming.swift
       - Shared/Design/SunsetMotion.swift

@@ -343,7 +343,7 @@ final class SecretaryChat {
     // MARK: - Un servicio con la clave de la persona
 
     /// Pregunta y, si pide algo de la agenda, se lo da o lo apunta en `proposed`, hasta que contesta.
-    private func consult(_ text: String, _ connection: AssistantConnection, canAct: Bool) async throws -> AssistantReply {
+    private func consult(_ text: String, _ connection: AssistantConnection, canAct: Bool, material: String? = nil) async throws -> AssistantReply {
         guard let key = KeychainStore.value(for: connection.id) else { throw AssistantError.noKey(connection.name) }
         let today = Calendar.current.startOfDay(for: .now)
         if sessionDay != today || talkingTo != connection {
@@ -356,10 +356,13 @@ final class SecretaryChat {
             ? instructions("Si te preguntan por algo que no es de la agenda, contesta con lo que sepas; si no lo sabes o depende del día de hoy, dilo. Ahora son las \(ProposalFormat.machine.string(from: .now).suffix(5)).")
             : """
                 Te llamas \(Self.name). Contestas en español, de tú, en una a tres frases y sin formato Markdown. Si no lo sabes, dilo. \
-                Hoy es \(ProposalFormat.machine.string(from: .now).prefix(10)).\(connection.searchesWeb ? "" : " No tienes internet: si la respuesta puede haber cambiado, avisa.")
+                Hoy es \(ProposalFormat.machine.string(from: .now).prefix(10)).\(connection.searchesWeb || material != nil ? "" : " No tienes internet: si la respuesta puede haber cambiado, avisa.")
+                Si te llegan <datos>, acaban de salir de internet: contesta con lo que dicen.
+                \(AIProvider.guardrail)
                 """
         let past = (canAct ? agendaTurns : generalTurns).flatMap(\.self)
-        var turns = [service.userTurn(canAct ? unseen + text : text)]
+        let asked = material.map { "\(AIProvider.wrap($0, limit: 6_000))\nPregunta: \(text)" } ?? text
+        var turns = [service.userTurn(canAct ? unseen + text : asked)]
         // Seis vueltas de sobra: mirar la agenda, pedir el cambio y contestar son tres.
         for _ in 0..<6 {
             let request = try service.chatRequest(
@@ -456,11 +459,13 @@ final class SecretaryChat {
                 topic = name
                 let direct = (try? await WebLookup.fetch(WebLookup.titleURL(name))).map(WebLookup.articles) ?? []
                 var article = WebLookup.best(direct, for: name)
-                if article == nil {
+                // Si no hay un artículo con ese nombre, mejor toda la web que uno parecido.
+                let canSearch = AssistantSettings.shared.canSearch
+                if article == nil, !canSearch {
                     article = WebLookup.best(WebLookup.articles(try await WebLookup.fetch(WebLookup.articlesURL(name))), for: name)
                 }
                 guard let article else {
-                    guard AssistantSettings.shared.active == nil else { return try await read(about: text) }
+                    guard AssistantSettings.shared.active == nil, !canSearch else { return try await read(about: text) }
                     return say("Wikipedia no tiene nada de «\(name)».")
                 }
                 return cite(WebLookup.lead(article.text), "Wikipedia, «\(article.title)»")
@@ -479,13 +484,32 @@ final class SecretaryChat {
         return answer
     }
 
-    /// Contesta el servicio elegido; con Apple, se lee el artículo y se contesta solo con lo que dice. Sin IA,
-    /// cuenta de qué va.
+    /// Busca en la web, si hay clave de Tavily, y contesta. Al acabarse las búsquedas, lo cuenta.
     private func read(about question: String) async throws -> String {
+        let settings = AssistantSettings.shared
+        var found: WebSearch.Found?
+        // Si el servicio ya busca por su cuenta, no se gasta otra búsqueda.
+        if settings.active?.searchesWeb != true {
+            do {
+                found = try await settings.search(question)
+            } catch {
+                guard !Task.isCancelled else { return "" }
+                // Una clave mala se arregla en Ajustes; si no responde, se sigue sin él.
+                if error as? WebSearch.Failure == .badKey { return say(error.localizedDescription) }
+            }
+        }
+        let answer = try await answer(question, with: found)
+        guard !Task.isCancelled, let notice = settings.searchNotice() else { return answer }
+        return answer + " " + say(notice)
+    }
+
+    /// Contesta el servicio elegido; si no, Apple, solo con lo que dicen las páginas o el artículo. Sin IA,
+    /// cuenta de qué va.
+    private func answer(_ question: String, with found: WebSearch.Found?) async throws -> String {
         if let connection = AssistantSettings.shared.active {
             do {
-                let reply = try await consult(question, connection, canAct: false)
-                let pages = reply.sources.prefix(3).map(\.title).joined(separator: ", ")
+                let reply = try await consult(question, connection, canAct: false, material: found?.material)
+                let pages = found?.sources ?? reply.sources.prefix(3).map(\.title).joined(separator: ", ")
                 return cite(reply.text, pages.isEmpty ? "\(connection.name), sin buscar en internet" : pages)
             } catch {
                 guard !Task.isCancelled else { return "" }
@@ -495,6 +519,11 @@ final class SecretaryChat {
                 default: break
                 }
             }
+        }
+        if let found {
+            if AIProvider.isAvailable, let answer = await phrase(question, from: found.material) { return cite(answer, found.sources) }
+            guard !Task.isCancelled else { return "" }
+            if !found.summary.isEmpty { return cite(found.summary, found.sources) }
         }
         let terms = WebQuestion.searchTerms(question)
         async let intros = WebLookup.fetch(WebLookup.articlesURL(terms))
