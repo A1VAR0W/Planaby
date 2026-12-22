@@ -176,6 +176,7 @@ targets:
       - Shared/Secretary/AssistantAPI.swift
       - Shared/Secretary/ActionPolicy.swift
       - Shared/Secretary/SecretaryAction.swift
+      - Shared/Secretary/WebLookup.swift
       - Shared/Design/MotionTiming.swift
       - Shared/Design/SunsetMotion.swift
       - Shared/Engine/RefreshPolicy.swift

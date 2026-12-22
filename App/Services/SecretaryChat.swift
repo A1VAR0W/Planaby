@@ -33,6 +33,11 @@ final class SecretaryChat {
     let talk = SecretaryVoice()
 
     @ObservationIgnored private var proposed: [SecretaryAction] = []
+    /// Ha leído Wikipedia en esta conversación: desde entonces, los cambios se preguntan.
+    @ObservationIgnored private var usedWeb = false
+    /// Lo consultado en internet para esta respuesta.
+    @ObservationIgnored private var readsWikipedia = false
+    @ObservationIgnored private var weather: String?
     @ObservationIgnored private var lastQuestion: SecretaryQuestion?
     @ObservationIgnored private var session: LanguageModelSession?
     @ObservationIgnored private var sessionDay: Date?
@@ -80,12 +85,22 @@ final class SecretaryChat {
         }
 
         proposed = []
+        readsWikipedia = false
+        weather = nil
         let answer = await ask(text)
         guard !Task.isCancelled else { return "" }
         guard proposed.isEmpty else { return settle(proposed, isSpoken: isSpoken) }
+        if let weather {
+            say(weather + "\nFuente: Open-Meteo")
+            return weather
+        }
         guard let answer, !answer.isEmpty else { return say("No he podido contestarte. Prueba a decírmelo de otra forma.") }
-        return say(SecretaryAction.claimsChange(answer)
-            ? "No he cambiado nada. Dime qué, qué día y a qué hora, y lo hago." : answer)
+        guard !SecretaryAction.claimsChange(answer) else {
+            return say("No he cambiado nada. Dime qué, qué día y a qué hora, y lo hago.")
+        }
+        // La fuente se enseña, pero no se lee en voz alta.
+        say(readsWikipedia ? answer + "\nFuente: Wikipedia" : answer)
+        return answer
     }
 
     /// «Hacerlo».
@@ -121,7 +136,7 @@ final class SecretaryChat {
     // MARK: - Cambios
 
     private func settle(_ actions: [SecretaryAction], isSpoken: Bool) -> String {
-        switch SecretaryAction.decide(actions, usedWeb: false, isSpoken: isSpoken) {
+        switch SecretaryAction.decide(actions, usedWeb: usedWeb, isSpoken: isSpoken) {
         case .doIt: return perform(actions)
         case .refuse(let reason): return say(reason)
         case .ask(let reason):
@@ -233,6 +248,7 @@ final class SecretaryChat {
         if let session, sessionDay == today { return session }
         events = [:]
         tasks = [:]
+        usedWeb = false
         let days = (0..<14).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }.map {
             "\(ProposalFormat.weekday.string(from: $0)) \(ProposalFormat.machine.string(from: $0).prefix(10))"
         }
@@ -243,7 +259,9 @@ final class SecretaryChat {
             lo hace y se lo cuenta a la persona. Nunca digas que has cambiado algo.
             Para mover, borrar o completar algo, mira antes su identificador con ver_agenda.
             No inventes eventos, días, horas ni identificadores. Si falta el día o la hora, pregúntalo.
-            No tienes internet.
+            Para datos generales (personas, lugares, historia, ciencia) usa buscar_wikipedia y contesta solo con lo que \
+            diga; si no lo dice, dilo. No busques nombres ni datos de la agenda. Para el tiempo, usa ver_tiempo.
+            No puedes saber noticias, precios ni horarios de tiendas.
             Hoy es \(days.first ?? ""). Próximos días: \(days.dropFirst().joined(separator: ", ")).
             Espacios: \(spaces.isEmpty ? "ninguno" : spaces).
             \(AIProvider.guardrail)
@@ -274,6 +292,12 @@ final class SecretaryChat {
             SecretaryTool<ReferenceArguments>(name: "completar_tarea", description: "Marca una tarea como hecha") { [self] in
                 guard let task = tasks[$0.id] else { return Self.unknown }
                 return propose(.completeTask(id: task.id, title: task.title))
+            },
+            SecretaryTool<SearchArguments>(name: "buscar_wikipedia", description: "Busca datos generales en Wikipedia") { [self] in
+                await search($0.tema)
+            },
+            SecretaryTool<WeatherArguments>(name: "ver_tiempo", description: "El tiempo que hará en una ciudad") { [self] in
+                await forecast($0)
             },
         ]
     }
@@ -309,6 +333,51 @@ final class SecretaryChat {
         }
         return AIProvider.wrap(rows.joined(separator: "\n"), limit: 3_000)
     }
+
+    // MARK: - Internet
+
+    private func search(_ topic: String) async -> String {
+        do {
+            let found = WebLookup.articles(try await WebLookup.fetch(WebLookup.articlesURL(topic)))
+            guard !found.isEmpty else { return "Wikipedia no tiene nada de eso. Díselo." }
+            usedWeb = true
+            readsWikipedia = true
+            return AIProvider.wrap(found.map { "\($0.title): \($0.text)" }.joined(separator: "\n"), limit: 2_200)
+        } catch {
+            return "\((error as? WebLookup.Failure ?? .failed).localizedDescription) Díselo."
+        }
+    }
+
+    private func forecast(_ request: WeatherArguments) async -> String {
+        let saved = UserDefaults.standard.string(forKey: "secretary.city")
+        let said = request.ciudad?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard let city = said.isEmpty ? saved : said else { return "Falta la ciudad. Pregúntasela." }
+        guard let first = ProposalFormat.day(request.desde), let last = ProposalFormat.day(request.hasta), last >= first else {
+            return Self.noTime
+        }
+        // Open-Meteo da 16 días, contando hoy.
+        let today = Calendar.current.startOfDay(for: .now)
+        guard first >= today, let limit = Calendar.current.date(byAdding: .day, value: 15, to: today), first <= limit else {
+            return "Solo hay previsión desde hoy hasta dentro de 15 días. Díselo."
+        }
+        do {
+            let country = Locale.current.region?.identifier
+            async let home = WebLookup.fetch(WebLookup.placeURL(city, country: country))
+            async let world = WebLookup.fetch(WebLookup.placeURL(city, country: nil))
+            guard let place = WebLookup.place(home: try await home, world: try await world) else {
+                return "No se encuentra esa ciudad. Pregúntasela."
+            }
+            let data = try await WebLookup.fetch(WebLookup.weatherURL(place, from: first, to: min(last, limit)))
+            guard let text = WebLookup.weather(data, in: place, now: .now) else { throw WebLookup.Failure.failed }
+            UserDefaults.standard.set(city, forKey: "secretary.city")
+            weather = text
+            return text
+        } catch {
+            return "\((error as? WebLookup.Failure ?? .failed).localizedDescription) Díselo."
+        }
+    }
+
+    // MARK: - Lo que pide
 
     private func createEvent(_ new: NewEventArguments) -> String {
         let title = new.titulo.trimmingCharacters(in: .whitespacesAndNewlines)

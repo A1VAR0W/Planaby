@@ -183,3 +183,53 @@ struct SecretaryActionTests {
         #expect(times("2026-12-23 17:00", "2026-12-23 16:00") == nil)
     }
 }
+
+@Suite("Internet sin clave")
+struct WebLookupTests {
+    private func json(_ text: String) throws -> JSONValue { try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)) }
+    private let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Madrid")!
+        return calendar
+    }()
+
+    @Test func wikipediaIsReadInOrder() throws {
+        let found = WebLookup.articles(try json(#"""
+            {"query":{"pages":[{"title":"Santiago del Teide","index":3,"extract":"Municipio."},
+            {"title":"Vacío","index":2,"extract":""},{"title":"Teide","index":1,"extract":"Mide 3715 metros."}]}}
+            """#))
+        #expect(found.map(\.title) == ["Teide", "Santiago del Teide"])
+        #expect(WebLookup.articles(try json(#"{"batchcomplete":true}"#)).isEmpty)
+        #expect(WebLookup.articlesURL("C++ y más")?.absoluteString.contains("gsrsearch=C%2B%2B%20y%20m%C3%A1s") == true)
+    }
+
+    /// «Toledo» daba el de Ohio y «París», un barrio de Madrid.
+    @Test func theCityIsTheOneYouMean() throws {
+        let toledo = try json(#"{"results":[{"name":"Toledo","admin1":"Castilla-La Mancha","latitude":39.8,"longitude":-4,"population":86526}]}"#)
+        let ohio = try json(#"{"results":[{"name":"Toledo","admin1":"Ohio","latitude":41.6,"longitude":-83.5,"population":270871}]}"#)
+        let park = try json(#"{"results":[{"name":"París Park","admin1":"Madrid","latitude":40.5,"longitude":-3.9}]}"#)
+        let paris = try json(#"{"results":[{"name":"París","admin1":"Isla de Francia","latitude":48.8,"longitude":2.3,"population":2138551}]}"#)
+        let nothing = try json("{}")
+        #expect(WebLookup.place(home: toledo, world: ohio)?.region == "Castilla-La Mancha")
+        #expect(WebLookup.place(home: park, world: paris)?.name == "París")
+        #expect(WebLookup.place(home: nothing, world: paris)?.name == "París")
+        #expect(WebLookup.place(home: park, world: nothing)?.name == "París Park")
+        #expect(WebLookup.place(home: nothing, world: nothing) == nil)
+    }
+
+    @Test func theForecastIsWrittenFromTheData() throws {
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 14)))
+        let madrid = WebLookup.Place(name: "Madrid", region: "Madrid", latitude: 40.42, longitude: -3.7)
+        let one = try json(#"""
+            {"daily":{"time":["2026-12-23"],"weather_code":[3],"temperature_2m_max":[11.9],"temperature_2m_min":[3.9],"precipitation_probability_max":[0]}}
+            """#)
+        #expect(WebLookup.weather(one, in: madrid, now: now, calendar: calendar)
+            == "El tiempo en Madrid: mañana, nublado, de 4 a 12 °C y 0 % de lluvia.")
+        let two = try json(#"""
+            {"daily":{"time":["2026-12-22","2026-12-23"],"weather_code":[61,null],"temperature_2m_max":[11,12],"temperature_2m_min":[6,4],"precipitation_probability_max":[null,0]}}
+            """#)
+        #expect(WebLookup.weather(two, in: madrid, now: now, calendar: calendar) == "El tiempo en Madrid: hoy, con lluvia, de 6 a 11 °C.")
+        #expect(WebLookup.weather(try json(#"{"error":true}"#), in: madrid, now: now, calendar: calendar) == nil)
+        #expect(WebLookup.weatherURL(madrid, from: now, to: now, calendar: calendar)?.absoluteString.contains("start_date=2026-12-22") == true)
+    }
+}

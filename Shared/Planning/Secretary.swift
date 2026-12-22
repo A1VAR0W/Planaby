@@ -240,7 +240,7 @@ enum SecretaryReply {
                 return "La tarea «\(task.title)» " + due(task, now: now, calendar: calendar) + "."
             }
             return "No encuentro «\(words.joined(separator: " "))» en tu agenda de los próximos 60 días ni en tus tareas."
-                + suffix(emptyNote)
+                + suffix(emptyNote) + " Si es algo general, dime «busca \(words.joined(separator: " "))»."
         }
         let timed = ahead.filter { !$0.isAllDay && (!eventsOnly || $0.kind == .event) }
         var parts: [String] = []

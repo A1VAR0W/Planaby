@@ -42,7 +42,7 @@ struct SecretaryPanel: View {
                 if chat.lines.isEmpty {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Text("¿En qué te ayudo?").font(.title3.weight(.semibold))
-                        Text("Pregunta por tu agenda, o pide que añada, mueva o borre algo.")
+                        Text("Pregunta por tu agenda, el tiempo o algo que quieras saber, o pide que añada, mueva o borre algo.")
                             .font(.subheadline)
                             .foregroundStyle(Theme.secondaryText)
                     }
