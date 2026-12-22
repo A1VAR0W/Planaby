@@ -233,3 +233,139 @@ struct WebLookupTests {
         #expect(WebLookup.weatherURL(madrid, from: now, to: now, calendar: calendar)?.absoluteString.contains("start_date=2026-12-22") == true)
     }
 }
+
+/// Lo que falló en el iPhone con la build 124, frase a frase.
+@Suite("El secretario entiende sin IA")
+struct SecretaryRulesTests {
+    private let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Madrid")!
+        calendar.firstWeekday = 2
+        return calendar
+    }()
+    /// Martes, 22 de diciembre de 2026.
+    private var now: Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 14))! }
+    private func day(_ day: Int, _ month: Int = 12) -> Date {
+        calendar.date(from: DateComponents(year: month == 12 ? 2026 : 2027, month: month, day: day))!
+    }
+    private func web(_ text: String, after previous: WebQuestion? = nil) -> WebQuestion? {
+        WebQuestion.detect(text, after: previous, now: now, calendar: calendar)
+    }
+    private func change(_ text: String) -> ChangeRequest? {
+        ChangeRequest.parse(text, spaces: ["Personal", "Trabajo"], now: now, calendar: calendar)
+    }
+    private func json(_ text: String) throws -> JSONValue { try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)) }
+
+    @Test func theWeatherNeedsNoDates() {
+        let today = WebQuestion.weather(city: "Madrid", first: day(22), last: day(22))
+        #expect(web("Que tiempo hace en Madrid") == today)
+        #expect(web("¿Qué tiempo hará mañana en La Coruña?") == .weather(city: "La Coruña", first: day(23), last: day(23)))
+        #expect(web("¿Va a llover el jueves?") == .weather(city: nil, first: day(24), last: day(24)))
+        #expect(web("el tiempo en San Sebastián este fin de semana") == .weather(city: "San Sebastián", first: day(26), last: day(27)))
+        #expect(web("¿Y mañana?", after: today) == .weather(city: nil, first: day(23), last: day(23)))
+        #expect(web("¿y en Sevilla?", after: today) == .weather(city: "Sevilla", first: day(22), last: day(22)))
+        for text in ["¿Cuánto tiempo tengo libre mañana?", "Crea un evento a las 10", "¿Y mañana?"] {
+            #expect(web(text) == nil, "\(text)")
+        }
+    }
+
+    @Test func exactFactsAreLookedUp() {
+        #expect(web("Cuánto mide la torre Eiffel") == .fact(.height, of: "torre Eiffel"))
+        #expect(web("Quien es el presidente de Francia") == .fact(.leader, of: "Francia"))
+        #expect(web("¿Quién es el presidente de España?") == .fact(.government, of: "España"))
+        #expect(web("¿Cuántos habitantes tiene Sevilla?") == .fact(.population, of: "Sevilla"))
+        #expect(web("dime cuál es la capital de Australia") == .fact(.capital, of: "Australia"))
+        #expect(web("¿Cuándo murió Cervantes?") == .fact(.died, of: "Cervantes"))
+        #expect(web("¿Y cuándo nació?") == .fact(.born, of: ""))
+        #expect(web("¿Cuánto mide de largo el Nilo?") == .fact(.length, of: "Nilo"))
+    }
+
+    @Test func searchingSearches() {
+        #expect(web("Busca Torre Eiffel") == .topic("Torre Eiffel"))
+        #expect(web("Por favor, búscame Goya") == .topic("Goya"))
+        #expect(web("¿Quién fue Marie Curie?") == .topic("Marie Curie"))
+        #expect(web("¿Por qué el cielo es azul?") == .open)
+        #expect(web("¿Cuántos huesos tiene el cuerpo humano?") == .open)
+        #expect(WebQuestion.searchTerms("¿Cuántos huesos tiene el cuerpo humano?") == "huesos cuerpo humano")
+        for text in ["Busca mi reunión con Ana", "¿Quién eres?", "¿Cómo estás?", "gracias", "¿Qué puedes hacer?"] {
+            #expect(web(text) == nil, "\(text)")
+        }
+    }
+
+    @Test func eventsAreReadWithoutAsking() {
+        let zeta = change("Crea el evento Zeta el lunes 28 de diciembre a las 10")
+        #expect(zeta?.kind == .createEvent && zeta?.title == "Zeta" && zeta?.day == day(28) && zeta?.start == 600)
+        let full = change("Crea el evento Zeta en Personal el lunes 28 de diciembre de 10 a 11")
+        #expect(full?.title == "Zeta" && full?.space == "Personal" && full?.start == 600 && full?.minutes == 60 && full?.isUnclear == false)
+        let told = change("Pasado mañana tengo dentista a las 17:30")
+        #expect(told?.kind == .createEvent && told?.title == "Dentista" && told?.day == day(24) && told?.start == 1050)
+        let lunch = change("añade comida con Ana el viernes a las 14 durante dos horas")
+        #expect(lunch?.title == "Comida con Ana" && lunch?.day == day(25) && lunch?.start == 840 && lunch?.minutes == 120)
+        let task = change("Apunta comprar pan para mañana")
+        #expect(task?.kind == .createTask && task?.title == "Comprar pan" && task?.day == day(23))
+        #expect(change("crea yoga todos los lunes a las 9")?.repeats == true)
+        #expect(change("Reunión con Pablo mañana a las 9")?.title == "Reunión con Pablo")
+        let owed = change("Tengo que entregar el trabajo el viernes")
+        #expect(owed?.kind == .createTask && owed?.title == "Entregar el trabajo" && owed?.day == day(25))
+    }
+
+    @Test func whatIsMissingIsAskedOnce() {
+        let half = change("Crea el evento Zeta el lunes 28 de diciembre")
+        #expect(half?.start == nil)
+        #expect(half?.answered(with: "a las 10", now: now, calendar: calendar)?.start == 600)
+        #expect(half?.answered(with: "de 10 a 12", now: now, calendar: calendar)?.minutes == 120)
+        #expect(half?.answered(with: "no sé", now: now, calendar: calendar) == nil)
+    }
+
+    @Test func movingAndDeleting() {
+        let move = change("Mueve la reunión del jueves al viernes a las 12")
+        #expect(move?.kind == .move && move?.title == "Reunión" && move?.currentDay == day(24) && move?.day == day(25) && move?.start == 720)
+        let later = change("Mueve el dentista de mañana a las 18")
+        #expect(later?.title == "Dentista" && later?.currentDay == day(23) && later?.day == nil && later?.start == 1080)
+        #expect(change("retrasa el dentista una hora")?.shift == 60)
+        #expect(change("adelanta el dentista media hora")?.shift == -30)
+        #expect(change("muévelo al 4 de enero")?.title == "")
+        #expect(change("muévelo al 4 de enero")?.day == day(4, 1))
+        let delete = change("Borra el evento Zeta del lunes 28 de diciembre")
+        #expect(delete?.kind == .delete && delete?.title == "Zeta" && delete?.currentDay == day(28))
+        #expect(change("marca comprar pan como hecha")?.title == "Comprar pan")
+    }
+
+    /// Preguntas, dos cosas a la vez o nombres que se parecen a un verbo: no se adivina.
+    @Test func doubtsAreNotChanges() {
+        for text in ["¿Qué tengo mañana a las 10?", "Marcos viene el lunes", "Crea Zeta el lunes y borra el dentista", "Pon una alarma a las 7", "Elimina todo lo de mañana", "Busca Torre Eiffel"] {
+            #expect(change(text) == nil, "\(text)")
+        }
+    }
+
+    @Test func factsAreWrittenFromTheData() throws {
+        func answer(_ fact: WebFact, _ rows: String) throws -> String? {
+            WebLookup.fact(try json(#"{"results":{"bindings":[\#(rows)]}}"#), fact, now: now, calendar: calendar)
+        }
+        func row(_ num: Int, _ name: String, _ property: String, _ value: String, _ label: String = "", _ precision: Int = 11) -> String {
+            #"""
+            {"num":{"value":"\#(num)"},"itemLabel":{"value":"\#(name)"},"p":{"value":"\#(property)"},"v":{"value":"\#(value)"},
+            "vLabel":{"value":"\#(label)"},"prec":{"value":"\#(precision)"}}
+            """#
+        }
+        #expect(try answer(.height, row(0, "torre Eiffel", "P2048", "330") + "," + row(3, "otra", "P2048", "9")) == "torre Eiffel: 330 metros de altura.")
+        #expect(try answer(.leader, row(0, "Francia", "P35", "x", "Emmanuel Macron")) == "Jefatura del Estado de Francia: Emmanuel Macron.")
+        #expect(try answer(.length, row(0, "Nilo", "P2043", "6650000")) == "Nilo: 6650 kilómetros de longitud.")
+        #expect(try answer(.died, row(0, "Julio César", "P570", "-0043-03-15T00:00:00Z", "", 9)) == "Julio César murió en 43 a. C.")
+        #expect(try answer(.born, row(0, "Ana", "P569", "1990-05-02T00:00:00Z")) == "Ana nació el 2 de mayo de 1990: tiene 36 años.")
+        #expect(try answer(.height, "") == nil)
+        // El nombre va dentro de la consulta: no puede cerrarla.
+        let url = try #require(WebLookup.factURL(.height, of: #"torre" } DROP {"#)?.absoluteString.removingPercentEncoding)
+        #expect(url.contains(#"mwapi:search "torre  DROP""#))
+    }
+
+    @Test func articlesAreReadBySentences() {
+        let text = "== Historia ==\nCésar murió en el 44 a. C. en Roma. El esqueleto tiene 206 huesos. Es un órgano vivo."
+        #expect(WebLookup.passages(text, about: "huesos esqueleto") == "El esqueleto tiene 206 huesos.")
+        let body = "El cuerpo humano es la estructura del ser humano. El cuerpo humano tiene órganos. Un adulto tiene 206 huesos."
+        #expect(WebLookup.passages(body, about: "huesos cuerpo humano", limit: 40) == "Un adulto tiene 206 huesos.")
+        #expect(WebLookup.lead("La torre Eiffel\u{200B} (en francés: Tour Eiffel, pronunciado /tu/; o Torre) es de hierro.") == "La torre Eiffel es de hierro.")
+        let found = [WebLookup.Article(title: "Mercurio", text: "Mercurio puede referirse a:"), WebLookup.Article(title: "Mercurio (planeta)", text: "Es un planeta.")]
+        #expect(WebLookup.best(found, for: "Mercurio")?.title == "Mercurio (planeta)")
+    }
+}

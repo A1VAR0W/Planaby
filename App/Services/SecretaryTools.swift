@@ -41,22 +41,6 @@ struct NewTaskArguments {
     var vence: String
 }
 
-@Generable(description: "Algo que buscar en Wikipedia")
-struct SearchArguments {
-    @Guide(description: "El tema, en pocas palabras, como «Teide» o «Marie Curie»")
-    var tema: String
-}
-
-@Generable(description: "Dónde y cuándo se quiere saber el tiempo")
-struct WeatherArguments {
-    @Guide(description: "La ciudad. Solo si se ha dicho")
-    var ciudad: String?
-    @Guide(description: "Primer día, aaaa-mm-dd")
-    var desde: String
-    @Guide(description: "Último día, aaaa-mm-dd")
-    var hasta: String
-}
-
 /// Lo que la IA de Apple puede pedir. Nada se hace aquí: se le pasa a `SecretaryChat`.
 struct SecretaryTool<Arguments: Generable & Sendable>: Tool {
     let name: String

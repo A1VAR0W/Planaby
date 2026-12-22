@@ -5,8 +5,8 @@ import Observation
 import SwiftData
 
 /// El secretario: contesta sobre tu agenda y tus tareas y hace cambios. Lo que se sabe seguro se
-/// contesta sin IA; lo demás lo entiende la IA de Apple, que solo puede pedir cambios. Planaby los
-/// comprueba, decide si pregunta antes (`ActionPolicy`) y cuenta lo que ha hecho.
+/// contesta sin IA, y lo de fuera se busca; lo demás lo entiende la IA de Apple, que solo puede pedir
+/// cambios. Planaby los comprueba, decide si pregunta antes (`ActionPolicy`) y cuenta lo que ha hecho.
 @Observable
 @MainActor
 final class SecretaryChat {
@@ -33,12 +33,14 @@ final class SecretaryChat {
     let talk = SecretaryVoice()
 
     @ObservationIgnored private var proposed: [SecretaryAction] = []
-    /// Ha leído Wikipedia en esta conversación: desde entonces, los cambios se preguntan.
-    @ObservationIgnored private var usedWeb = false
-    /// Lo consultado en internet para esta respuesta.
-    @ObservationIgnored private var readsWikipedia = false
-    @ObservationIgnored private var weather: String?
     @ObservationIgnored private var lastQuestion: SecretaryQuestion?
+    @ObservationIgnored private var lastLookup: WebQuestion?
+    /// De qué se ha preguntado por última vez, para «¿y cuándo murió?».
+    @ObservationIgnored private var topic = ""
+    /// Un cambio al que le falta el día o la hora.
+    @ObservationIgnored private var pending: ChangeRequest?
+    /// Lo último añadido o movido, para «muévelo».
+    @ObservationIgnored private var recent: CalendarItem?
     @ObservationIgnored private var session: LanguageModelSession?
     @ObservationIgnored private var sessionDay: Date?
     /// Lo último que se ha dicho sin pasar por la IA: se le cuenta, para que entienda «muévela».
@@ -62,12 +64,12 @@ final class SecretaryChat {
         isThinking = true
         defer { isThinking = false }
 
-        if !waiting.isEmpty {
+        if !waiting.isEmpty || pending != nil {
             switch ProposalText.words(text).joined(separator: " ") {
             // Por voz se entiende mal: guardar es siempre un toque.
             case "si", "vale", "ok", "hazlo", "adelante", "confirmo", "si hazlo", "si por favor":
-                return say("Toca «Hacerlo» y lo hago.")
-            case "no", "no gracias", "cancela", "dejalo":
+                return say(waiting.isEmpty ? "Dime el día y la hora, y lo hago." : "Toca «Hacerlo» y lo hago.")
+            case "no", "no gracias", "cancela", "cancelalo", "dejalo":
                 return dismiss()
             default:
                 waiting = []
@@ -80,27 +82,27 @@ final class SecretaryChat {
             return say(answer)
         }
         lastQuestion = nil
+        let missing = pending
+        pending = nil
+        let change = ChangeRequest.parse(text, spaces: CalendarSpaces.shared.writableSpaces.map(\.name))
+        let lookup = change == nil ? WebQuestion.detect(text, after: lastLookup) : nil
+        lastLookup = lookup
+        if let request = change ?? (lookup == nil ? missing?.answered(with: text) : nil),
+           let answer = handle(request, isSpoken: isSpoken) { return answer }
+        if let lookup { return await lookUp(lookup, text: text) }
         guard AIProvider.isAvailable else {
             return say("Para eso necesito Apple Intelligence, y ahora no está disponible en este iPhone. Sí puedo decirte tu agenda y tus tareas.")
         }
 
         proposed = []
-        readsWikipedia = false
-        weather = nil
         let answer = await ask(text)
         guard !Task.isCancelled else { return "" }
         guard proposed.isEmpty else { return settle(proposed, isSpoken: isSpoken) }
-        if let weather {
-            say(weather + "\nFuente: Open-Meteo")
-            return weather
-        }
         guard let answer, !answer.isEmpty else { return say("No he podido contestarte. Prueba a decírmelo de otra forma.") }
         guard !SecretaryAction.claimsChange(answer) else {
             return say("No he cambiado nada. Dime qué, qué día y a qué hora, y lo hago.")
         }
-        // La fuente se enseña, pero no se lee en voz alta.
-        say(readsWikipedia ? answer + "\nFuente: Wikipedia" : answer)
-        return answer
+        return say(answer)
     }
 
     /// «Hacerlo».
@@ -113,6 +115,7 @@ final class SecretaryChat {
     @discardableResult
     func dismiss() -> String {
         waiting = []
+        pending = nil
         return say("Vale, no cambio nada.")
     }
 
@@ -136,7 +139,7 @@ final class SecretaryChat {
     // MARK: - Cambios
 
     private func settle(_ actions: [SecretaryAction], isSpoken: Bool) -> String {
-        switch SecretaryAction.decide(actions, usedWeb: usedWeb, isSpoken: isSpoken) {
+        switch SecretaryAction.decide(actions, usedWeb: false, isSpoken: isSpoken) {
         case .doIt: return perform(actions)
         case .refuse(let reason): return say(reason)
         case .ask(let reason):
@@ -172,6 +175,7 @@ final class SecretaryChat {
                 throw EventStoreWriter.WriteError.readOnly
             }
             try EventStoreWriter.create(.init(title: title, start: start, end: end, calendarID: calendarID))
+            recent = try? Self.find(title, start, end)
             return { try EventStoreWriter.delete(Self.find(title, start, end), span: .thisEvent) }
         case .moveEvent(let item, let start, let end):
             let original = try EventStoreWriter.draft(for: item)
@@ -179,6 +183,7 @@ final class SecretaryChat {
             moved.start = start
             moved.end = end
             try EventStoreWriter.update(item, to: moved, from: original, span: .thisEvent)
+            recent = try? Self.find(item.title, start, end)
             return {
                 let now = try Self.find(item.title, start, end)
                 let current = try EventStoreWriter.draft(for: now)
@@ -192,6 +197,7 @@ final class SecretaryChat {
             // De una rutina se borra solo ese día: vuelve como un evento suelto.
             copy.rule = nil
             try EventStoreWriter.delete(item, span: .thisEvent)
+            recent = nil
             return { [copy] in try EventStoreWriter.create(copy) }
         case .createTask(let title, let deadline):
             let task = PlanTask(title: title, mode: .personal, deadline: deadline, estimatedMinutes: 60, priority: 1)
@@ -233,7 +239,7 @@ final class SecretaryChat {
         do {
             let answer = try await currentSession().respond(to: prompt, options: GenerationOptions(temperature: 0.2)).content
             unseen = ""
-            return answer.trimmingCharacters(in: .whitespacesAndNewlines)
+            return AIProvider.unwrap(answer)
         } catch {
             // Conversación demasiado larga o sesión estropeada: una vez más, desde cero.
             session = nil
@@ -248,7 +254,6 @@ final class SecretaryChat {
         if let session, sessionDay == today { return session }
         events = [:]
         tasks = [:]
-        usedWeb = false
         let days = (0..<14).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }.map {
             "\(ProposalFormat.weekday.string(from: $0)) \(ProposalFormat.machine.string(from: $0).prefix(10))"
         }
@@ -259,9 +264,9 @@ final class SecretaryChat {
             lo hace y se lo cuenta a la persona. Nunca digas que has cambiado algo.
             Para mover, borrar o completar algo, mira antes su identificador con ver_agenda.
             No inventes eventos, días, horas ni identificadores. Si falta el día o la hora, pregúntalo.
-            Para datos generales (personas, lugares, historia, ciencia) usa buscar_wikipedia y contesta solo con lo que \
-            diga; si no lo dice, dilo. No busques nombres ni datos de la agenda. Para el tiempo, usa ver_tiempo.
-            No puedes saber noticias, precios ni horarios de tiendas.
+            El espacio es opcional: no lo preguntes.
+            Aquí no tienes internet. Si te preguntan por algo que no es de la agenda, no contestes de memoria: di que te lo \
+            pidan con «busca» delante.
             Hoy es \(days.first ?? ""). Próximos días: \(days.dropFirst().joined(separator: ", ")).
             Espacios: \(spaces.isEmpty ? "ninguno" : spaces).
             \(AIProvider.guardrail)
@@ -292,12 +297,6 @@ final class SecretaryChat {
             SecretaryTool<ReferenceArguments>(name: "completar_tarea", description: "Marca una tarea como hecha") { [self] in
                 guard let task = tasks[$0.id] else { return Self.unknown }
                 return propose(.completeTask(id: task.id, title: task.title))
-            },
-            SecretaryTool<SearchArguments>(name: "buscar_wikipedia", description: "Busca datos generales en Wikipedia") { [self] in
-                await search($0.tema)
-            },
-            SecretaryTool<WeatherArguments>(name: "ver_tiempo", description: "El tiempo que hará en una ciudad") { [self] in
-                await forecast($0)
             },
         ]
     }
@@ -336,55 +335,194 @@ final class SecretaryChat {
 
     // MARK: - Internet
 
-    private func search(_ topic: String) async -> String {
+    /// Busca Planaby, no el modelo que hace los cambios: ese nunca lee nada de internet.
+    private func lookUp(_ question: WebQuestion, text: String) async -> String {
         do {
-            let found = WebLookup.articles(try await WebLookup.fetch(WebLookup.articlesURL(topic)))
-            guard !found.isEmpty else { return "Wikipedia no tiene nada de eso. Díselo." }
-            usedWeb = true
-            readsWikipedia = true
-            return AIProvider.wrap(found.map { "\($0.title): \($0.text)" }.joined(separator: "\n"), limit: 2_200)
+            switch question {
+            case .weather(let city, let first, let last):
+                return try await forecast(city, from: first, to: last)
+            case .fact(let fact, let said):
+                let name = said.isEmpty ? topic : said
+                guard !name.isEmpty else { return say("¿De qué o de quién?") }
+                topic = name
+                if let json = try? await WebLookup.fetch(WebLookup.factURL(fact, of: name)),
+                   let answer = WebLookup.fact(json, fact, now: .now) {
+                    return cite(answer, "Wikidata")
+                }
+                return try await read(about: said.isEmpty ? "\(text) \(name)" : text)
+            case .topic(let name):
+                topic = name
+                let direct = (try? await WebLookup.fetch(WebLookup.titleURL(name))).map(WebLookup.articles) ?? []
+                var article = WebLookup.best(direct, for: name)
+                if article == nil {
+                    article = WebLookup.best(WebLookup.articles(try await WebLookup.fetch(WebLookup.articlesURL(name))), for: name)
+                }
+                guard let article else { return say("Wikipedia no tiene nada de «\(name)».") }
+                return cite(WebLookup.lead(article.text), "Wikipedia, «\(article.title)»")
+            case .open:
+                return try await read(about: text)
+            }
         } catch {
-            return "\((error as? WebLookup.Failure ?? .failed).localizedDescription) Díselo."
+            return Task.isCancelled ? "" : say((error as? WebLookup.Failure ?? .failed).localizedDescription)
         }
     }
 
-    private func forecast(_ request: WeatherArguments) async -> String {
-        let saved = UserDefaults.standard.string(forKey: "secretary.city")
-        let said = request.ciudad?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard let city = said.isEmpty ? saved : said else { return "Falta la ciudad. Pregúntasela." }
-        guard let first = ProposalFormat.day(request.desde), let last = ProposalFormat.day(request.hasta), last >= first else {
-            return Self.noTime
+    /// La fuente se enseña, pero no se lee en voz alta.
+    private func cite(_ answer: String, _ source: String) -> String {
+        guard !Task.isCancelled else { return "" }
+        say(answer + "\nFuente: " + source)
+        return answer
+    }
+
+    /// Lee el artículo y contesta solo con lo que dice. Sin IA, cuenta de qué va.
+    private func read(about question: String) async throws -> String {
+        let terms = WebQuestion.searchTerms(question)
+        async let intros = WebLookup.fetch(WebLookup.articlesURL(terms))
+        async let whole = WebLookup.fetch(WebLookup.wholeArticleURL(terms))
+        let found = WebLookup.articles(try await intros)
+        let passages = WebLookup.passages((try? await whole).flatMap { WebLookup.articles($0).first?.text } ?? "", about: terms)
+        guard let article = WebLookup.best(found, for: terms) else { return say("No he encontrado nada de eso en Wikipedia.") }
+        guard AIProvider.isAvailable else { return cite(WebLookup.lead(article.text), "Wikipedia, «\(article.title)»") }
+        let material = passages + "\n" + found.map { "\($0.title): \($0.text)" }.joined(separator: "\n")
+        guard let answer = await phrase(question, from: material) else {
+            return Task.isCancelled ? "" : say("He mirado en Wikipedia y no he encontrado la respuesta. Prueba con «busca» y un nombre.")
+        }
+        return cite(answer, "Wikipedia")
+    }
+
+    /// Una sesión nueva y sin herramientas: aunque el texto lleve órdenes, no puede hacer nada.
+    private func phrase(_ question: String, from material: String) async -> String? {
+        let session = AIProvider.session(instructions: """
+            Contestas en español a una pregunta, en una o dos frases, solo con lo que dicen los datos. \
+            Si los datos no contestan a la pregunta, responde solo: NO LO DICE.
+            """)
+        let prompt = "\(AIProvider.wrap(material, limit: 2_600))\nPregunta: \(question)"
+        guard let answer = try? await session.respond(to: prompt, options: GenerationOptions(temperature: 0)).content else { return nil }
+        let clean = AIProvider.unwrap(answer)
+        return clean.isEmpty || ProposalText.fold(clean).contains("no lo dice") ? nil : clean
+    }
+
+    private func forecast(_ said: String?, from first: Date, to last: Date) async throws -> String {
+        guard let city = said ?? UserDefaults.standard.string(forKey: "secretary.city") else {
+            return say("¿En qué ciudad? Dímelo así: «el tiempo en Madrid». Luego me acuerdo.")
         }
         // Open-Meteo da 16 días, contando hoy.
         let today = Calendar.current.startOfDay(for: .now)
         guard first >= today, let limit = Calendar.current.date(byAdding: .day, value: 15, to: today), first <= limit else {
-            return "Solo hay previsión desde hoy hasta dentro de 15 días. Díselo."
+            return say("Solo hay previsión desde hoy hasta dentro de 15 días.")
         }
-        do {
-            let country = Locale.current.region?.identifier
-            async let home = WebLookup.fetch(WebLookup.placeURL(city, country: country))
-            async let world = WebLookup.fetch(WebLookup.placeURL(city, country: nil))
-            guard let place = WebLookup.place(home: try await home, world: try await world) else {
-                return "No se encuentra esa ciudad. Pregúntasela."
+        async let home = WebLookup.fetch(WebLookup.placeURL(city, country: Locale.current.region?.identifier))
+        async let world = WebLookup.fetch(WebLookup.placeURL(city, country: nil))
+        guard let place = WebLookup.place(home: try await home, world: try await world) else {
+            return say("No encuentro «\(city)». Prueba con el nombre de la ciudad más cercana.")
+        }
+        let data = try await WebLookup.fetch(WebLookup.weatherURL(place, from: first, to: min(last, limit)))
+        guard let text = WebLookup.weather(data, in: place, now: .now) else { throw WebLookup.Failure.failed }
+        UserDefaults.standard.set(city, forKey: "secretary.city")
+        return cite(text, "Open-Meteo")
+    }
+
+    // MARK: - Lo que se entiende sin IA
+
+    /// Hace el cambio, o pregunta lo único que falta. nil si no está claro: entonces, la IA.
+    private func handle(_ request: ChangeRequest, isSpoken: Bool) -> String? {
+        guard !request.isUnclear else { return nil }
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        func date(_ day: Date, _ minute: Int) -> Date {
+            calendar.date(bySettingHour: minute / 60 % 24, minute: minute % 60, second: 0, of: day) ?? day
+        }
+        func ask(_ question: String, _ missing: ChangeRequest? = nil) -> String {
+            pending = missing ?? request
+            return say(question)
+        }
+        switch request.kind {
+        case .createEvent:
+            guard !request.title.isEmpty, request.day != nil || request.start != nil else { return nil }
+            guard !request.repeats else {
+                return say("Eso es una rutina. Créala en Calendario, con el botón +, y elige cuándo se repite.")
             }
-            let data = try await WebLookup.fetch(WebLookup.weatherURL(place, from: first, to: min(last, limit)))
-            guard let text = WebLookup.weather(data, in: place, now: .now) else { throw WebLookup.Failure.failed }
-            UserDefaults.standard.set(city, forKey: "secretary.city")
-            weather = text
-            return text
-        } catch {
-            return "\((error as? WebLookup.Failure ?? .failed).localizedDescription) Díselo."
+            guard let minute = request.start else { return ask("¿A qué hora?") }
+            // Con la hora y sin el día, es hoy si aún no ha pasado.
+            guard let day = request.day ?? (date(today, minute) > .now ? today : nil) else { return ask("¿Qué día?") }
+            let start = date(day, minute)
+            guard start > .now.addingTimeInterval(-3600) else {
+                var again = request
+                again.day = nil
+                return ask("Esa hora ya ha pasado. ¿Qué día quieres?", again)
+            }
+            // El calendario no guarda nada de menos de un cuarto de hora.
+            let end = start.addingTimeInterval(TimeInterval(max(request.minutes ?? 60, 15) * 60))
+            guard !hasTwin(request.title, start, end) else { return say("Ya tienes «\(request.title)» a esa hora.") }
+            let space = CalendarSpaces.shared.writableSpaces.first { $0.name == request.space }
+            return settle([.createEvent(title: request.title, start: start, end: end, spaceID: space?.id)], isSpoken: isSpoken)
+        case .createTask:
+            guard !request.title.isEmpty, !request.repeats else { return nil }
+            guard let day = request.day else { return ask("¿Para qué día?") }
+            // Sin hora, al final del día, como hace `ProposalFormat.dateTime`.
+            guard let deadline = request.start.map({ date(day, $0) }) ?? ProposalFormat.dateTime(String(ProposalFormat.machine.string(from: day).prefix(10))),
+                  deadline > .now else { return say("Esa fecha ya ha pasado.") }
+            return settle([.createTask(title: request.title, deadline: deadline)], isSpoken: isSpoken)
+        case .complete:
+            let found = Self.named(request.title, in: SecretaryService.openTasks(context: context), title: \.title)
+            guard found.count == 1, let task = found.first else { return nil }
+            return settle([.completeTask(id: task.stableID, title: task.title)], isSpoken: isSpoken)
+        case .move, .delete:
+            let found = matches(request)
+            guard let item = found.first else {
+                if request.title.isEmpty { return nil }
+                return say("No encuentro «\(request.title)» en tu agenda\(request.currentDay == nil ? " de los próximos dos meses" : " de ese día").")
+            }
+            // Una rutina sale muchas veces: vale la próxima. Dos cosas distintas, se pregunta.
+            guard Set(found.map(\.title)).count == 1 else {
+                return say("Hay varios: \(Set(found.map(\.title)).sorted().prefix(4).joined(separator: ", ")). Dime el nombre completo.")
+            }
+            if request.kind == .delete { return settle([.deleteEvent(item)], isSpoken: isSpoken) }
+            guard !item.isAllDay else { return say("«\(item.title)» es de todo el día: cámbialo en el Calendario.") }
+            let parts = calendar.dateComponents([.hour, .minute], from: item.start)
+            let start: Date
+            if let shift = request.shift, request.day == nil {
+                start = item.start.addingTimeInterval(TimeInterval(shift * 60))
+            } else if request.day != nil || request.start != nil {
+                start = date(request.day ?? calendar.startOfDay(for: item.start), request.start ?? (parts.hour ?? 0) * 60 + (parts.minute ?? 0))
+            } else {
+                return ask("¿A qué día u hora lo muevo?")
+            }
+            guard start > .now.addingTimeInterval(-3600) else { return say("Esa hora ya ha pasado.") }
+            // Dura lo mismo que duraba.
+            return settle([.moveEvent(item, start: start, end: start.addingTimeInterval(item.interval.duration))], isSpoken: isSpoken)
         }
     }
 
-    // MARK: - Lo que pide
+    /// Lo que se llama así, lo más cercano primero. Sin nombre («muévelo»), lo último que se ha tocado.
+    private func matches(_ request: ChangeRequest) -> [CalendarItem] {
+        guard !ProposalText.keywords(request.title).isEmpty else { return recent.map { [$0] } ?? [] }
+        let from = request.currentDay ?? .now
+        let range = DateInterval(start: from, duration: (request.currentDay == nil ? 60 : 1) * 24 * 3600)
+        return Self.named(request.title, in: SecretaryService.items(in: range, context: context), title: \.title)
+            .sorted { $0.start < $1.start }
+    }
+
+    /// Los que se llaman igual; si no hay, los que llevan todas esas palabras.
+    private static func named<Item>(_ name: String, in items: [Item], title: (Item) -> String) -> [Item] {
+        let words = ProposalText.keywords(name)
+        guard !words.isEmpty else { return [] }
+        let same = items.filter { ProposalText.keywords(title($0)) == words }
+        return same.isEmpty ? items.filter { ProposalText.score(query: words, title: title($0)) == words.count } : same
+    }
+
+    private func hasTwin(_ title: String, _ start: Date, _ end: Date) -> Bool {
+        let around = SecretaryService.items(in: DateInterval(start: start, end: end), context: context)
+        return CalendarMerge.twin(title: title, start: start, end: end, isAllDay: false, in: around) != nil
+    }
+
+    // MARK: - Lo que pide la IA
 
     private func createEvent(_ new: NewEventArguments) -> String {
         let title = new.titulo.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, let times = SecretaryAction.times(start: new.inicio, end: new.fin) else { return Self.noTime }
         guard times.start > .now.addingTimeInterval(-3600) else { return Self.past }
-        let around = SecretaryService.items(in: DateInterval(start: times.start, end: times.end), context: context)
-        guard CalendarMerge.twin(title: title, start: times.start, end: times.end, isAllDay: false, in: around) == nil else {
+        guard !hasTwin(title, times.start, times.end) else {
             return "Ya tiene «\(title)» a esa hora. Díselo."
         }
         let space = new.espacio.flatMap { name in

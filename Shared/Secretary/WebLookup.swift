@@ -1,7 +1,7 @@
 import Foundation
 
-/// Información sencilla de internet, gratis y sin clave: Wikipedia para lo general y Open-Meteo para
-/// el tiempo. No sabe noticias, precios ni horarios de tiendas.
+/// Información sencilla de internet, gratis y sin clave: Wikidata para los datos exactos, Wikipedia
+/// para lo demás y Open-Meteo para el tiempo. No sabe noticias, precios ni horarios de tiendas.
 enum WebLookup {
     struct Article: Equatable, Sendable {
         let title: String
@@ -20,20 +20,27 @@ enum WebLookup {
 
         var errorDescription: String? {
             switch self {
-            case .busy: "Demasiadas búsquedas seguidas. Hay que esperar un minuto."
+            case .busy: "Hay demasiadas búsquedas ahora mismo. Prueba dentro de un minuto."
             case .failed: "No se ha podido mirar en internet."
             }
         }
     }
 
-    static func fetch(_ url: URL?) async throws -> JSONValue {
+    static func fetch(_ url: URL?, isRetry: Bool = false) async throws -> JSONValue {
         guard let url else { throw Failure.failed }
         let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 15))
         // shortcut: Wikipedia deja 10 consultas por minuto a quien no se identifica; de sobra para una persona.
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status != 429 else { throw Failure.busy }
         guard status == 200 else { throw Failure.failed }
-        return try JSONDecoder().decode(JSONValue.self, from: data)
+        let json = try JSONDecoder().decode(JSONValue.self, from: data)
+        // El buscador de Wikipedia dice a ratos que está ocupado, con un 200: no es que no haya nada.
+        if json["error"]?["code"]?.text?.contains("too-busy") == true {
+            guard !isRetry else { throw Failure.busy }
+            try await Task.sleep(for: .seconds(1))
+            return try await fetch(url, isRetry: true)
+        }
+        return json
     }
 
     // MARK: - Wikipedia
@@ -43,6 +50,149 @@ enum WebLookup {
             "action": "query", "format": "json", "formatversion": "2", "generator": "search", "gsrsearch": query, "gsrlimit": "3",
             "prop": "extracts", "exintro": "1", "explaintext": "1", "exchars": "700", "exlimit": "3",
         ])
+    }
+
+    /// El que se llama así, sin pasar por el buscador: es más rápido y nunca está ocupado.
+    static func titleURL(_ name: String) -> URL? {
+        url("https://es.wikipedia.org/w/api.php", [
+            "action": "query", "format": "json", "formatversion": "2", "titles": name, "redirects": "1",
+            "prop": "extracts", "exintro": "1", "explaintext": "1", "exchars": "700",
+        ])
+    }
+
+    /// El artículo entero del mejor resultado.
+    static func wholeArticleURL(_ query: String) -> URL? {
+        url("https://es.wikipedia.org/w/api.php", [
+            "action": "query", "format": "json", "formatversion": "2", "generator": "search", "gsrsearch": query, "gsrlimit": "1",
+            "prop": "extracts", "explaintext": "1", "exlimit": "1",
+        ])
+    }
+
+    /// El que se llama igual; si no, el primero. Las páginas de «puede referirse a» no dicen nada.
+    static func best(_ articles: [Article], for name: String) -> Article? {
+        let real = articles.filter { article in
+            !["puede referirse a", "puede hacer referencia a"].contains { ProposalText.fold(article.text).contains($0) }
+        }
+        return real.first { ProposalText.words($0.title) == ProposalText.words(name) } ?? real.first
+    }
+
+    /// Las primeras frases enteras.
+    static func lead(_ text: String) -> String {
+        var lead = ""
+        for sentence in sentences(text).prefix(3) where lead.count < 160 && (lead.isEmpty || !sentence.hasSuffix("...")) {
+            lead += (lead.isEmpty ? "" : " ") + sentence
+        }
+        return lead
+    }
+
+    /// Las frases que más tienen que ver con la pregunta, en su orden.
+    static func passages(_ text: String, about query: String, limit: Int = 1_200) -> String {
+        let all = sentences(text)
+        // Una palabra que sale poco dice más: en «Cuerpo humano», «huesos» y no «cuerpo».
+        var scores = Array(repeating: 0.0, count: all.count)
+        for word in ProposalText.keywords(query) {
+            let hits = all.indices.filter { ProposalText.score(query: [word], title: all[$0]) > 0 }
+            for index in hits { scores[index] += 1 / Double(hits.count * hits.count) }
+        }
+        let scored = all.indices.map { (index: $0, text: all[$0], score: scores[$0]) }
+        var length = 0
+        return scored.filter { $0.score > 0 }
+            .sorted { ($1.score, $0.index) < ($0.score, $1.index) }
+            .prefix { length += $0.text.count; return length <= limit }
+            .sorted { $0.index < $1.index }
+            .map(\.text).joined(separator: " ")
+    }
+
+    /// Sin pronunciaciones ni nombres en otros idiomas, que leídos en voz alta no se entienden.
+    private static func clean(_ text: String) -> String {
+        [("\u{200B}", ""), (#"\s*\(\s*\)"#, ""), (#"\s*\([^()]*(?:pronunci|/|\ben \w+:)[^()]*\)"#, "")].reduce(text) {
+            $0.replacingOccurrences(of: $1.0, with: $1.1, options: .regularExpression)
+        }
+    }
+
+    private static func sentences(_ text: String) -> [String] {
+        clean(text).split(separator: "\n").filter { !$0.hasPrefix("=") }.flatMap { line in
+            // Tras una palabra de tres letras o más: «44 a. C. En Roma» no se parte.
+            line.replacingOccurrences(of: #"(?<=[^\s.]{3}\.)\s+(?=[A-ZÁÉÍÓÚÑ«¿])"#, with: "\n", options: .regularExpression)
+                .split(separator: "\n").map(String.init)
+        }
+    }
+
+    // MARK: - Wikidata
+
+    /// Una sola consulta: busca por nombre y trae el dato de los primeros que lo tengan.
+    static func factURL(_ fact: WebFact, of name: String) -> URL? {
+        // Va dentro de la consulta: solo letras, números y poco más.
+        let name = String(name.filter { $0.isLetter || $0.isNumber || " -'".contains($0) }).trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return nil }
+        let values = fact.properties.map { property in
+            let value = switch fact.shape {
+            case .thing, .number: "?item wdt:\(property) ?v."
+            case .measure: "?item p:\(property) ?s. ?s a wikibase:BestRank; psn:\(property)/wikibase:quantityAmount ?v."
+            case .date:
+                "?item p:\(property) ?s. ?s a wikibase:BestRank; psv:\(property) ?t. ?t wikibase:timeValue ?v; wikibase:timePrecision ?prec."
+            }
+            return "{\(value) BIND(\"\(property)\" AS ?p)}"
+        }.joined(separator: " UNION ")
+        return url("https://query.wikidata.org/sparql", ["format": "json", "query": """
+            SELECT ?num ?itemLabel ?p ?v ?vLabel ?prec WHERE { SERVICE wikibase:mwapi { bd:serviceParam wikibase:endpoint \
+            "www.wikidata.org"; wikibase:api "EntitySearch"; mwapi:search "\(name)"; mwapi:language "es". ?item wikibase:apiOutputItem \
+            mwapi:item. ?num wikibase:apiOrdinal true. } \(values) SERVICE wikibase:label { bd:serviceParam wikibase:language \
+            "es,mul,en". } } ORDER BY ?num LIMIT 8
+            """])
+    }
+
+    /// La frase la escribe Planaby. nil si no hay dato.
+    static func fact(_ json: JSONValue, _ fact: WebFact, now: Date, calendar: Calendar = .current) -> String? {
+        let rows = json["results"]?["bindings"]?.list ?? []
+        func field(_ row: JSONValue, _ key: String) -> String { row[key]?["value"]?.text ?? "" }
+        guard let first = rows.first else { return nil }
+        let name = field(first, "itemLabel")
+        let own = rows.filter { field($0, "num") == field(first, "num") }
+        func values(_ property: String, _ key: String = "v") -> [String] {
+            own.filter { field($0, "p") == property }.map { field($0, key) }
+                .reduce(into: []) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }
+        }
+        guard !name.isEmpty, let property = fact.properties.first(where: { !values($0).isEmpty }) else { return nil }
+        let amount = Double(values(property)[0])
+        let things = values(property, "vLabel").formatted(.list(type: .and).locale(ProposalFormat.spanish))
+        func number(_ value: Double) -> String {
+            value.formatted(.number.locale(ProposalFormat.spanish).precision(.fractionLength(0...(value < 10 ? 2 : value < 1_000 ? 1 : 0))))
+        }
+        func date(_ property: String) -> String? {
+            own.first { field($0, "p") == property }.flatMap { day(field($0, "v"), precision: Int(field($0, "prec")) ?? 9) }
+        }
+        switch fact {
+        case .height: return amount.map { "\(name): \(number($0)) metros de \(property == "P2044" ? "altitud" : "altura")." }
+        case .length: return amount.map { "\(name): \($0 >= 1_000 ? number($0 / 1_000) + " kilómetros" : number($0) + " metros") de longitud." }
+        case .area: return amount.map { "\(name): \(number($0 / 1_000_000)) km² de superficie." }
+        case .population: return amount.map { "\(name): \(number($0)) habitantes." }
+        case .capital: return "La capital de \(name) es \(things)."
+        case .government: return "Jefatura del Gobierno de \(name): \(things)."
+        case .leader: return "Jefatura del Estado de \(name): \(things)."
+        case .birthplace: return "\(name) nació en \(things)."
+        case .author: return "\(name) es obra de \(things)."
+        case .currency: return "Moneda de \(name): \(things)."
+        case .language: return "Idioma oficial de \(name): \(things)."
+        case .died: return date("P570").map { "\(name) murió \($0)" + ($0.hasSuffix(".") ? "" : ".") }
+        case .born:
+            guard let born = date("P569") else { return nil }
+            if let died = date("P570") { return "\(name) nació \(born) y murió \(died)" + (died.hasSuffix(".") ? "" : ".") }
+            let years = ProposalFormat.day(String(values("P569")[0].prefix(10)), calendar: calendar)
+                .flatMap { calendar.dateComponents([.year], from: $0, to: now).year } ?? 0
+            return "\(name) nació \(born)" + (born.hasPrefix("el") && (0...115).contains(years) ? ": tiene \(years) años." : ".")
+        }
+    }
+
+    /// «1867-11-07T00:00:00Z» → «el 7 de noviembre de 1867». Si solo se sabe el año, «en 1547».
+    private static func day(_ text: String, precision: Int) -> String? {
+        let parts = text.drop { $0 == "-" || $0 == "+" }.prefix(10).split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, precision >= 9 else { return nil }
+        let year = "\(parts[0])" + (text.hasPrefix("-") ? " a. C." : "")
+        guard let month = RequestDates.months.first(where: { $0.value == parts[1] && $0.key != "setiembre" })?.key, precision > 9 else {
+            return "en \(year)"
+        }
+        return precision == 10 ? "en \(month) de \(year)" : "el \(parts[2]) de \(month) de \(year)"
     }
 
     /// Las mejores primero: Wikipedia las manda desordenadas, con su puesto en `index`.

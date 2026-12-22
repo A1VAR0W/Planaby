@@ -70,6 +70,12 @@ final class AIProvider {
         return "<datos>\n\(clean)\n</datos>"
     }
 
+    /// A veces el modelo copia las etiquetas en su respuesta.
+    static func unwrap(_ answer: String) -> String {
+        answer.replacingOccurrences(of: #"</?datos>"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     // MARK: - Primer paso
 
     /// Un primer paso de menos de cinco minutos para una tarea. nil sin IA o si falla.

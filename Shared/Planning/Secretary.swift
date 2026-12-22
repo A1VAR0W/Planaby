@@ -13,7 +13,7 @@ enum SecretaryQuestion: Equatable {
     /// Pregunta por la agenda, pero de algo que aún no sabe contestar.
     case unsupported
 
-    private static let courtesy: Set<String> = [
+    static let courtesy: Set<String> = [
         "hola", "oye", "planaby", "secretaria", "secretario", "por", "favor", "dime", "cuentame", "me", "puedes", "podrias", "decir",
         "decirme", "dices", "quiero", "saber", "sabes", "y", "gracias",
     ]

@@ -309,7 +309,7 @@ struct CalendarScreen: View {
             let otherYear = Calendar.current.component(.year, from: day) != Calendar.current.component(.year, from: .now)
             // En otro año el nombre corto del mes deja sitio al año («Jul 2027»).
             let style: Date.FormatStyle = switch (scope == .day, otherYear) {
-            case (true, false): .dateTime.weekday(.wide).day().month(.wide)
+            case (true, false): .dateTime.weekday(.wide).day().month(.abbreviated)
             case (true, true): .dateTime.weekday(.abbreviated).day().month(.abbreviated).year()
             case (false, false): .dateTime.month(.wide)
             case (false, true): .dateTime.month(.abbreviated).year()

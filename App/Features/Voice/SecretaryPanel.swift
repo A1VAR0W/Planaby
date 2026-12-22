@@ -10,13 +10,12 @@ struct SecretaryPanel: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let suggestions = ["¿Qué tengo mañana?", "¿Qué tareas tengo?", "¿Qué es lo próximo?"]
     private var talk: SecretaryVoice { chat.talk }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             conversation
-            if chat.waiting.isEmpty { suggestions } else { confirmation }
+            if !chat.waiting.isEmpty { confirmation }
             if talk.isOn { voiceRow } else { textRow }
         }
         .padding(Space.m)
@@ -105,23 +104,6 @@ struct SecretaryPanel: View {
         }
         .controlSize(.large)
         .font(.headline)
-    }
-
-    private var suggestions: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Space.s) {
-                ForEach(Self.suggestions, id: \.self) { text in
-                    Button(text) { ask(text) }
-                        .font(.subheadline)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 44)
-                        .background(Theme.surface, in: .capsule)
-                        .buttonStyle(.plain)
-                }
-            }
-        }
-        .scrollIndicators(.hidden)
-        .disabled(chat.isThinking)
     }
 
     // MARK: - Escribir y hablar

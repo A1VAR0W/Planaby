@@ -140,9 +140,13 @@ enum ProposalText {
         "le", "se", "me", "su", "sus", "otra", "otro",
     ]
 
+    /// En minúsculas y sin tildes.
+    static func fold(_ text: String) -> String {
+        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es")).lowercased()
+    }
+
     static func words(_ text: String) -> [String] {
-        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es"))
-            .lowercased()
+        fold(text)
             .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
             .map(String.init)
     }
