@@ -164,6 +164,7 @@ final class SecretaryChat {
     // MARK: - Cambios
 
     private func settle(_ actions: [SecretaryAction], isSpoken: Bool) -> String {
+        // shortcut: vale mientras quien pide cambios no lea internet; un servicio que busque por su cuenta no se nota.
         switch SecretaryAction.decide(actions, usedWeb: false, isSpoken: isSpoken) {
         case .doIt: return perform(actions)
         case .refuse(let reason): return say(reason)
@@ -352,7 +353,7 @@ final class SecretaryChat {
         }
         let service = connection.service
         let rules = canAct
-            ? instructions("Si te preguntan por algo que no es de la agenda, contesta con lo que sepas; si no lo sabes o depende del día de hoy, dilo.")
+            ? instructions("Si te preguntan por algo que no es de la agenda, contesta con lo que sepas; si no lo sabes o depende del día de hoy, dilo. Ahora son las \(ProposalFormat.machine.string(from: .now).suffix(5)).")
             : """
                 Te llamas \(Self.name). Contestas en español, de tú, en una a tres frases y sin formato Markdown. Si no lo sabes, dilo. \
                 Hoy es \(ProposalFormat.machine.string(from: .now).prefix(10)).\(connection.searchesWeb ? "" : " No tienes internet: si la respuesta puede haber cambiado, avisa.")
@@ -487,7 +488,12 @@ final class SecretaryChat {
                 let pages = reply.sources.prefix(3).map(\.title).joined(separator: ", ")
                 return cite(reply.text, pages.isEmpty ? "\(connection.name), sin buscar en internet" : pages)
             } catch {
-                return Task.isCancelled ? "" : say(Self.explain(error))
+                guard !Task.isCancelled else { return "" }
+                // Una clave mala se arregla en Ajustes; con lo demás (el límite, una caída), Wikipedia.
+                switch error as? AssistantError {
+                case .noKey, .badKey, .badAddress: return say(Self.explain(error))
+                default: break
+                }
             }
         }
         let terms = WebQuestion.searchTerms(question)

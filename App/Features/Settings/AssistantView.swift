@@ -260,7 +260,7 @@ struct AssistantConnectionView: View {
 
     private var privacy: String {
         "Lo que preguntas y los eventos o tareas que haga falta mirar, también los de solo lectura. " + (isGemini
-            ? "Google dice que en Europa no lo usa para mejorar sus productos; en otros países, con la clave gratis, sí. "
+            ? "Con una clave gratis, Google puede usarlo para mejorar sus productos. "
             : "Lo que haga con ello depende de ese servicio. ") + "Con Apple no sale nada."
     }
 
