@@ -198,12 +198,12 @@ struct SettingsView: View {
                 }
             }
             NavigationLink {
-                LocalModelView()
+                AssistantView()
             } label: {
                 LabeledContent {
-                    Text(LocalModel.shared.isActive ? LocalModel.shared.choice.title : "Apple Intelligence")
+                    Text(AssistantSettings.shared.active?.name ?? "Apple")
                 } label: {
-                    Label("IA de planificación", systemImage: "sparkles")
+                    Label("Tu asistente", systemImage: "sparkles")
                 }
             }
             Picker(selection: Binding(get: { modes.mode }, set: { modes.set($0) })) {
@@ -256,7 +256,7 @@ struct SettingsView: View {
             Entry(title: "Vacaciones y festivos", words: "días libres descanso saldo importar foto calendario laboral escolar", symbol: "sun.max", view: AnyView(DaysOffView(mode: .work))),
             Entry(title: "Calendarios externos", words: "ics suscripción google icloud outlook", symbol: "calendar.badge.clock", view: AnyView(ExternalCalendarsView())),
             Entry(title: "Sobre ti", words: "perfil horas buenas entrevista", symbol: "person.text.rectangle", view: AnyView(PersonalProfileView())),
-            Entry(title: "IA de planificación", words: "modelo qwen apple intelligence", symbol: "sparkles", view: AnyView(LocalModelView())),
+            Entry(title: "Tu asistente", words: "ia modelo secretario nombre voz gemini google openai clave qwen apple intelligence", symbol: "sparkles", view: AnyView(AssistantView())),
             Entry(title: "Método de concentración", words: "pomodoro tiempo descanso enfoque", symbol: "timer", view: AnyView(MethodPickerView(dismissesOnSelect: false))),
             Entry(title: "Distracciones y apps", words: "aislamiento bloquear apps concentración salir", symbol: "moon.fill", view: AnyView(IsolationSettingsView())),
             Entry(title: "Música", words: "spotify apple music youtube lista", symbol: "music.note", view: AnyView(MusicSheet())),

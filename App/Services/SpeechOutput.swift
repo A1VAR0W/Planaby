@@ -63,16 +63,24 @@ final class SpeechOutput {
         current.finish.resume()
     }
 
-    /// La mejorada o prémium de tu país, si no la de otro y, si no hay, la normal del sistema
+    /// Las que se pueden elegir en «Tu asistente».
+    static var spanishVoices: [AVSpeechSynthesisVoice] {
+        AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.hasPrefix("es-") && !$0.voiceTraits.contains(.isNoveltyVoice) }
+            .sorted { ($0.name, $0.language) < ($1.name, $1.language) }
+    }
+
+    /// La elegida. Si no hay, la mejorada o prémium de tu país, si no la de otro y, si no hay, la normal del sistema
     /// (entre las normales también están las robóticas: esa la elige iOS).
     static func voice() -> AVSpeechSynthesisVoice? {
+        if let chosen = AssistantSettings.shared.voiceID.flatMap(AVSpeechSynthesisVoice.init(identifier:)) { return chosen }
         let locale = Locale.current
         let language = locale.language.languageCode == .spanish ? "es-" + (locale.region?.identifier ?? "ES") : "es-ES"
         func rank(_ voice: AVSpeechSynthesisVoice) -> (Int, Int) {
             (voice.language == language ? 1 : 0, voice.quality.rawValue)
         }
-        return AVSpeechSynthesisVoice.speechVoices()
-            .filter { $0.language.hasPrefix("es-") && $0.quality != .default && !$0.voiceTraits.contains(.isNoveltyVoice) }
+        return spanishVoices
+            .filter { $0.quality != .default }
             .max { rank($0) < rank($1) }
             ?? AVSpeechSynthesisVoice(language: language) ?? AVSpeechSynthesisVoice(language: "es-ES")
     }

@@ -86,16 +86,37 @@ struct AssistantReply: Equatable, Sendable {
 }
 
 enum AssistantError: LocalizedError, Equatable {
-    case badAddress, badKey, tooMany, empty, server(String)
+    case badAddress, noKey(String), badKey, tooMany, empty, server(String)
 
     var errorDescription: String? {
         switch self {
         case .badAddress: "La dirección tiene que empezar por https://"
+        case .noKey(let name): "Falta la clave de \(name). Ponla en Ajustes › Tu asistente."
         case .badKey: "La clave no vale o no tiene permiso para este modelo."
         case .tooMany: "Has llegado al límite de tu clave. Prueba en un rato o con otro modelo."
         case .empty: "El modelo no ha contestado nada. Vuelve a intentarlo."
         case .server(let message): message
         }
+    }
+}
+
+/// Un servicio conectado. La clave no va aquí: está en el Llavero, con `id` como cuenta.
+struct AssistantConnection: Codable, Equatable, Identifiable, Sendable {
+    static let geminiID = "gemini"
+
+    var id = geminiID
+    var name = "Gemini"
+    /// nil en Gemini; en los demás, hasta `/v1`.
+    var base: String?
+    var model = ""
+    var searchesWeb = false
+
+    var service: AssistantService { base.map(AssistantService.openAI) ?? .gemini }
+
+    /// La dirección que se pega suele traer una barra al final o la ruta entera.
+    static func tidy(_ address: String) -> String {
+        address.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"(/chat/completions|/models)?/*$"#, with: "", options: .regularExpression)
     }
 }
 
@@ -128,11 +149,12 @@ enum AssistantService: Equatable, Sendable {
                 "systemInstruction": .object(["parts": .array([.object(["text": .string(instructions)])])]),
                 "contents": .array(turns),
             ]
-            var offered: [JSONValue] = tools.isEmpty ? [] : [.object(["functionDeclarations": .array(tools.map(\.declaration))])]
-            if searchesWeb { offered.append(.object(["googleSearch": .object([:])])) }
-            if !offered.isEmpty { body["tools"] = .array(offered) }
-            // Buscar y actuar en la misma petición: solo Gemini 3 y posteriores.
-            if searchesWeb, !tools.isEmpty { body["toolConfig"] = .object(["includeServerSideToolInvocations": .bool(true)]) }
+            // Buscar o actuar, nunca a la vez: quien hace cambios no lee nada de internet.
+            if !tools.isEmpty {
+                body["tools"] = .array([.object(["functionDeclarations": .array(tools.map(\.declaration))])])
+            } else if searchesWeb {
+                body["tools"] = .array([.object(["googleSearch": .object([:])])])
+            }
         case .openAI:
             chat = try request("/chat/completions", key: key)
             let system = JSONValue.object(["role": .string("system"), "content": .string(instructions)])
@@ -199,12 +221,25 @@ enum AssistantService: Equatable, Sendable {
         case .gemini:
             return (json["models"]?.list ?? []).compactMap { model in
                 let methods = (model["supportedGenerationMethods"]?.list ?? []).compactMap(\.text)
-                guard methods.contains("generateContent"), let name = model["name"]?.text else { return nil }
-                return name.hasPrefix("models/") ? String(name.dropFirst("models/".count)) : name
+                guard methods.contains("generateContent"), let full = model["name"]?.text else { return nil }
+                let name = full.hasPrefix("models/") ? String(full.dropFirst("models/".count)) : full
+                // La lista no dice cuáles son de imagen o de voz: solo se sabe por el nombre.
+                return name.hasPrefix("gemini") && !Self.otherUses.contains { name.contains($0) } ? name : nil
             }
         case .openAI:
             return (json["data"]?.list ?? []).compactMap { $0["id"]?.text }.sorted()
         }
+    }
+
+    private static let otherUses = [
+        "image", "tts", "live", "audio", "transcribe", "embedding", "robotics", "omni", "computer-use", "deep-research",
+    ]
+
+    /// El que se marca de entrada: el Flash al día, que es rápido y suele ser gratis. En los demás servicios
+    /// no se elige por la persona, que puede costarle dinero.
+    func suggested(from models: [String]) -> String? {
+        guard self == .gemini else { return models.count == 1 ? models[0] : nil }
+        return models.first { $0 == "gemini-flash-latest" } ?? models.first { $0.contains("flash") && !$0.contains("lite") } ?? models.first
     }
 
     func reply(from data: Data, status: Int) throws -> AssistantReply {

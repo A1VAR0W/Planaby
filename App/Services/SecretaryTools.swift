@@ -41,6 +41,27 @@ struct NewTaskArguments {
     var vence: String
 }
 
+extension AssistantTool {
+    /// Lo mismo, para los servicios con la clave de cada persona.
+    static let secretary: [AssistantTool] = [
+        .init(name: "ver_agenda", summary: "Los eventos entre dos días y las tareas pendientes",
+              fields: ["desde": "Primer día, aaaa-mm-dd", "hasta": "Último día, aaaa-mm-dd"], required: ["desde", "hasta"]),
+        .init(name: "crear_evento", summary: "Añade un evento al calendario",
+              fields: ["titulo": "Título", "inicio": "Día y hora de inicio, aaaa-mm-dd hh:mm",
+                       "fin": "Día y hora de fin, aaaa-mm-dd hh:mm. Solo si se ha dicho",
+                       "espacio": "Nombre del espacio. Solo si se ha dicho"], required: ["titulo", "inicio"]),
+        .init(name: "mover_evento", summary: "Cambia un evento de día o de hora",
+              fields: ["id": "El identificador que da ver_agenda, como e3",
+                       "inicio": "Día y hora de inicio nuevos, aaaa-mm-dd hh:mm"], required: ["id", "inicio"]),
+        .init(name: "borrar_evento", summary: "Borra un evento",
+              fields: ["id": "El identificador que da ver_agenda, como e3"], required: ["id"]),
+        .init(name: "crear_tarea", summary: "Apunta una tarea con su fecha límite",
+              fields: ["titulo": "Título", "vence": "Para qué día es, aaaa-mm-dd"], required: ["titulo", "vence"]),
+        .init(name: "completar_tarea", summary: "Marca una tarea como hecha",
+              fields: ["id": "El identificador que da ver_agenda, como t2"], required: ["id"]),
+    ]
+}
+
 /// Lo que la IA de Apple puede pedir. Nada se hace aquí: se le pasa a `SecretaryChat`.
 struct SecretaryTool<Arguments: Generable & Sendable>: Tool {
     let name: String

@@ -37,15 +37,14 @@ struct AssistantServiceTests {
     }
 
     @Test func geminiGetsItsTools() throws {
-        let request = try chat(.gemini, searchesWeb: true)
+        let request = try chat(.gemini)
         #expect(request.url?.absoluteString == "https://generativelanguage.googleapis.com/v1beta/models/modelo:generateContent")
         let json = try body(request)
         #expect(json["tools"]?.list.first?["functionDeclarations"]?.list.first?["name"] == .string("crear_evento"))
-        #expect(json["tools"]?.list.last?["googleSearch"] == .object([:]))
-        #expect(json["toolConfig"]?["includeServerSideToolInvocations"] == .bool(true))
-        // Sin buscar no se pide lo que solo tienen los modelos nuevos.
-        #expect(try body(chat(.gemini))["toolConfig"] == nil)
         #expect(try body(chat(.gemini, tools: []))["tools"] == nil)
+        #expect(try body(chat(.gemini, tools: [], searchesWeb: true))["tools"] == .array([.object(["googleSearch": .object([:])])]))
+        // Quien puede hacer cambios no lee nada de internet.
+        #expect(try body(chat(.gemini, searchesWeb: true)) == json)
     }
 
     @Test func geminiAnswersWithActionsAndSources() throws {
@@ -81,12 +80,26 @@ struct AssistantServiceTests {
 
     @Test func onlyModelsThatTalkAreOffered() throws {
         let gemini = Data(#"""
-            {"models":[{"name":"models/flash","supportedGenerationMethods":["generateContent"]},
-                       {"name":"models/embed","supportedGenerationMethods":["embedContent"]}]}
+            {"models":[{"name":"models/gemini-9-flash","supportedGenerationMethods":["generateContent"]},
+                       {"name":"models/gemini-9-flash-image","supportedGenerationMethods":["generateContent"]},
+                       {"name":"models/gemini-embed","supportedGenerationMethods":["embedContent"]}]}
             """#.utf8)
-        #expect(try AssistantService.gemini.models(from: gemini, status: 200) == ["flash"])
+        #expect(try AssistantService.gemini.models(from: gemini, status: 200) == ["gemini-9-flash"])
         let other = Data(#"{"data":[{"id":"b"},{"id":"a"}]}"#.utf8)
         #expect(try openAI.models(from: other, status: 200) == ["a", "b"])
+    }
+
+    @Test func aModelIsSuggestedOnlyWhenItIsSafe() {
+        #expect(AssistantService.gemini.suggested(from: ["gemini-9-pro", "gemini-9-flash-lite", "gemini-9-flash"]) == "gemini-9-flash")
+        #expect(AssistantService.gemini.suggested(from: ["gemini-9-flash", "gemini-flash-latest"]) == "gemini-flash-latest")
+        #expect(openAI.suggested(from: ["caro", "barato"]) == nil)
+        #expect(openAI.suggested(from: ["unico"]) == "unico")
+    }
+
+    @Test func pastedAddressesAreTidied() {
+        for address in ["https://a.com/v1", " https://a.com/v1/ ", "https://a.com/v1/chat/completions", "https://a.com/v1/models/"] {
+            #expect(AssistantConnection.tidy(address) == "https://a.com/v1")
+        }
     }
 
     @Test func failuresAreExplained() {
