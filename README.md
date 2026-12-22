@@ -14,6 +14,20 @@ El proyecto se genera con [XcodeGen](https://github.com/yonaskolb/XcodeGen) desd
 
 Recuerda refrescar la app en SideStore cada 7 días.
 
+### Desarrollar sin Mac
+
+Todo se compila en los Mac de GitHub Actions; en el PC solo se edita.
+
+- **Probar en el iPhone:** sube la rama con su PR abierta. Cuando pasan los tests, el IPA sale en la release `dev`,
+  antes de las capturas. Se instala con `livecontainer://install?url=https://github.com/A1VAR0W/Planaby/releases/download/dev/Planaby.ipa`.
+- **Ver un cambio de diseño:** pide solo las pantallas que has tocado, sin tests ni IPA:
+
+  ```
+  gh workflow run build.yml --ref release/2.0 -f pantallas="focus calendar:portrait:week"
+  gh run watch
+  gh run download -n Planaby-capturas -D capturas
+  ```
+
 ## App IDs (cuenta gratuita, máximo 3)
 
 | App ID | Uso |
