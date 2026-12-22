@@ -134,6 +134,25 @@ struct CalendarMergeTests {
         #expect(CalendarMerge.unique([monday, wednesday]).count == 2)
     }
 
+    /// «Gimnasio» dos veces en el mismo calendario: se escondía una y no se podía borrar.
+    @Test func twoRealCopiesInTheSameCalendarAreBothShown() {
+        let one = item("ek-1", "Gimnasio", 21, editable: true)
+        var two = item("ek-2", "Gimnasio", 21, editable: true)
+        #expect(CalendarMerge.unique([one, two, one]).map(\.id) == ["ek-1", "ek-2"])
+        two.calendarTitle = "Otro"
+        #expect(CalendarMerge.unique([one, two]).count == 1)
+    }
+
+    @Test func aNewEventFindsItsTwin() {
+        let items = [item("ek-1", "Gimnasio", 21, editable: true)]
+        func twin(_ title: String, _ hour: Int) -> CalendarItem? {
+            CalendarMerge.twin(title: title, start: at(12, 16, hour), end: at(12, 16, hour + 1), isAllDay: false, in: items)
+        }
+        #expect(twin(" gimnasio ", 21)?.id == "ek-1")
+        #expect(twin("Gimnasio", 20) == nil)
+        #expect(twin("Clase", 21) == nil)
+    }
+
     @Test func differentTimesAreDifferentAndAllDayGoesFirst() {
         let merged = CalendarMerge.unique([item("a", "Clase", 10), item("b", "Clase", 16), item("c", "Festivo", 0, allDay: true)])
         #expect(merged.map(\.id) == ["c", "a", "b"])
@@ -195,6 +214,19 @@ struct CalendarGridTests {
         #expect(weeks[4][3] == at(12, 31))
         #expect(weeks[4][4] == nil)
         #expect(weeks.joined().compactMap { $0 }.count == 31)
+    }
+
+    @Test func theHoursOpenWhereItMatters() {
+        func minute(_ days: [Date], _ starts: [Date] = [], saved: Date? = nil) -> Int {
+            CalendarGrid.openingMinute(days: days, starts: starts, saved: saved, now: at(12, 22, 14, 30), calendar: madrid)
+        }
+        // Lo recién guardado manda, también hoy; si es de otro día que no se ve, no cuenta.
+        #expect(minute([at(12, 22)], saved: at(12, 22, 21)) == 20 * 60)
+        #expect(minute([at(12, 22)], saved: at(12, 24, 21)) == 13 * 60 + 30)
+        // Otro día: lo primero con hora de ese día; sin nada, las 8:00.
+        #expect(minute([at(12, 24)], [at(12, 23, 7), at(12, 24, 21), at(12, 24, 16)]) == 15 * 60)
+        #expect(minute([at(12, 24)]) == 7 * 60)
+        #expect(minute([at(12, 24)], [at(12, 24, 0, 30)]) == 0)
     }
 
     @Test func aMonthThatStartsOnMonday() {

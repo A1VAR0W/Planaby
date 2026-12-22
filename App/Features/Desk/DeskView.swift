@@ -230,11 +230,14 @@ struct DeskView: View {
 
             VStack(spacing: Space.m) {
                 Spacer(minLength: 0)
-                Picker("Panel", selection: $showsTasks) {
-                    Text("Música").tag(false)
-                    Text("Tareas").tag(true)
+                HStack(spacing: Space.s) {
+                    Picker("Panel", selection: $showsTasks) {
+                        Text("Música").tag(false)
+                        Text("Tareas").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    QuickCaptureButton()
                 }
-                .pickerStyle(.segmented)
 
                 ZStack(alignment: .top) {
                     if showsTasks {
@@ -280,7 +283,6 @@ struct DeskView: View {
         }
         .padding(.horizontal, Space.l)
         .padding(.vertical, Space.m)
-        .overlay(alignment: .topTrailing) { QuickCaptureButton().padding(.trailing, 88) }
         .animation(layoutAnimation, value: showsTasks)
     }
 

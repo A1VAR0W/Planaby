@@ -44,6 +44,17 @@ struct MusicSheet: View {
                 }
             }
 
+            if provider == .spotify {
+                Section {
+                    NavigationLink { SpotifySettingsView() } label: {
+                        LabeledContent("Cuenta de Spotify", value: SpotifyController.shared.isConnected
+                                       ? (SpotifyController.shared.accountName ?? "Conectada") : "Sin conectar")
+                    }
+                } footer: {
+                    Text("Conectada, Planaby enseña lo que suena y lo controla. Sin conectar, abre la lista en Spotify.")
+                }
+            }
+
             if provider != .off {
                 Section {
                     if provider == .appleMusic {
@@ -59,17 +70,6 @@ struct MusicSheet: View {
                     Text(provider == .appleMusic
                          ? "Elige entre tus listas. Si ya suena algo, Planaby no lo corta."
                          : "Pega el enlace de la lista (Compartir › Copiar enlace). Si ya suena algo, Planaby no lo corta.")
-                }
-            }
-
-            if provider == .spotify {
-                Section {
-                    NavigationLink { SpotifySettingsView() } label: {
-                        LabeledContent("Cuenta de Spotify", value: SpotifyController.shared.isConnected
-                                       ? (SpotifyController.shared.accountName ?? "Conectada") : "Sin conectar")
-                    }
-                } footer: {
-                    Text("Conectada, Planaby enseña lo que suena y lo controla. Sin conectar, abre la lista en Spotify.")
                 }
             }
         }

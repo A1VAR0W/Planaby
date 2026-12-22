@@ -310,7 +310,7 @@ struct NowPlayingCard: View {
         let spotify = SpotifyController.shared
         switch provider {
         case .off: return "Elige dónde suena"
-        case .spotify where !spotify.isConnected: return "Sin conectar"
+        case .spotify where !spotify.isConnected: return MusicLinks.hasLink(for: phase) ? "Suena en su app" : "Sin conectar"
         case .spotify where !spotify.isRemoteConnected && !spotify.isWebLinked:
             return spotify.lastError ?? "Conecta con la app de Spotify"
         case .appleMusic where !AppleMusicController.shared.isAuthorized: return "Falta el permiso a tu música"
@@ -326,6 +326,8 @@ struct NowPlayingCard: View {
         switch provider {
         case .off:
             return choose
+        case .spotify where !spotify.isConnected && MusicLinks.hasLink(for: phase):
+            return .button("Abrir", { MusicLinks.open(for: phase) })
         case .spotify where !spotify.isConnected:
             return onChoose.map { Action.button("Conectar", $0) } ?? .nothing
         case .spotify where !spotify.isRemoteConnected && !spotify.isWebLinked:

@@ -29,7 +29,7 @@ struct FocusView: View {
             )
             if let state = timer.state {
                 ActiveSessionView(
-                    state: state, clock: clock, onMore: { sheet = .more },
+                    state: state, clock: clock, onMore: { sheet = .more }, onMusic: { sheet = .music },
                     onStopped: { summary in
                         // Valoración opcional, solo en sesiones de al menos 10 minutos.
                         if asksRating, let summary, summary.focusedSeconds >= 600 { ratingStart = summary.start }
@@ -121,17 +121,20 @@ private struct RatingTarget: Identifiable {
 
 // MARK: - Composición
 
-/// El contenido centrado y los controles siempre abajo, al alcance del pulgar. Si no cabe (texto
-/// grande, un resumen largo), lo de arriba se desplaza y los controles no se mueven.
+/// El contenido centrado y los controles siempre abajo, al alcance del pulgar. Si no cabe, primero
+/// se encoge el anillo (`content` recibe su lado); si aun así no cabe (texto grande, un resumen
+/// largo), lo de arriba se desplaza y los controles no se mueven.
 private struct FocusLayout<Content: View, Controls: View>: View {
-    @ViewBuilder let content: Content
+    @ViewBuilder let content: (CGFloat) -> Content
     @ViewBuilder let controls: Controls
 
     var body: some View {
-        GeometryReader { proxy in
+        ViewThatFits(in: .vertical) {
+            content(290).frame(maxWidth: .infinity, maxHeight: .infinity)
+            content(250).frame(maxWidth: .infinity, maxHeight: .infinity)
+            content(210).frame(maxWidth: .infinity, maxHeight: .infinity)
             ScrollView {
-                content
-                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+                content(210).frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
@@ -184,10 +187,9 @@ private struct ClockFace: View {
 
 extension View {
     /// Mueve el reloj de su sitio en reposo al de la sesión. Con «Reducir movimiento», solo se funde.
-    fileprivate func sharedClock(_ side: String, in namespace: Namespace.ID, reduceMotion: Bool) -> some View {
-        frame(maxWidth: 290, maxHeight: 290)
-            .aspectRatio(1, contentMode: .fit)
-            .matchedGeometryEffect(id: reduceMotion ? side : "clock", in: namespace, properties: .position)
+    fileprivate func sharedClock(_ place: String, side: CGFloat, in namespace: Namespace.ID, reduceMotion: Bool) -> some View {
+        frame(width: side, height: side)
+            .matchedGeometryEffect(id: reduceMotion ? place : "clock", in: namespace, properties: .position)
     }
 }
 
@@ -212,7 +214,7 @@ private struct IdleFocusView: View {
     var body: some View {
         let method = library.selected
         let main = MainTask.pick(from: tasks, events: events, mode: modes.mode)
-        FocusLayout {
+        FocusLayout { side in
             VStack(spacing: 0) {
                 Spacer(minLength: 68)
 
@@ -223,7 +225,7 @@ private struct IdleFocusView: View {
                 .padding(.bottom, Space.l)
 
                 ClockFace(text: Self.preview(of: method))
-                    .sharedClock("reposo", in: clock, reduceMotion: reduceMotion)
+                    .sharedClock("reposo", side: side, in: clock, reduceMotion: reduceMotion)
                     .animation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion), value: method.id)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Duración \(Self.preview(of: method))")
@@ -253,44 +255,39 @@ private struct IdleFocusView: View {
             }
             .padding(.horizontal, Space.l)
         } controls: {
-            VStack(spacing: Space.s) {
-                Button {
-                    start(method, task: main, isolated: isolates)
-                } label: {
-                    Text("Empezar")
-                        .font(.headline)
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                }
-                .buttonStyle(.glassProminent)
-                .tint(Theme.orange)
-                .controlSize(.large)
-
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Space.s) { alternatives() }
-                    VStack(spacing: Space.s) { alternatives() }
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Space.s) { starts(method, task: main) }
+                VStack(spacing: Space.s) { starts(method, task: main) }
             }
         }
         .sensoryFeedback(.selection, trigger: library.selectedID)
     }
 
     @ViewBuilder
-    private func alternatives() -> some View {
+    private func starts(_ method: FocusMethod, task: PlanTask?) -> some View {
+        Button {
+            start(method, task: task, isolated: isolates)
+        } label: {
+            Text("Empezar")
+                .font(.headline)
+                .foregroundStyle(.black)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 36)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(Theme.orange)
+        .controlSize(.large)
+
         // Para cuando no apetece: cinco minutos y un primer paso.
         Button(action: onStartNow) {
-            Self.alternative("5 minutos", systemImage: "figure.walk")
+            Label("5 minutos", systemImage: "figure.walk")
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 36)
         }
         .buttonStyle(.glass)
         .controlSize(.large)
         .accessibilityLabel("Sin ganas: empezar 5 minutos")
-    }
-
-    private static func alternative(_ title: String, systemImage: String) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.subheadline.weight(.medium))
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, minHeight: 32)
     }
 
     private func start(_ method: FocusMethod, task: PlanTask?, isolated: Bool = false) {
@@ -384,6 +381,7 @@ private struct ActiveSessionView: View {
     let state: TimerState
     let clock: Namespace.ID
     let onMore: () -> Void
+    let onMusic: () -> Void
     let onStopped: (CompletedSession?) -> Void
     @Environment(FocusTimer.self) private var timer
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -395,7 +393,7 @@ private struct ActiveSessionView: View {
     }
 
     var body: some View {
-        FocusLayout {
+        FocusLayout { side in
             VStack(spacing: 0) {
                 VStack(spacing: Space.s) {
                     if let end = state.phaseEnd, !state.isPaused {
@@ -410,13 +408,13 @@ private struct ActiveSessionView: View {
                 Spacer(minLength: Space.m)
 
                 clockFace
-                    .sharedClock("sesión", in: clock, reduceMotion: reduceMotion)
+                    .sharedClock("sesión", side: side, in: clock, reduceMotion: reduceMotion)
 
                 CycleDots(state: state)
                     .padding(.top, Space.m)
 
                 VStack(spacing: Space.s) {
-                    NowPlayingCard(phase: state.phase, compact: true)
+                    NowPlayingCard(phase: state.phase, compact: true, onChoose: onMusic)
                     if let step = nextStep {
                         VStack(alignment: .leading, spacing: Space.xs) {
                             Eyebrow(text: "Siguiente paso", color: Theme.secondaryText)

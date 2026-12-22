@@ -46,4 +46,22 @@ enum CalendarGrid {
               let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: last)) else { return nil }
         return DateInterval(start: calendar.startOfDay(for: first), end: end)
     }
+
+    /// El minuto que queda arriba al abrir unos días por horas, una hora antes de lo que importa: lo
+    /// recién guardado, ahora si se ve hoy, lo primero con hora, o las 8:00.
+    static func openingMinute(days: [Date], starts: [Date], saved: Date?, now: Date, calendar: Calendar = .current) -> Int {
+        func minute(_ date: Date) -> Int {
+            let parts = calendar.dateComponents([.hour, .minute], from: date)
+            return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+        }
+        func isShown(_ date: Date) -> Bool { days.contains { calendar.isDate($0, inSameDayAs: date) } }
+        let target: Int = if let saved, isShown(saved) {
+            minute(saved)
+        } else if isShown(now) {
+            minute(now)
+        } else {
+            starts.filter(isShown).map(minute).min() ?? 8 * 60
+        }
+        return max(0, target - 60)
+    }
 }

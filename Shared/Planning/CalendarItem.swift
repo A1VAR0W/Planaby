@@ -34,15 +34,20 @@ struct CalendarItem: Identifiable, Equatable, Sendable {
 enum CalendarMerge {
     /// Cada cosa una sola vez, por orden. Lo que llega por dos caminos (Outlook en iOS y su enlace
     /// ICS) se reconoce por título y horas; gana lo que se puede editar.
+    ///
+    /// Dos iguales que se pueden editar en el mismo calendario son dos de verdad (una rutina creada
+    /// dos veces): se ven las dos, para poder borrar la que sobra.
     static func unique(_ items: [CalendarItem]) -> [CalendarItem] {
         var seen: [String: Int] = [:]
         var result: [CalendarItem] = []
         for item in items {
-            let key = [
-                item.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-                "\(item.start.timeIntervalSinceReferenceDate)", "\(item.end.timeIntervalSinceReferenceDate)",
-                item.isAllDay ? "allday" : "",
-            ].joined(separator: "|")
+            let key = Self.key(item.title, item.start, item.end, isAllDay: item.isAllDay)
+            if seen[item.id] == nil, let index = seen[key], item.isEditable, result[index].isEditable,
+               item.spaceName == result[index].spaceName, item.calendarTitle == result[index].calendarTitle {
+                seen[item.id] = result.count
+                result.append(item)
+                continue
+            }
             if let index = seen[item.id] ?? seen[key] {
                 if item.isEditable, !result[index].isEditable {
                     result[index] = item
@@ -55,6 +60,20 @@ enum CalendarMerge {
             result.append(item)
         }
         return result.sorted { ($0.isAllDay ? 0 : 1, $0.start, $0.title) < ($1.isAllDay ? 0 : 1, $1.start, $1.title) }
+    }
+
+    /// Mismo título y mismas horas.
+    private static func key(_ title: String, _ start: Date, _ end: Date, isAllDay: Bool) -> String {
+        [
+            title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+            "\(start.timeIntervalSinceReferenceDate)", "\(end.timeIntervalSinceReferenceDate)", isAllDay ? "allday" : "",
+        ].joined(separator: "|")
+    }
+
+    /// Lo que ya hay igual que algo nuevo, para avisar antes de crearlo otra vez.
+    static func twin(title: String, start: Date, end: Date, isAllDay: Bool, in items: [CalendarItem]) -> CalendarItem? {
+        let wanted = key(title, start, end, isAllDay: isAllDay)
+        return items.first { key($0.title, $0.start, $0.end, isAllDay: $0.isAllDay) == wanted }
     }
 
     /// Lo que toca un día (lo de todo el día y lo que cruza la medianoche también).

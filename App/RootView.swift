@@ -297,10 +297,15 @@ struct RootView: View {
 private struct ShellChrome: ViewModifier {
     var hidesTabBar = false
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// Al volver de la sesión en horizontal las pestañas son nuevas y no hacen caso de esconderse
+    /// desde el principio: se esconden una vez puestas.
+    @State private var isPlaced = false
 
     func body(content: Content) -> some View {
         // Esta es la que manda: un `.toolbarVisibility` de la tabBar dentro de la pestaña no la oculta.
-        content.toolbarVisibility(verticalSizeClass == .compact || hidesTabBar ? .hidden : .automatic, for: .tabBar)
+        content
+            .toolbarVisibility(verticalSizeClass == .compact || (hidesTabBar && isPlaced) ? .hidden : .automatic, for: .tabBar)
+            .task { isPlaced = true }
     }
 }
 
