@@ -1,9 +1,11 @@
 name: Build IPA
 
 # build   en un Mac: tests, IPA (se puede descargar siempre, también desde una PR) y capturas.
+#         En una PR, el IPA de prueba para LiveContainer sale antes de empezar las capturas.
 # publish crea la release que lee SideStore. Solo en main y solo si build ha ido bien:
 #         una PR o una rama de trabajo nunca publican.
-# dev     en una PR, deja el IPA para LiveContainer.
+# Solo capturas, sin tests ni IPA, para ver un cambio de diseño:
+#   gh workflow run build.yml --ref release/2.0 -f pantallas="focus calendar:portrait:week"
 on:
   # Cambios solo de documentación, maquetas o el grafo no compilan: no cambian la app.
   push:
@@ -17,12 +19,17 @@ on:
         description: 'Runner de macOS (macos-15-intel si los Apple Silicon se quedan en cola)'
         required: false
         default: macos-latest
+      pantallas:
+        description: 'Solo capturas de estas pantallas: pestaña[:portrait|landscape[:day|week]], separadas por espacios. Vacío: todo'
+        required: false
+        default: ''
 
 permissions:
   contents: write
 
 concurrency:
-  group: build-${{ github.ref }}-${{ inputs.runner || 'macos-latest' }}
+  # Las capturas sueltas van aparte: no cancelan la build completa de la misma rama.
+  group: build-${{ github.ref }}-${{ inputs.runner || 'macos-latest' }}${{ inputs.pantallas && '-capturas' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -72,6 +79,7 @@ jobs:
           xcodegen generate
 
       - name: Planner unit tests
+        if: ${{ !inputs.pantallas }}
         run: |
           set -o pipefail
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
@@ -80,6 +88,7 @@ jobs:
           grep -E "Test run with|✘|passed after|failed after" test.log || tail -40 test.log
 
       - name: Build (unsigned)
+        if: ${{ !inputs.pantallas }}
         run: |
           set -o pipefail
           xcodebuild build \
@@ -98,6 +107,7 @@ jobs:
 
       # SideStore re-firma el IPA, pero lee los entitlements (App Groups) de la firma existente.
       - name: Fake-sign with entitlements
+        if: ${{ !inputs.pantallas }}
         run: |
           APP=DerivedData/Build/Products/Release-iphoneos/Planaby.app
           ldid -SWidgets/PlanabyWidgets.entitlements "$APP/PlugIns/PlanabyWidgets.appex/PlanabyWidgets"
@@ -108,6 +118,7 @@ jobs:
           ldid -SApp/Planaby.entitlements "$APP/Planaby"
 
       - name: Package IPA
+        if: ${{ !inputs.pantallas }}
         run: |
           mkdir -p Payload
           cp -R DerivedData/Build/Products/Release-iphoneos/Planaby.app Payload/
@@ -115,6 +126,7 @@ jobs:
 
       # El servidor lee estos datos para generar la fuente de SideStore/LiveContainer.
       - name: Write build metadata
+        if: ${{ !inputs.pantallas }}
         run: |
           jq -n \
             --arg version "2.0.${{ github.run_number }}" \
@@ -127,6 +139,7 @@ jobs:
 
       # IPA de prueba: se descarga desde la página de la ejecución (también en una PR).
       - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.pantallas }}
         with:
           name: Planaby-ipa
           path: |
@@ -134,9 +147,30 @@ jobs:
             metadata.json
           if-no-files-found: error
 
-      # Nunca frena la publicación: si falla, solo faltan las capturas.
+      # Cada build de prueba deja su IPA en la release «dev», siempre en la misma dirección, para
+      # instalarlo en LiveContainer sin esperar a las capturas. Sin metadata.json: la fuente de
+      # SideStore (distribution/sync.py) no la recoge y nadie recibe una versión a medias.
+      - name: Update the dev release
+        # También a mano (p. ej. en Intel cuando los Apple Silicon no tienen sitio), fuera de main.
+        if: ${{ !inputs.pantallas && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')) }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev
+          name: Planaby de prueba
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          body: |
+            Build ${{ github.run_number }} de `${{ github.head_ref || github.ref_name }}` (${{ github.event.pull_request.head.sha || github.sha }}).
+            LiveContainer: livecontainer://install?url=https://github.com/${{ github.repository }}/releases/download/dev/Planaby.ipa
+          files: Planaby.ipa
+
+      # Nunca frena la publicación: si falla, solo faltan las capturas (salvo si solo se pidieron capturas).
       - name: Build, launch and capture
-        continue-on-error: true
+        continue-on-error: ${{ !inputs.pantallas }}
+        env:
+          PANTALLAS: ${{ inputs.pantallas || 'today calendar plan focus stats settings calendar:portrait:day calendar:portrait:week' }}
         run: |
           set -o pipefail
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
@@ -149,23 +183,25 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
           mkdir -p shots
-          # Pestañas que entiende `-screenshot` (ScreenshotMode en RootView.swift).
-          for route in today calendar plan focus stats settings; do
-            for orientation in portrait landscape; do
+          # Pestañas que entiende `-screenshot` (ScreenshotMode en RootView.swift). Sin orientación, las dos.
+          for item in $PANTALLAS; do
+            [[ "$item" =~ ^(today|calendar|plan|focus|stats|settings)(:(portrait|landscape)(:(day|week|month))?)?$ ]] || { echo "::error::No conozco la pantalla «$item»"; exit 1; }
+            route=${BASH_REMATCH[1]} scope=${BASH_REMATCH[5]}
+            for orientation in ${BASH_REMATCH[3]:-portrait landscape}; do
               xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
-              xcrun simctl launch "$UDID" "$BUNDLE" -screenshot "$route" "$orientation"
+              xcrun simctl launch "$UDID" "$BUNDLE" -screenshot "$route" "$orientation" ${scope:+-scope "$scope"}
               # El simulador de CI a veces tarda en dibujar la primera pantalla.
               sleep 15
-              xcrun simctl io "$UDID" screenshot "shots/$route-$orientation.png"
+              xcrun simctl io "$UDID" screenshot "shots/$route${scope:+-$scope}-$orientation.png"
             done
           done
-          # El Calendario en vertical también en día y semana (por defecto abre el mes).
-          for scope in day week; do
-            xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
-            xcrun simctl launch "$UDID" "$BUNDLE" -screenshot calendar portrait -scope "$scope"
-            sleep 15
-            xcrun simctl io "$UDID" screenshot "shots/calendar-$scope-portrait.png"
-          done
+
+      - uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: Planaby-capturas
+          path: shots
+          if-no-files-found: error
 
       # También si se corta por tiempo: la próxima vez sigue donde se quedó.
       - name: Save DerivedData cache
@@ -175,17 +211,10 @@ jobs:
           path: DerivedData
           key: deriveddata-${{ runner.arch }}-${{ github.run_id }}
 
-      - uses: actions/upload-artifact@v7
-        continue-on-error: true
-        with:
-          name: Planaby-capturas
-          path: shots
-          if-no-files-found: error
-
   # La versión de uso diario solo sale si los tests pasan y el IPA se ha generado.
   publish:
     needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !inputs.pantallas
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -217,35 +246,3 @@ jobs:
             Planaby.ipa
             metadata.json
             distribution/icon.png
-
-  # Cada build de prueba (PR) deja su IPA en la release «dev», siempre en la misma dirección, para
-  # instalarlo en LiveContainer. Sin metadata.json: la fuente de SideStore (distribution/sync.py)
-  # no la recoge y nadie recibe una versión a medias.
-  dev:
-    needs: build
-    # También a mano (p. ej. en Intel cuando los Apple Silicon no tienen sitio), fuera de main.
-    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - name: Download the IPA built by this run
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run download ${{ github.run_id }} --repo ${{ github.repository }} --name Planaby-ipa
-
-      - name: Update the dev release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: dev
-          name: Planaby de prueba
-          prerelease: true
-          make_latest: false
-          overwrite_files: true
-          fail_on_unmatched_files: true
-          body: |
-            Build ${{ github.run_number }} de `${{ github.head_ref || github.ref_name }}` (${{ github.event.pull_request.head.sha || github.sha }}).
-            LiveContainer: livecontainer://install?url=https://github.com/${{ github.repository }}/releases/download/dev/Planaby.ipa
-          files: Planaby.ipa

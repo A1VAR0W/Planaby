@@ -13,17 +13,15 @@ struct DeskTaskList: View {
     let onInteract: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.modelContext) private var context
-    @Environment(ModeController.self) private var modes
     @Environment(FocusTimer.self) private var timer
     @Query(sort: \PlanTask.deadline) private var tasks: [PlanTask]
     @State private var deleting: PlanTask?
     @Query(filter: #Predicate<CapturedTask> { $0.statusRaw == "pending" }) private var captures: [CapturedTask]
 
     var body: some View {
-        let visible = modes.mode.visibleModes
         let calendar = Calendar.current
         let shown = tasks.filter { task in
-            guard visible.contains(task.mode) else { return false }
+            guard task.deletedAt == nil else { return false }
             guard task.isDone else { return true }
             return task.completedAt.map { calendar.isDateInToday($0) } ?? false
         }
@@ -89,7 +87,7 @@ struct DeskTaskList: View {
             }
 
             if ordered.isEmpty {
-                Text("Sin tareas en \(modes.mode.title.lowercased()).")
+                Text("Sin tareas pendientes.")
                     .font(.subheadline)
                     .foregroundStyle(ink.opacity(0.64))
                     .padding(Space.s)

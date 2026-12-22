@@ -81,7 +81,7 @@ struct TodayView: View {
             }
             Spacer()
             Menu {
-                Button("Progreso", systemImage: "chart.bar.fill") { openTab(.stats) }
+                Button("Tu semana", systemImage: "chart.bar.fill") { openTab(.stats) }
                 Button("Ajustes", systemImage: "gearshape.fill") { openTab(.settings) }
             } label: {
                 Image(systemName: "person.crop.circle.fill")
@@ -89,7 +89,7 @@ struct TodayView: View {
                     .foregroundStyle(Theme.secondaryText)
                     .frame(width: 44, height: 44)
             }
-            .accessibilityLabel("Progreso y ajustes")
+            .accessibilityLabel("Tu semana y ajustes")
         }
         .padding(.top, Space.m)
     }

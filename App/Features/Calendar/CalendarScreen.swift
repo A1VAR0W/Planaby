@@ -29,6 +29,8 @@ struct CalendarScreen: View {
     @State private var day = Calendar.current.startOfDay(for: .now)
     @State private var chosenScope = ScreenshotMode.scope.flatMap(Scope.init(rawValue:))
     @State private var editing: EventEditor.Request?
+    /// Lo último guardado: el calendario va a ese día y baja a esa hora.
+    @State private var savedStart: Date?
     /// Una rutina tocada: ¿solo este día o también los siguientes?
     @State private var routine: CalendarItem?
     /// El evento tocado: hoja abajo en vertical, panel a la derecha en horizontal.
@@ -178,7 +180,7 @@ struct CalendarScreen: View {
             Text("Es una rutina. Lo que cambies solo hoy no toca los demás días.")
         }
         .sheet(item: $editing) { request in
-            NavigationStack { EventEditor(request: request) }
+            NavigationStack { EventEditor(request: request, onSaved: showSaved) }
         }
         .sheet(isPresented: $showsSpaces) {
             NavigationStack { SpacesView() }
@@ -388,7 +390,7 @@ struct CalendarScreen: View {
                 scope == .month ? visibleDays.first { cellFrames[Availability.dayKey($0)]?.contains(point) == true } : nil
             }
             if over != hoveredDay { hoveredDay = over }
-        }, dropDay: hoveredDay)
+        }, dropDay: hoveredDay, saved: savedStart)
     }
 
     /// El mes, con los días libres del horario de Trabajo en General y en los espacios de trabajo.
@@ -494,6 +496,14 @@ struct CalendarScreen: View {
             let draft = try EventStoreWriter.draft(for: item)
             editing = EventEditor.Request(item: item, draft: draft, span: span)
         }
+    }
+
+    /// Lo guardado se ve: su día, su hora y, si el filtro lo escondía, General.
+    private func showSaved(_ start: Date, in space: CalendarSpace?) {
+        if case .space(let id) = spaces.filter, let space, space.id != id { spaces.filter = .general }
+        savedStart = start
+        let target = Calendar.current.startOfDay(for: start)
+        if target != day { go(to: target) }
     }
 
     // MARK: - Mover y días libres

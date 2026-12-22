@@ -17,10 +17,22 @@ enum MusicLinks {
         UserDefaults.standard.string(forKey: phase.isBreak ? Keys.rest : Keys.focus) ?? ""
     }
 
-    static func hasLink(for phase: PhaseKind) -> Bool { url(from: link(for: phase)) != nil }
+    static func hasLink(for phase: PhaseKind) -> Bool {
+        switch AudioHub.provider() {
+        case .off: false
+        case .appleMusic: AppleMusicController.hasPlaylist(for: phase) || url(from: link(for: phase)) != nil
+        default: url(from: link(for: phase)) != nil
+        }
+    }
 
     /// Abre la música de la fase. Los enlaces de Spotify se abren directamente en su app.
     static func open(for phase: PhaseKind) {
+        switch AudioHub.provider() {
+        case .off: return
+        // Una lista de la biblioteca suena en la app Música sin salir de Planaby.
+        case .appleMusic where AppleMusicController.shared.play(for: phase): return
+        default: break
+        }
         guard let web = url(from: link(for: phase)) else { return }
         // Con Spotify conectado se pone desde Planaby, sin salir de la app.
         let spotify = SpotifyController.shared
@@ -45,14 +57,16 @@ enum MusicLinks {
         let spotify = SpotifyController.shared
         guard let phase else {
             // Fin de la sesión: se pausa lo que sonara en Spotify.
-            if old != nil, spotify.isConnected { Task { await spotify.pause() } }
+            guard old != nil else { return }
+            if spotify.isConnected { Task { await spotify.pause() } }
+            if AudioHub.provider() == .appleMusic { AppleMusicController.shared.pause() }
             return
         }
         // De un descanso a otro (corto → largo) no hace falta cambiar de música.
         if let old, old.isBreak == phase.isBreak { return }
         if hasLink(for: phase) {
             open(for: phase)
-        } else if !phase.isBreak, spotify.isConnected {
+        } else if !phase.isBreak, spotify.isConnected, AudioHub.provider() == .spotify {
             // Sin lista de concentración: sigue lo que estabas escuchando.
             Task { await spotify.resume() }
         }

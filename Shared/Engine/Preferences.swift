@@ -8,6 +8,10 @@ enum Preferences {
     /// Al terminar la concentración: preguntar qué hacer en vez de empezar el descanso solo.
     static let askAfterFocus = "askAfterFocus"
 
+    // Solo la app: Enfoque
+    /// Al empezar, encender la Concentración del iPhone con el atajo (lo que antes era «Aislarme»).
+    static let focusIsolates = "focusIsolates"
+
     // Solo la app: modo escritorio
     static let deskDimmed = "deskDimmed"
     static let deskNightMode = "deskNightMode"

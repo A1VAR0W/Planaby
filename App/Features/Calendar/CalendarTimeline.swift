@@ -15,6 +15,8 @@ struct CalendarTimeline: View {
     var onDragLocation: (CalendarItem, CGPoint?) -> Void = { _, _ in }
     /// El día del mes bajo el dedo: al soltar, el evento va a ese día a la misma hora.
     var dropDay: Date?
+    /// Lo recién guardado: las horas bajan hasta ahí.
+    var saved: Date?
 
     /// El espacio de coordenadas que comparten el calendario y el mes.
     static let space = "calendar"
@@ -24,6 +26,7 @@ struct CalendarTimeline: View {
     @State private var drag: Drag?
     /// Apretado, aún sin levantar: se encoge un poco.
     @GestureState private var pressed: String?
+    @State private var position = ScrollPosition(idType: Never.self)
     /// Lo que ocupan las horas, en `Self.space`: soltar fuera (y no en un día del mes) no mueve nada.
     @State private var hoursFrame = CGRect.zero
 
@@ -34,6 +37,11 @@ struct CalendarTimeline: View {
         let width: CGFloat
         /// El dedo, en `CalendarTimeline.space`.
         var location: CGPoint
+    }
+
+    private struct Opening: Equatable {
+        let days: [Date]
+        let saved: Date?
     }
 
     private let hourHeight: CGFloat = 56
@@ -59,24 +67,25 @@ struct CalendarTimeline: View {
             VStack(spacing: 0) {
                 if days.count > 1 { header }
                 allDay(layouts, byID)
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        HStack(alignment: .top, spacing: 0) {
-                            hourLabels(lower, upper)
-                            ForEach(days.indices, id: \.self) { index in
-                                column(layouts[index], index: index, lower: lower, upper: upper, byID: byID, now: now)
-                                    // Lo levantado pasa por encima de los otros días.
-                                    .zIndex(drag?.day == index ? 1 : 0)
-                            }
+                ScrollView {
+                    HStack(alignment: .top, spacing: 0) {
+                        hourLabels(lower, upper)
+                        ForEach(days.indices, id: \.self) { index in
+                            column(layouts[index], index: index, lower: lower, upper: upper, byID: byID, now: now)
+                                // Lo levantado pasa por encima de los otros días.
+                                .zIndex(drag?.day == index ? 1 : 0)
                         }
-                        .padding(.vertical, Space.s)
                     }
-                    .scrollDisabled(drag != nil)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { hoursFrame = $0 }
-                    .onAppear {
-                        let hour = Calendar.current.component(.hour, from: now)
-                        proxy.scrollTo(max(lower / 60, hour - 1), anchor: .top)
-                    }
+                    .padding(.vertical, Space.s)
+                }
+                .scrollPosition($position)
+                .scrollDisabled(drag != nil)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { hoursFrame = $0 }
+                // Al abrir, al elegir otro día y al guardar. En una tarea y no en `onAppear`: antes de
+                // colocarse las horas, el iPhone no hacía caso y abría a las 00:00.
+                .task(id: Opening(days: days, saved: saved)) {
+                    let starts = items.filter { !$0.isAllDay }.map(\.start)
+                    position.scrollTo(y: CGFloat(CalendarGrid.openingMinute(days: days, starts: starts, saved: saved, now: .now)) * perMinute)
                 }
             }
         }
@@ -135,7 +144,6 @@ struct CalendarTimeline: View {
     }
 
     private func hourLabels(_ lower: Int, _ upper: Int) -> some View {
-        // Filas de verdad (no `.offset`): así `scrollTo` encuentra cada hora.
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(stride(from: lower, to: upper, by: 60)), id: \.self) { minute in
                 Text(String(format: "%02d", (minute / 60) % 24))
@@ -143,7 +151,6 @@ struct CalendarTimeline: View {
                     .foregroundStyle(Theme.secondaryText)
                     .offset(y: -6)
                     .frame(width: labelWidth, height: hourHeight, alignment: .topLeading)
-                    .id(minute / 60)
             }
         }
         .frame(width: labelWidth, height: CGFloat(upper - lower) * perMinute, alignment: .topLeading)

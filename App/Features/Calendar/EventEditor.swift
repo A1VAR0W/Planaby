@@ -1,4 +1,5 @@
 import EventKit
+import SwiftData
 import SwiftUI
 
 /// Crear o cambiar un evento o una rutina en la casa de un espacio.
@@ -13,7 +14,12 @@ struct EventEditor: View {
     }
 
     let request: Request
+    /// Guardado: su inicio y el espacio donde vive, para enseñarlo en el calendario.
+    var onSaved: (Date, CalendarSpace?) -> Void = { _, _ in }
     @Environment(\.dismiss) private var dismiss
+    @Query private var stored: [CalendarEvent]
+    /// Algo nuevo que ya existe igual: se pregunta antes de crearlo otra vez.
+    @State private var twin: EventStoreWriter.Draft?
     @State private var draft: EventStoreWriter.Draft
     @State private var choice: RoutineRule.Choice
     /// Los días de una rutina semanal (1 domingo … 7 sábado).
@@ -24,8 +30,9 @@ struct EventEditor: View {
     @State private var confirmsDelete = false
     private let spaces = CalendarSpaces.shared
 
-    init(request: Request) {
+    init(request: Request, onSaved: @escaping (Date, CalendarSpace?) -> Void = { _, _ in }) {
         self.request = request
+        self.onSaved = onSaved
         _draft = State(initialValue: request.draft)
         _choice = State(initialValue: request.draft.rule?.choice ?? .never)
         _weekdays = State(initialValue: Self.initialWeekdays(request.draft))
@@ -201,6 +208,12 @@ struct EventEditor: View {
         } message: {
             Text(problem ?? "")
         }
+        .alert("Ya tienes «\(twin?.title ?? "")» a esa hora", isPresented: Binding(get: { twin != nil }, set: { if !$0 { twin = nil } }), presenting: twin) { draft in
+            Button("Crear otro igual") { store(draft) }
+            Button("Cancelar", role: .cancel) {}
+        } message: { _ in
+            Text("Si lo creas otra vez, saldrá dos veces.")
+        }
     }
 
     /// La repetición elegida. Si no se toca nada, la de antes tal cual.
@@ -287,12 +300,28 @@ struct EventEditor: View {
                 saved.rule?.weekdays = [Calendar.current.component(.weekday, from: saved.start)]
             }
         }
+        if isNew, existsAlready(saved) {
+            twin = saved
+        } else {
+            store(saved)
+        }
+    }
+
+    /// Con el mismo título y las mismas horas el día en que empieza, en cualquier espacio.
+    private func existsAlready(_ draft: EventStoreWriter.Draft) -> Bool {
+        guard let day = CalendarGrid.span(of: [draft.start]) else { return false }
+        let around = spaces.items(in: day, legacy: stored, filter: .general)
+        return CalendarMerge.twin(title: draft.title, start: draft.start, end: draft.end, isAllDay: draft.isAllDay, in: around) != nil
+    }
+
+    private func store(_ saved: EventStoreWriter.Draft) {
         do {
             if let item = request.item {
                 try EventStoreWriter.update(item, to: saved, from: request.draft, span: request.span)
             } else {
                 try EventStoreWriter.create(saved)
             }
+            onSaved(saved.start, spaces.writableSpaces.first { $0.storeID == saved.calendarID })
             dismiss()
         } catch {
             problem = error.localizedDescription

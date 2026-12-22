@@ -56,7 +56,7 @@ struct SectionsMenu: View {
             Button("Hoy", systemImage: "sun.max.fill") { openTab(.today) }
             Button("Calendario", systemImage: "calendar") { openTab(.calendar) }
             Button("Tareas", systemImage: "checklist") { openTab(.plan) }
-            Button("Progreso", systemImage: "chart.bar.fill") { openTab(.stats) }
+            Button("Tu semana", systemImage: "chart.bar.fill") { openTab(.stats) }
             Button("Ajustes", systemImage: "gearshape.fill") { openTab(.settings) }
         } label: {
             Image(systemName: "square.grid.2x2")
@@ -68,7 +68,7 @@ struct SectionsMenu: View {
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
         .accessibilityLabel("Ir a otra sección")
-        .accessibilityHint("Hoy, Calendario, Tareas, Progreso o Ajustes. La sesión sigue en marcha.")
+        .accessibilityHint("Hoy, Calendario, Tareas, tu semana o Ajustes. La sesión sigue en marcha.")
     }
 }
 
@@ -115,7 +115,9 @@ struct RootView: View {
                             NavigationStack { TasksScreen() }.modifier(ShellChrome())
                         }
                         Tab("Enfoque", systemImage: "timer", value: AppTab.focus) {
-                            NavigationStack { FocusView() }.modifier(ShellChrome())
+                            // Concentrándose, sin pestañas (en pausa vuelven).
+                            NavigationStack { FocusView() }
+                                .modifier(ShellChrome(hidesTabBar: timer.state.map { !$0.isPaused } ?? false))
                         }
                     }
                     .tabBarMinimizeBehavior(.onScrollDown)
@@ -228,6 +230,13 @@ struct RootView: View {
         // Una sesión que empieza desde un bloque, un aviso o Siri se sigue en Enfoque.
         .onChange(of: timer.state?.sessionStart) { old, new in
             if new != nil, new != old { tab = .focus }
+            // Enfoque empieza en horizontal; después se puede girar como siempre.
+            if new != nil, old == nil, scenePhase == .active,
+               FocusOrientation.requestsLandscape(isPhone: UIDevice.current.userInterfaceIdiom == .phone,
+                                                  isLandscape: verticalSizeClass == .compact),
+               let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+            }
             // Al terminar: «Has apuntado 4 tareas durante tu sesión».
             if let old, new == nil {
                 capture.sessionEnded(start: old)
@@ -286,10 +295,17 @@ struct RootView: View {
 
 /// En horizontal, la barra de pestañas se esconde: manda `ShellRail`.
 private struct ShellChrome: ViewModifier {
+    var hidesTabBar = false
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// Al volver de la sesión en horizontal las pestañas son nuevas y no hacen caso de esconderse
+    /// desde el principio: se esconden una vez puestas.
+    @State private var isPlaced = false
 
     func body(content: Content) -> some View {
-        content.toolbarVisibility(verticalSizeClass == .compact ? .hidden : .automatic, for: .tabBar)
+        // Esta es la que manda: un `.toolbarVisibility` de la tabBar dentro de la pestaña no la oculta.
+        content
+            .toolbarVisibility(verticalSizeClass == .compact || (hidesTabBar && isPlaced) ? .hidden : .automatic, for: .tabBar)
+            .task { isPlaced = true }
     }
 }
 

@@ -84,7 +84,7 @@ enum BackupService {
     ]
     private static let localKeys = [
         "deskDimmed", "deskNightMode", "deskNightStart", "deskNightEnd", "deskKeepAwake", "deskShowsTasks", "deskShowsMusic", "frictionApps", "deskAutoMusic", "planShowsMonth", "planShowsList", "spotifyClientID",
-        "frictionEnabled", "frictionIntensity", "frictionRules", "adaptiveEnabled", "adaptiveDismissed", "learningResetDate", "prioritySenders", "senderOverrides", "leaveGuardEnabled", "leaveGuardGrace", "leaveGuardStrict", "frictionScope", "frictionPauseSeconds", "frictionPassMinutes", "musicFocusURL", "musicBreakURL", "musicAutoOpen", "messageNotifyLevel",
+        "frictionEnabled", "frictionIntensity", "frictionRules", "adaptiveEnabled", "adaptiveDismissed", "learningResetDate", "prioritySenders", "senderOverrides", "leaveGuardEnabled", "leaveGuardGrace", "leaveGuardStrict", "frictionScope", "frictionPauseSeconds", "frictionPassMinutes", "musicFocusURL", "musicBreakURL", "musicAutoOpen", "audioProvider", "focusIsolates", "messageNotifyLevel",
         "externalCalendars", "calendarSubscriptions", "calendarSpaces", "calendarSpacesAdoptedHome", "calendarSpacesAdoptedSubscriptions", CalendarMirror.enabledKey, "deviceCalendarsAdopted",
         "allowedApps.work", "allowedApps.personal", "allowedAppsCustom", "allowedAppsLimit", "askFocusRating", "secretary.muted",
     ]

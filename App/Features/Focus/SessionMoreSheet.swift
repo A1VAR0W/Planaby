@@ -122,7 +122,7 @@ struct SessionMoreSheet: View {
     private var sections: some View {
         section("Calendario", systemImage: "calendar", tab: .calendar)
         section("Tareas", systemImage: "checklist", tab: .plan)
-        section("Progreso", systemImage: "chart.bar.fill", tab: .stats)
+        section("Tu semana", systemImage: "chart.bar.fill", tab: .stats)
         section("Ajustes", systemImage: "gearshape.fill", tab: .settings)
     }
 
