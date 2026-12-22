@@ -177,8 +177,7 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcodebuild build -project Planaby.xcodeproj -scheme Planaby -configuration Debug \
             -destination "id=$UDID" -derivedDataPath DerivedData -quiet \
-            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO \
-            SWIFT_ENABLE_COMPILE_CACHE=YES CLANG_ENABLE_COMPILE_CACHE=YES
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO
           APP=$(find DerivedData/Build/Products -maxdepth 2 -name Planaby.app -path '*iphonesimulator*' | head -1)
           BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           xcrun simctl install "$UDID" "$APP"
