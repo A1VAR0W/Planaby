@@ -17,64 +17,34 @@ private func chat(_ service: AssistantService, tools: [AssistantTool] = [tool], 
     )
 }
 
-@Suite("Buscar con Tavily")
+@Suite("Buscar en toda la web")
 struct WebSearchTests {
     @Test func onlyTheQuestionIsSent() throws {
-        let request = try WebSearch.request("¿Quién ganó ayer?", key: "CLAVE")
-        #expect(request.url?.absoluteString == "https://api.tavily.com/search")
-        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer CLAVE")
-        let json = try body(request)
-        #expect(json["query"] == .string("¿Quién ganó ayer?"))
-        // «advanced» gastaría dos.
-        #expect(json["search_depth"] == .string("basic"))
-        #expect(String(decoding: try #require(request.httpBody), as: UTF8.self).contains("CLAVE") == false)
+        let request = try WebSearch.request("¿Quién ganó ayer?", region: "ES")
+        #expect(request.url?.absoluteString == "https://search.parallel.ai/mcp")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+        let sent = try body(request)["params"]
+        #expect(sent?["name"] == .string("web_search"))
+        #expect(sent?["arguments"]?["objective"] == .string("¿Quién ganó ayer? (páginas en español de España)"))
     }
 
     @Test func pagesBecomeMaterialAndSources() throws {
-        let data = Data(#"""
-            {"answer":"Ganó España.","results":[
-              {"title":"Final","url":"https://www.marca.com/a","content":"España ganó 1-0."},
-              {"title":"Otra","url":"https://marca.com/b","content":"Gol de Iniesta."},
-              {"title":"Más","url":"https://elpais.com/c","content":"En Sudáfrica."}]}
-            """#.utf8)
-        let found = try #require(try WebSearch.found(from: data, status: 200))
-        #expect(found.sources == "marca.com, elpais.com")
-        #expect(found.material == "Ganó España.\nFinal: España ganó 1-0.\nOtra: Gol de Iniesta.\nMás: En Sudáfrica.")
-        #expect(try WebSearch.found(from: Data(#"{"answer":null,"results":[]}"#.utf8), status: 200) == nil)
-        #expect(throws: WebSearch.Failure.badKey) { try WebSearch.found(from: Data(), status: 401) }
-        #expect(throws: WebSearch.Failure.spent) { try WebSearch.found(from: Data(), status: 432) }
-        for status in [403, 429, 500] {
-            #expect(throws: WebSearch.Failure.failed) { try WebSearch.found(from: Data(), status: status) }
-        }
+        let pages = ##"{"results":[{"url":"https://www.marca.com/a","title":"Final","publish_date":"2010-07-11","excerpts":["# Portada\n\n[España](https://x.es/a) ganó el **mundial** de 2010 en Sudáfrica."]},{"url":"https://marca.com/b","title":"Otra","publish_date":null,"excerpts":["Iniesta marcó el gol del mundial."]},{"url":"https://vacia.com","title":"Vacía","excerpts":[]}]}"##
+        let reply = JSONValue.object(["result": .object(["content": .array([.object(["type": .string("text"), "text": .string(pages)])])])])
+        let plain = try JSONEncoder().encode(reply)
+        let found = try #require(WebSearch.found(from: plain, about: "¿Quién ganó el mundial de 2010?"))
+        #expect(found.sources == "marca.com")
+        #expect(found.material == "Final (2010-07-11): España ganó el mundial de 2010 en Sudáfrica.\nOtra: Iniesta marcó el gol del mundial.")
+        // También como evento.
+        #expect(WebSearch.found(from: Data("event: message\ndata: ".utf8) + plain, about: "¿Quién ganó el mundial de 2010?") == found)
     }
 
-    @Test func usageIsRead() throws {
-        let data = Data(#"{"key":{"usage":3,"limit":null},"account":{"current_plan":"Researcher","plan_usage":340,"plan_limit":1000}}"#.utf8)
-        let usage = try WebSearch.usage(from: data, status: 200)
-        #expect(usage.used == 340 && usage.limit == 1_000)
-    }
-
-    @Test func warnsOnceAtOneHundredAndOnceAtTheEnd() throws {
-        let calendar = Calendar(identifier: .gregorian)
-        let december = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 23)))
-        let january = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 1)))
-        var quota = SearchQuota(used: 898, limit: 1_000, now: december, calendar: calendar)
-        quota.spend()
-        #expect(quota.notice() == nil)
-        quota.spend()
-        #expect(quota.notice() == "Te quedan 100 búsquedas de Tavily este mes.")
-        quota.spend()
-        #expect(quota.notice() == nil)
-        quota.update(used: 950, limit: 1_000)
-        #expect(quota.notice() == nil)
-        quota.exhaust()
-        #expect(quota.isSpent)
-        #expect(quota.notice()?.contains("día 1") == true)
-        #expect(quota.notice() == nil)
-        quota.roll(to: december, calendar: calendar)
-        #expect(quota.isSpent)
-        quota.roll(to: january, calendar: calendar)
-        #expect(quota.used == 0 && !quota.isSpent)
+    @Test(arguments: [
+        "", "<html>", #"{"error":{"code":-32000,"message":"rate limit"}}"#, #"{"result":{"content":[{"text":"{\"results\":[]}"}]}}"#,
+        #"{"result":{"isError":true,"content":[{"text":"Too many requests"}]}}"#,
+    ])
+    func withoutPagesThereIsNothing(_ reply: String) {
+        #expect(WebSearch.found(from: Data(reply.utf8), about: "¿Qué pasa?") == nil)
     }
 }
 

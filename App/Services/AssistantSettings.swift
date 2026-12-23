@@ -12,7 +12,7 @@ final class AssistantSettings {
         static let voice = "assistant.voice"
         static let connections = "assistant.connections"
         static let chosen = "assistant.chosen"
-        static let quota = "assistant.searches"
+        static let search = "assistant.search"
     }
 
     /// Lo escrito tal cual; vacío, «Secretario».
@@ -31,13 +31,13 @@ final class AssistantSettings {
         didSet { UserDefaults.standard.set(chosenID, forKey: Keys.chosen) }
     }
 
-    /// Las búsquedas de Tavily de este mes. nil: sin clave.
-    private(set) var quota: SearchQuota? {
-        didSet { UserDefaults.standard.set(quota.flatMap { try? JSONEncoder().encode($0) }, forKey: Keys.quota) }
+    /// Buscar en toda la web. Apagado, solo Wikipedia, Wikidata y el tiempo.
+    var canSearch: Bool {
+        didSet { UserDefaults.standard.set(canSearch, forKey: Keys.search) }
     }
 
     private init() {
-        quota = UserDefaults.standard.data(forKey: Keys.quota).flatMap { try? JSONDecoder().decode(SearchQuota.self, from: $0) }
+        canSearch = UserDefaults.standard.object(forKey: Keys.search) as? Bool ?? true
         connections = UserDefaults.standard.data(forKey: Keys.connections)
             .flatMap { try? JSONDecoder().decode([AssistantConnection].self, from: $0) } ?? []
     }
@@ -68,49 +68,6 @@ final class AssistantSettings {
         connections.removeAll { $0.id == connection.id }
         if chosenID == connection.id { chosenID = nil }
     }
-
-    // MARK: - Tavily
-
-    var canSearch: Bool {
-        quota?.roll(to: .now)
-        return quota.map { !$0.isSpent } ?? false
-    }
-
-    /// Comprueba la clave y mira cuánto se ha gastado. `newKey` nil: con la que ya hay.
-    func checkSearch(newKey: String? = nil) async throws {
-        guard let key = newKey ?? KeychainStore.value(for: WebSearch.account) else {
-            quota = nil
-            return
-        }
-        let (data, status) = try await AssistantClient.send(WebSearch.usageRequest(key: key))
-        let usage = try WebSearch.usage(from: data, status: status)
-        if let newKey, !KeychainStore.set(newKey, for: WebSearch.account) { throw WebSearch.Failure.failed }
-        if newKey != nil || quota == nil { quota = SearchQuota(used: usage.used, limit: usage.limit, now: .now) }
-        quota?.roll(to: .now)
-        quota?.update(used: usage.used, limit: usage.limit)
-    }
-
-    func removeSearch() {
-        KeychainStore.set(nil, for: WebSearch.account)
-        quota = nil
-    }
-
-    /// nil si no hay clave, si no quedan búsquedas o si no ha encontrado nada.
-    func search(_ question: String) async throws -> WebSearch.Found? {
-        guard canSearch, let key = KeychainStore.value(for: WebSearch.account) else { return nil }
-        do {
-            let (data, status) = try await AssistantClient.send(WebSearch.request(question, key: key))
-            let found = try WebSearch.found(from: data, status: status)
-            quota?.spend()
-            return found
-        } catch WebSearch.Failure.spent {
-            quota?.exhaust()
-            return nil
-        }
-    }
-
-    /// Lo que hay que contar de las búsquedas que quedan, una sola vez.
-    func searchNotice() -> String? { quota?.notice() }
 }
 
 /// Envía las peticiones de `AssistantService`. No guarda nada en disco.

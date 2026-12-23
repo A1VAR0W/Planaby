@@ -488,23 +488,16 @@ final class SecretaryChat {
         return answer
     }
 
-    /// Busca en la web, si hay clave de Tavily, y contesta. Al acabarse las búsquedas, lo cuenta.
+    /// Busca en la web y contesta. Si el servicio ya busca por su cuenta, no se busca dos veces.
     private func read(about question: String) async throws -> String {
         let settings = AssistantSettings.shared
         var found: WebSearch.Found?
-        // Si el servicio ya busca por su cuenta, no se gasta otra búsqueda.
-        if settings.active?.searchesWeb != true {
-            do {
-                found = try await settings.search(question)
-            } catch {
-                guard !Task.isCancelled else { return "" }
-                // Una clave mala se arregla en Ajustes; si no responde, se sigue sin él.
-                if error as? WebSearch.Failure == .badKey { return say(error.localizedDescription) }
-            }
+        if settings.canSearch, settings.active?.searchesWeb != true,
+           let (data, status) = try? await AssistantClient.send(WebSearch.request(question)), status == 200 {
+            found = WebSearch.found(from: data, about: question)
         }
-        let answer = try await answer(question, with: found)
-        guard !Task.isCancelled, let notice = settings.searchNotice() else { return answer }
-        return answer + " " + say(notice)
+        guard !Task.isCancelled else { return "" }
+        return try await answer(question, with: found)
     }
 
     /// Contesta el servicio elegido; si no, Apple, solo con lo que dicen las páginas o el artículo. Sin IA,
@@ -527,7 +520,6 @@ final class SecretaryChat {
         if let found {
             if AIProvider.isAvailable, let answer = await phrase(question, from: found.material) { return cite(answer, found.sources) }
             guard !Task.isCancelled else { return "" }
-            if !found.summary.isEmpty { return cite(found.summary, found.sources) }
         }
         let terms = WebQuestion.searchTerms(question)
         async let intros = WebLookup.fetch(WebLookup.articlesURL(terms))
@@ -547,6 +539,7 @@ final class SecretaryChat {
     private func phrase(_ question: String, from material: String) async -> String? {
         let session = AIProvider.session(instructions: """
             Contestas en español a una pregunta, en una o dos frases, solo con lo que dicen los datos. \
+            Hoy es \(ProposalFormat.machine.string(from: .now).prefix(10)). \
             Si los datos no contestan a la pregunta, responde solo: NO LO DICE.
             """)
         let prompt = "\(AIProvider.wrap(material, limit: 2_600))\nPregunta: \(question)"
