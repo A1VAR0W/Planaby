@@ -21,6 +21,8 @@ private func chat(_ service: AssistantService, tools: [AssistantTool] = [tool], 
 struct WebSearchTests {
     @Test func onlyTheQuestionIsSent() throws {
         let request = try WebSearch.request("¿Quién ganó ayer?", region: "ES")
+        // «001» es el mundo entero: no es un país.
+        #expect(try body(WebSearch.request("¿Quién ganó ayer?", region: "001"))["params"]?["arguments"]?["objective"] == .string("¿Quién ganó ayer? (páginas en español)"))
         #expect(request.url?.absoluteString == "https://search.parallel.ai/mcp")
         #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
         let sent = try body(request)["params"]

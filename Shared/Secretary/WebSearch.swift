@@ -18,7 +18,7 @@ enum WebSearch {
         request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
         let question = String(question.prefix(400))
         // Sin el país, «noticias de hoy» trae las de México.
-        let country = region.flatMap { Locale(identifier: "es").localizedString(forRegionCode: $0) }
+        let country = region.flatMap { $0.contains(where: \.isNumber) ? nil : Locale(identifier: "es").localizedString(forRegionCode: $0) }
         request.httpBody = try JSONEncoder().encode(JSONValue.object([
             "jsonrpc": .string("2.0"), "id": .number(1), "method": .string("tools/call"),
             "params": .object(["name": .string("web_search"), "arguments": .object([
