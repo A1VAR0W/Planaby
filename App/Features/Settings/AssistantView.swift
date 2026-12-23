@@ -45,7 +45,7 @@ struct AssistantView: View {
                     }
                     .buttonStyle(.borderless)
                 }
-                choice("Apple", AIProvider.isAvailable ? "En el iPhone · sin internet" : "Ahora no está disponible", id: nil)
+                choice("Apple", AIProvider.isAvailable ? "En el iPhone · sin clave" : "Ahora no está disponible", id: nil)
                 NavigationLink {
                     LocalModelView()
                 } label: {
@@ -69,7 +69,7 @@ struct AssistantView: View {
             } header: {
                 Text("Buscar en internet")
             } footer: {
-                Text("Noticias, precios, horarios y lo que no está en Wikipedia. Gratis y sin cuenta. Lo busca Parallel, que solo recibe tu pregunta, nunca tu agenda. Puede guardarla: no escribas datos personales en lo que busques.")
+                Text("Noticias, precios, horarios y lo que no está en Wikipedia. Gratis y sin cuenta. Lo busca Parallel, que solo recibe tu pregunta y tu país, nunca tu agenda. Puede guardarla: no escribas datos personales en lo que busques.")
             }
 
             Section("Qué puede hacer") {
@@ -269,7 +269,7 @@ struct AssistantConnectionView: View {
     private var privacy: String {
         "Lo que preguntas y los eventos o tareas que haga falta mirar, también los de solo lectura. " + (isGemini
             ? "Con una clave gratis, Google puede usarlo para mejorar sus productos. "
-            : "Lo que haga con ello depende de ese servicio. ") + "Con Apple no sale nada."
+            : "Lo que haga con ello depende de ese servicio. ") + "Con Apple, tu agenda no sale."
     }
 
     private func load() async {
