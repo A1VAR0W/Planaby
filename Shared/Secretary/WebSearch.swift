@@ -29,29 +29,39 @@ enum WebSearch {
         return request
     }
 
+    /// Sin cuenta hay un límite. El aviso llega como un error, aunque el estado sea 200.
+    static func isLimited(_ data: Data) -> Bool {
+        reply(data)?["error"]?["message"]?.text?.localizedCaseInsensitiveContains("rate limit") == true
+    }
+
     /// nil si no ha encontrado nada o no ha podido buscar.
     static func found(from data: Data, about question: String) -> Found? {
-        // Llega suelto o como evento, tras «data:».
-        let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
-        let body = lines.last { $0.hasPrefix("data:") }.map { Data($0.dropFirst(5).utf8) } ?? data
-        guard let reply = json(body)?["result"], reply["isError"] != .bool(true),
+        guard let reply = Self.reply(data)?["result"], reply["isError"] != .bool(true),
               let text = reply["content"]?.list.first?["text"]?.text,
               let pages = json(Data(text.utf8))?["results"]?.list else { return nil }
         let terms = WebQuestion.searchTerms(question)
+        // En una portada, las frases con «noticias» o «hoy» no son las noticias: valen los primeros titulares.
+        let isNews = ProposalText.words(question).contains("noticias")
         var texts: [String] = []
         var sites: [String] = []
         for page in pages where texts.count < 5 {
             let whole = plain((page["excerpts"]?.list ?? []).compactMap(\.text).joined(separator: "\n"))
             guard !whole.isEmpty else { continue }
-            let useful = WebLookup.passages(whole, about: terms, limit: 420)
+            let useful = isNews ? "" : WebLookup.passages(whole, about: terms, limit: 850)
             let date = page["publish_date"]?.text.map { " (\($0))" } ?? ""
-            texts.append("\(page["title"]?.text ?? "")\(date): \(useful.isEmpty ? String(whole.prefix(420)) : useful)")
+            texts.append("\(page["title"]?.text ?? "")\(date): \(useful.isEmpty ? String(whole.prefix(850)) : useful)")
             if var site = page["url"]?.text.flatMap(URL.init(string:))?.host() {
                 if site.hasPrefix("www.") { site.removeFirst(4) }
                 if !sites.contains(site) { sites.append(site) }
             }
         }
         return texts.isEmpty ? nil : Found(material: texts.joined(separator: "\n"), sources: sites.prefix(3).joined(separator: ", "))
+    }
+
+    /// Llega suelto o como evento, tras «data:».
+    private static func reply(_ data: Data) -> JSONValue? {
+        let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
+        return json(lines.last { $0.hasPrefix("data:") }.map { Data($0.dropFirst(5).utf8) } ?? data)
     }
 
     private static func json(_ data: Data) -> JSONValue? { try? JSONDecoder().decode(JSONValue.self, from: data) }

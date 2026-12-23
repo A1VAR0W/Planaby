@@ -81,6 +81,8 @@ enum WebQuestion: Equatable, Sendable {
     private static let changing: Set<String> = [
         "precio", "precios", "horario", "horarios", "resultado", "resultados", "noticias", "entradas", "hoy", "ayer", "manana",
     ]
+    /// «Precio del iPhone 18», sin preguntar. «Horario» no: «horario de mañana» es de su agenda.
+    private static let lookedUp: Set<String> = ["precio", "precios", "resultado", "resultados"]
     private static let outside: Set<String> = ["abre", "abren", "cierra", "cierran", "juega", "juegan", "echan", "ponen"]
     static let asking: Set<String> = [
         "que", "quien", "quienes", "cual", "cuales", "cuando", "cuanto", "cuanta", "cuantos", "cuantas", "donde", "como", "por", "en",
@@ -145,6 +147,7 @@ enum WebQuestion: Equatable, Sendable {
         }
         // «¿A qué hora cierra…?», pero no «¿a qué hora quedé…?», que es de su agenda.
         if newsStarts.contains(words[0]), words.contains("noticias") { return .open }
+        if words.count >= 2, let first = words.first(where: { !articles.contains($0) }), lookedUp.contains(first) { return .open }
         if joined.hasPrefix(" a que hora "), !outside.isDisjoint(with: words) { return .open }
         return words.count >= 3 && asking.contains(words[0]) && chat.isDisjoint(with: words) ? .open : nil
     }

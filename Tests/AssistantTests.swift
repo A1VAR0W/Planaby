@@ -41,6 +41,36 @@ struct WebSearchTests {
         #expect(WebSearch.found(from: Data("event: message\ndata: ".utf8) + plain, about: "¿Quién ganó el mundial de 2010?") == found)
     }
 
+    /// En el iPhone, «¿a qué hora cierra?» solo decía Nochebuena y las noticias eran frases sueltas.
+    @Test func theUsefulPartOfThePageIsKept() throws {
+        func material(_ text: String, about question: String) throws -> String {
+            let pages = JSONValue.object(["results": .array([.object([
+                "url": .string("https://a.es"), "title": .string("A"), "excerpts": .array([.string(text)]),
+            ])])])
+            let inner = String(decoding: try JSONEncoder().encode(pages), as: UTF8.self)
+            let reply = JSONValue.object(["result": .object(["content": .array([.object(["text": .string(inner)])])])])
+            return try #require(WebSearch.found(from: JSONEncoder().encode(reply), about: question)).material
+        }
+        let shop = """
+            La mayoría de las tiendas de Mercadona abren de 9:00 a 21:30: 1302 de 1599 (81 %).
+            Mercadona cerrará sus supermercados en España y en Portugal a las 18:00 horas los días 24 y 31 de diciembre, \
+            una hora antes de lo que hasta ahora venía haciendo, cuando el cierre se producía a las 19:00 horas.
+            El nuevo horario de Mercadona permitirá a la plantilla disponer de más tiempo para compartir con familiares y amigos \
+            en dos fechas especialmente señaladas, según explica la compañía.
+            Mercadona adelantará a las 18:00 horas el cierre de todas sus tiendas en Nochebuena y en Nochevieja.
+            """
+        #expect(try material(shop, about: "¿A qué hora cierra hoy el Mercadona?").contains("9:00 a 21:30"))
+        let front = "1. El Gordo cae en Aranda de Duero\n2. El Congreso aprueba el impuesto\nÚltimas noticias de hoy en España."
+        #expect(try material(front, about: "noticias de hoy").contains("Aranda de Duero"))
+    }
+
+    @Test func theLimitIsRecognised() {
+        let limited = #"{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"You've hit the free-tier rate limit for Parallel MCP."}}"#
+        #expect(WebSearch.isLimited(Data(limited.utf8)))
+        #expect(WebSearch.isLimited(Data("event: message\ndata: \(limited)".utf8)))
+        #expect(!WebSearch.isLimited(Data(#"{"result":{"content":[{"text":"{\"results\":[]}"}]}}"#.utf8)))
+    }
+
     @Test(arguments: [
         "", "<html>", #"{"error":{"code":-32000,"message":"rate limit"}}"#, #"{"result":{"content":[{"text":"{\"results\":[]}"}]}}"#,
         #"{"result":{"isError":true,"content":[{"text":"Too many requests"}]}}"#,
@@ -336,6 +366,8 @@ struct SecretaryRulesTests {
         for news in ["noticias de hoy", "Dime las últimas noticias de Apple", "¿Qué noticias hay?"] { #expect(web(news) == .open) }
         for task in ["recuérdame ver las noticias a las 9", "ver las noticias mañana", "apunta leer las noticias"] { #expect(web(task) == nil) }
         #expect(web("¿A qué hora cierra el Mercadona?") == .open)
+        for search in ["precio del iPhone 18 Pro", "El precio de la luz", "resultado del Real Madrid"] { #expect(web(search) == .open) }
+        for own in ["precio", "horario de mañana", "resultado de mi examen", "apunta el precio de la luz"] { #expect(web(own) == nil) }
         #expect(web("Busca el precio de la gasolina") == .open)
         // De la agenda o dudoso: no sale del iPhone.
         #expect(web("¿A qué hora quedé con Ana?") == nil)

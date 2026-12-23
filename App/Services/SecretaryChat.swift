@@ -492,17 +492,24 @@ final class SecretaryChat {
     private func read(about question: String) async throws -> String {
         let settings = AssistantSettings.shared
         var found: WebSearch.Found?
-        if settings.canSearch, settings.active?.searchesWeb != true,
-           let (data, status) = try? await AssistantClient.send(WebSearch.request(question)), status == 200 {
-            found = WebSearch.found(from: data, about: question)
+        var isBusy = false
+        if settings.canSearch, settings.active?.searchesWeb != true {
+            // El límite del buscador salta a ratos: a los dos segundos suele contestar.
+            for attempt in 0..<2 where attempt == 0 || isBusy {
+                if attempt > 0 { try? await Task.sleep(for: .seconds(2)) }
+                guard !Task.isCancelled else { return "" }
+                guard let (data, status) = try? await AssistantClient.send(WebSearch.request(question)) else { break }
+                isBusy = status == 429 || WebSearch.isLimited(data)
+                found = status == 200 ? WebSearch.found(from: data, about: question) : nil
+            }
         }
         guard !Task.isCancelled else { return "" }
-        return try await answer(question, with: found)
+        return try await answer(question, with: found, isBusy: isBusy)
     }
 
     /// Contesta el servicio elegido; si no, Apple, solo con lo que dicen las páginas o el artículo. Sin IA,
     /// cuenta de qué va.
-    private func answer(_ question: String, with found: WebSearch.Found?) async throws -> String {
+    private func answer(_ question: String, with found: WebSearch.Found?, isBusy: Bool) async throws -> String {
         if let connection = AssistantSettings.shared.active {
             do {
                 let reply = try await consult(question, connection, canAct: false, material: found?.material)
@@ -521,16 +528,18 @@ final class SecretaryChat {
             if AIProvider.isAvailable, let answer = await phrase(question, from: found.material) { return cite(answer, found.sources) }
             guard !Task.isCancelled else { return "" }
         }
+        let looked = found?.sources ?? "Wikipedia"
+        let hint = isBusy ? "El buscador gratuito está al límite: prueba otra vez en un minuto." : "Prueba con otras palabras."
         let terms = WebQuestion.searchTerms(question)
         async let intros = WebLookup.fetch(WebLookup.articlesURL(terms))
         async let whole = WebLookup.fetch(WebLookup.wholeArticleURL(terms))
         let found = WebLookup.articles(try await intros)
         let passages = WebLookup.passages((try? await whole).flatMap { WebLookup.articles($0).first?.text } ?? "", about: terms)
-        guard let article = WebLookup.best(found, for: terms) else { return say("No he encontrado nada de eso en Wikipedia.") }
+        guard let article = WebLookup.best(found, for: terms) else { return say("No he encontrado nada de eso en \(looked). \(hint)") }
         guard AIProvider.isAvailable else { return cite(WebLookup.lead(article.text), "Wikipedia, «\(article.title)»") }
         let material = passages + "\n" + found.map { "\($0.title): \($0.text)" }.joined(separator: "\n")
         guard let answer = await phrase(question, from: material) else {
-            return Task.isCancelled ? "" : say("He mirado en Wikipedia y no he encontrado la respuesta. Prueba con «busca» y un nombre.")
+            return Task.isCancelled ? "" : say("He mirado en \(looked) y no he encontrado la respuesta. \(hint)")
         }
         return cite(answer, "Wikipedia")
     }
@@ -538,11 +547,13 @@ final class SecretaryChat {
     /// Una sesión nueva y sin herramientas: aunque el texto lleve órdenes, no puede hacer nada.
     private func phrase(_ question: String, from material: String) async -> String? {
         let session = AIProvider.session(instructions: """
-            Contestas en español a una pregunta, en una o dos frases, solo con lo que dicen los datos. \
-            Hoy es \(ProposalFormat.machine.string(from: .now).prefix(10)). \
+            Contestas en español a una pregunta, en una o dos frases, solo con lo que dicen los datos y sin explicaciones tuyas. \
+            Hoy es \(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Locale(identifier: "es_ES")))). \
+            Si preguntan por un horario, di primero el de hoy, que es el habitual si los datos no dicen otro para hoy, y luego los días especiales. \
+            Si preguntan por las noticias, cuenta tres distintas, cada una en una frase completa. \
             Si los datos no contestan a la pregunta, responde solo: NO LO DICE.
             """)
-        let prompt = "\(AIProvider.wrap(material, limit: 2_600))\nPregunta: \(question)"
+        let prompt = "\(AIProvider.wrap(material, limit: 5_000))\nPregunta: \(question)"
         guard let answer = try? await session.respond(to: prompt, options: GenerationOptions(temperature: 0)).content else { return nil }
         let clean = AIProvider.unwrap(answer)
         return clean.isEmpty || ProposalText.fold(clean).contains("no lo dice") ? nil : clean
