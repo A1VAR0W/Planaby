@@ -13,6 +13,41 @@ struct SecretaryPanel: View {
     private var talk: SecretaryVoice { chat.talk }
 
     var body: some View {
+        VStack(spacing: Space.s) {
+            if let notice = chat.notice {
+                toast(notice).transition(.rise(reduceMotion: reduceMotion))
+            }
+            panel
+        }
+        .frame(maxWidth: 420)
+        .padding(.horizontal, Space.m)
+        .padding(.bottom, Space.s)
+        .animation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion), value: chat.notice)
+        .animation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion), value: chat.lines.count)
+        .animation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion), value: talk.phase)
+        .sensoryFeedback(.selection, trigger: talk.phase)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(SecretaryChat.name)
+        .accessibilityAction(.escape) { chat.isOpen = false }
+    }
+
+    /// Informa sin meterse en la conversación.
+    private func toast(_ text: String) -> some View {
+        HStack(spacing: Space.s) {
+            Image(systemName: "info.circle").foregroundStyle(Theme.orange).accessibilityHidden(true)
+            Text(text)
+                .font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            side("xmark", label: "Cerrar el aviso") { chat.closeNotice() }
+        }
+        .padding(.leading, Space.m)
+        .padding(.vertical, 2)
+        .background(Theme.surface, in: .rect(cornerRadius: 20))
+        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.hairline) }
+    }
+
+    private var panel: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             conversation
             if !chat.waiting.isEmpty { confirmation }
@@ -22,15 +57,6 @@ struct SecretaryPanel: View {
         .background(Color(red: 0.10, green: 0.09, blue: 0.08), in: .rect(cornerRadius: 30))
         .overlay { RoundedRectangle(cornerRadius: 30).strokeBorder(Theme.orange.opacity(0.28)) }
         .shadow(color: .black.opacity(0.6), radius: 30, y: 16)
-        .frame(maxWidth: 420)
-        .padding(.horizontal, Space.m)
-        .padding(.bottom, Space.s)
-        .animation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion), value: chat.lines.count)
-        .animation(Motion.adaptive(Motion.standard, reduceMotion: reduceMotion), value: talk.phase)
-        .sensoryFeedback(.selection, trigger: talk.phase)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(SecretaryChat.name)
-        .accessibilityAction(.escape) { chat.isOpen = false }
     }
 
     // MARK: - Conversación

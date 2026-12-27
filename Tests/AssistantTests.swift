@@ -378,6 +378,12 @@ struct SecretaryRulesTests {
         ChangeRequest.parse(text, spaces: ["Personal", "Trabajo"], now: now, calendar: calendar)
     }
 
+    @Test func outOfTokensNamesWhoStopsAndWhoAnswers() {
+        let bridge = AssistantConnection(id: "x", name: "Codex", base: "https://a/v1", model: "codex")
+        #expect(bridge.outOfTokens(local: "Qwen3.5 4B") == "ChatGPT se encuentra sin tokens. Contesta la IA local configurada: Qwen3.5 4B.")
+        #expect(AssistantConnection().outOfTokens(local: "Apple Intelligence").hasPrefix("Gemini se encuentra sin tokens."))
+    }
+
     /// Tras una búsqueda, «apúntalo» habla de lo que se acaba de decir: preguntar el día sería no escuchar.
     @Test func notingWhatWasJustSaidIsForTheAI() throws {
         for text in ["apúntalo como prueba eclipse", "añádelo", "apúntamelo en el calendario"] {

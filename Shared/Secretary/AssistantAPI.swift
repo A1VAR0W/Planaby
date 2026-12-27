@@ -93,7 +93,7 @@ enum AssistantError: LocalizedError, Equatable {
         case .badAddress: "La dirección tiene que empezar por https://"
         case .noKey(let name): "Falta la clave de \(name). Ponla en Ajustes › Tu asistente."
         case .badKey: "La clave no vale o no tiene permiso para este modelo."
-        case .tooMany: "Has llegado al límite de tu clave. Prueba en un rato o con otro modelo."
+        case .tooMany: "El servicio ha llegado a su límite. Prueba en un rato o con otro modelo."
         case .empty: "El modelo no ha contestado nada. Vuelve a intentarlo."
         case .server(let message): message
         }
@@ -117,6 +117,12 @@ struct AssistantConnection: Codable, Equatable, Identifiable, Sendable {
     var sharesContext: Bool?
 
     var service: AssistantService { id == Self.qwen.id ? .onDevice : base.map(AssistantService.openAI) ?? .gemini }
+
+    /// `local`: la IA del iPhone que contesta en su lugar.
+    func outOfTokens(local: String) -> String {
+        // El puente del servidor se presenta con el modelo «codex»: los tokens son del plan de ChatGPT.
+        "\(model == "codex" ? "ChatGPT" : name) se encuentra sin tokens. Contesta la IA local configurada: \(local)."
+    }
 
     /// La dirección que se pega suele traer una barra al final o la ruta entera.
     static func tidy(_ address: String) -> String {

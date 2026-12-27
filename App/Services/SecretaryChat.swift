@@ -1,3 +1,4 @@
+import Accessibility
 import EventKit
 import Foundation
 import FoundationModels
@@ -29,6 +30,8 @@ final class SecretaryChat {
     private(set) var isThinking = false
     /// Espera un toque: «Hacerlo» o «No».
     private(set) var waiting: [SecretaryAction] = []
+    /// Un aviso fuera de la conversación, que se cierra con una X.
+    private(set) var notice: String?
     let talk = SecretaryVoice()
 
     @ObservationIgnored private var proposed: [SecretaryAction] = []
@@ -47,6 +50,11 @@ final class SecretaryChat {
     @ObservationIgnored private var talkingTo: AssistantConnection?
     /// Cuándo contestó por última vez.
     @ObservationIgnored private var reachedAt: Date?
+    /// El servicio que se ha quedado sin tokens: durante un rato ni se le pregunta, y así la IA local contesta antes.
+    // shortcut: cinco minutos fijos; cuando el puente diga a qué hora vuelve el cupo, hasta entonces.
+    @ObservationIgnored private var restingUntil: Date?
+    /// De quién se ha avisado ya: cerrado el aviso, no vuelve hasta que el servicio conteste y se agote otra vez.
+    @ObservationIgnored private var warnedAbout: String?
     @ObservationIgnored private var agendaTurns: [[JSONValue]] = []
     /// En la conversación de la agenda ha entrado algo de internet. Vale hasta que se olvida entera: lo leído se
     /// repite en las respuestas de después.
@@ -77,6 +85,7 @@ final class SecretaryChat {
         isThinking = true
         defer { isThinking = false }
         searched = nil
+        if AssistantSettings.shared.active?.id != warnedAbout { isBack() }
 
         if !waiting.isEmpty || pending != nil {
             switch ProposalText.words(text).joined(separator: " ") {
@@ -123,10 +132,19 @@ final class SecretaryChat {
             } catch {
                 guard !Task.isCancelled else { return "" }
                 proposed = []
-                // Sin conexión contesta Apple; lo demás (la clave, el límite) se cuenta.
+                searched = nil
+                // Sin conexión o sin tokens contesta la IA del iPhone; lo demás (la clave) se cuenta.
                 let isUnreachable = AssistantClient.isUnreachable(error)
-                guard AssistantClient.isOffline(error) || isUnreachable, AIProvider.isAvailable else { return say(Self.explain(error)) }
-                if isUnreachable { say("\(connection.name) no responde. Contesta la IA de Apple.") }
+                let isOut = error as? AssistantError == .tooMany
+                if isOut, let reply = await standIn(for: connection, text, canAct: true) {
+                    answer = reply.text
+                    isApple = false
+                }
+                guard !Task.isCancelled else { return "" }
+                if isApple {
+                    guard AssistantClient.isOffline(error) || isUnreachable || isOut, AIProvider.isAvailable else { return say(Self.explain(error)) }
+                    if isUnreachable { say("\(connection.name) no responde. Contesta la IA de Apple.") }
+                }
             }
         }
         if isApple {
@@ -373,10 +391,46 @@ final class SecretaryChat {
 
     // MARK: - Un servicio con la clave de la persona, o Qwen
 
+    /// Sin tokens: lo avisa fuera de la conversación y contesta la IA local configurada. nil: le toca a Apple, si está.
+    private func standIn(for connection: AssistantConnection, _ text: String, canAct: Bool, material: String? = nil) async -> AssistantReply? {
+        // Sin páginas que leer, a una pregunta de internet contestaría de memoria.
+        if LocalModel.shared.isActive, canAct || material != nil {
+            warn(connection.outOfTokens(local: LocalModel.shared.choice.title), about: connection)
+            if let reply = try? await consult(text, .qwen, canAct: canAct, material: material) { return reply }
+            proposed = []
+            searched = nil
+        }
+        guard !Task.isCancelled else { return nil }
+        guard AIProvider.isAvailable else {
+            notice = nil
+            return nil
+        }
+        warn(connection.outOfTokens(local: "Apple Intelligence"), about: connection)
+        return nil
+    }
+
+    private func warn(_ text: String, about connection: AssistantConnection) {
+        guard warnedAbout != connection.id || notice != nil else { return }
+        warnedAbout = connection.id
+        guard notice != text else { return }
+        notice = text
+        AccessibilityNotification.Announcement(text).post()
+    }
+
+    func closeNotice() { notice = nil }
+
+    /// El servicio vuelve a contestar, o se ha elegido otro.
+    private func isBack() {
+        restingUntil = nil
+        warnedAbout = nil
+        notice = nil
+    }
+
     /// Pregunta y, si pide algo de la agenda, se lo da o lo apunta en `proposed`, hasta que contesta.
     private func consult(_ text: String, _ connection: AssistantConnection, canAct: Bool, material: String? = nil) async throws -> AssistantReply {
         let service = connection.service
         guard let key = service == .onDevice ? "" : KeychainStore.value(for: connection.id) else { throw AssistantError.noKey(connection.name) }
+        if service != .onDevice, let restingUntil, restingUntil > .now { throw AssistantError.tooMany }
         let today = Calendar.current.startOfDay(for: .now)
         if sessionDay != today || talkingTo != connection {
             forget()
@@ -423,7 +477,11 @@ final class SecretaryChat {
                     let (data, status) = try await AssistantClient.send(request)
                     reachedAt = .now
                     reply = try service.reply(from: data, status: status)
+                    isBack()
                 }
+            } catch AssistantError.tooMany {
+                restingUntil = .now + 5 * 60
+                throw AssistantError.tooMany
             } catch AssistantError.empty where canAct && !proposed.isEmpty {
                 // Ya ha pedido los cambios y no tiene más que decir: se enseñan igual.
                 reply = AssistantReply(text: "", calls: [], sources: [], turn: service.modelTurn("Pedido."))
@@ -465,7 +523,7 @@ final class SecretaryChat {
     /// Lo busca la otra conversación, que solo recibe la pregunta: ni ve la agenda ni puede cambiar nada.
     private func search(_ question: String, _ connection: AssistantConnection) async -> String {
         let question = String(question.prefix(300))
-        let found = await pages(about: question).found
+        let found = await pages(about: question, isBackup: !connection.searchesWeb).found
         guard !question.isEmpty, let reply = try? await consult(question, connection, canAct: false, material: found?.material) else {
             return "No se ha podido buscar. Díselo."
         }
@@ -596,7 +654,7 @@ final class SecretaryChat {
         return try await answer(question, with: found, isBusy: isBusy)
     }
 
-    /// `isBackup`: el servicio que iba a buscar por su cuenta ha fallado.
+    /// `isBackup`: quien contesta no busca por su cuenta, o iba a hacerlo y ha fallado.
     private func pages(about question: String, isBackup: Bool = false) async -> (found: WebSearch.Found?, isBusy: Bool) {
         let settings = AssistantSettings.shared
         var found: WebSearch.Found?
@@ -630,6 +688,10 @@ final class SecretaryChat {
                 default: break
                 }
                 if connection.searchesWeb { (found, isBusy) = await pages(about: question, isBackup: true) }
+                if error as? AssistantError == .tooMany,
+                   let reply = await standIn(for: connection, question, canAct: false, material: found?.material) {
+                    return cite(reply.text, Self.origin(of: reply, found, .qwen))
+                }
             }
         }
         if let found {
