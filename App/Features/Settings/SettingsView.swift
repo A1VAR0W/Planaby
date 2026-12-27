@@ -380,7 +380,7 @@ struct SettingsView: View {
         } header: {
             Text("Atajos y Siri")
         } footer: {
-            Text("Di «Concentración en Planaby» para empezar, o «Planifica con Planaby» para dictar algo a tu plan.")
+            Text("Di «Concentración en Planaby» para empezar, o «Pregunta a Planaby» para que te conteste o «Planifica con Planaby» para dictar algo a tu plan.")
         }
     }
 

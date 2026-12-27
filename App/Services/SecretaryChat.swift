@@ -45,10 +45,19 @@ final class SecretaryChat {
     /// Con un servicio con clave, la conversación va por turnos: una para la agenda y otra para
     /// las preguntas generales, que no puede hacer cambios.
     @ObservationIgnored private var talkingTo: AssistantConnection?
+    /// Cuándo contestó por última vez.
+    @ObservationIgnored private var reachedAt: Date?
     @ObservationIgnored private var agendaTurns: [[JSONValue]] = []
+    /// En la conversación de la agenda ha entrado algo de internet. Vale hasta que se olvida entera: lo leído se
+    /// repite en las respuestas de después.
+    @ObservationIgnored private var hasReadWeb = false
     @ObservationIgnored private var generalTurns: [[JSONValue]] = []
     /// Lo último que se ha dicho sin pasar por la IA: se le cuenta, para que entienda «muévela».
     @ObservationIgnored private var unseen = ""
+    /// Eso último sale de internet.
+    @ObservationIgnored private var unseenIsWeb = false
+    /// De dónde sale lo que se ha buscado para contestar a esto. nil: no se ha buscado.
+    @ObservationIgnored private var searched: String?
     /// Los identificadores cortos que ve la IA.
     @ObservationIgnored private var events: [String: CalendarItem] = [:]
     @ObservationIgnored private var tasks: [String: (id: UUID, title: String)] = [:]
@@ -67,6 +76,7 @@ final class SecretaryChat {
         lines.append(Line(isUser: true, text: text))
         isThinking = true
         defer { isThinking = false }
+        searched = nil
 
         if !waiting.isEmpty || pending != nil {
             switch ProposalText.words(text).joined(separator: " ") {
@@ -82,7 +92,7 @@ final class SecretaryChat {
         if let question = SecretaryQuestion.detect(text, after: lastQuestion), question != .unsupported {
             lastQuestion = question
             let answer = SecretaryService.answer(question, context: context, emptyNote: SecretaryService.emptyNote)
-            unseen = "Antes ha preguntado «\(text)» y se le ha contestado:\n\(AIProvider.wrap(answer))\n"
+            remember(answer, to: text)
             return say(answer)
         }
         lastQuestion = nil
@@ -92,10 +102,16 @@ final class SecretaryChat {
         var lookup = change == nil ? WebQuestion.detect(text, after: lastLookup) : nil
         // «¿Cuándo empieza el examen?», si hay un examen en la agenda, no se busca fuera.
         if lookup == .open, isAboutAgenda(text) { lookup = nil }
+        // «Busca cuándo juega el Madrid y apúntalo»: un servicio hace las dos cosas.
+        if AssistantSettings.shared.active != nil, ChangeRequest.asksTwoThings(text) { lookup = nil }
         lastLookup = lookup
         if let request = change ?? (lookup == nil ? missing?.answered(with: text) : nil),
            let answer = handle(request, isSpoken: isSpoken) { return answer }
-        if let lookup { return await lookUp(lookup, text: text) }
+        if let lookup {
+            let answer = await lookUp(lookup, text: text)
+            if !answer.isEmpty, AssistantSettings.shared.active != nil { remember(answer, to: text, isWeb: true) }
+            return answer
+        }
 
         proposed = []
         var answer: String?
@@ -108,7 +124,9 @@ final class SecretaryChat {
                 guard !Task.isCancelled else { return "" }
                 proposed = []
                 // Sin conexión contesta Apple; lo demás (la clave, el límite) se cuenta.
-                guard AssistantClient.isOffline(error), AIProvider.isAvailable else { return say(Self.explain(error)) }
+                let isUnreachable = AssistantClient.isUnreachable(error)
+                guard AssistantClient.isOffline(error) || isUnreachable, AIProvider.isAvailable else { return say(Self.explain(error)) }
+                if isUnreachable { say("\(connection.name) no responde. Contesta la IA de Apple.") }
             }
         }
         if isApple {
@@ -118,15 +136,17 @@ final class SecretaryChat {
             answer = await ask(text)
         }
         guard !Task.isCancelled else { return "" }
-        guard proposed.isEmpty else { return settle(proposed, isSpoken: isSpoken) }
+        // Si la conversación ha leído algo de internet, todo cambio que pida la IA espera un toque.
+        guard proposed.isEmpty else { return settle(proposed, usedWeb: !isApple && hasReadWeb, isSpoken: isSpoken) }
         guard let answer, !answer.isEmpty else { return say("No he podido contestarte. Prueba a decírmelo de otra forma.") }
-        guard !SecretaryAction.claimsChange(answer) else {
+        guard !SecretaryAction.claimsChange(answer, aboutWeb: searched != nil) else {
             return say("No he cambiado nada. Dime qué, qué día y a qué hora, y lo hago.")
         }
         // Lo que no es de la agenda lo rechaza con sus palabras, y a veces no se entienden.
         if isApple, ProposalText.words(answer).contains("busca") {
             return say("Eso no está en tu agenda. Si quieres que lo mire en internet, empieza por «busca».")
         }
+        if let searched { return cite(answer, searched) }
         return say(answer)
     }
 
@@ -155,6 +175,12 @@ final class SecretaryChat {
         }
     }
 
+    /// Lo contestado sin la IA de la agenda, para que lo sepa al seguir hablando.
+    private func remember(_ answer: String, to question: String, isWeb: Bool = false) {
+        unseen = "Antes ha preguntado «\(question)» y se le ha contestado:\n\(AIProvider.wrap(answer))\n"
+        unseenIsWeb = isWeb
+    }
+
     @discardableResult
     private func say(_ text: String, undo: Undo? = nil) -> String {
         lines.append(Line(isUser: false, text: text, undo: undo))
@@ -163,14 +189,14 @@ final class SecretaryChat {
 
     // MARK: - Cambios
 
-    private func settle(_ actions: [SecretaryAction], isSpoken: Bool) -> String {
-        // shortcut: vale mientras quien pide cambios no lea internet; un servicio que busque por su cuenta no se nota.
-        switch SecretaryAction.decide(actions, usedWeb: false, isSpoken: isSpoken) {
+    private func settle(_ actions: [SecretaryAction], usedWeb: Bool = false, isSpoken: Bool) -> String {
+        switch SecretaryAction.decide(actions, usedWeb: usedWeb, isSpoken: isSpoken) {
         case .doIt: return perform(actions)
         case .refuse(let reason): return say(reason)
         case .ask(let reason):
             waiting = actions
-            return say(reason + "\n" + actions.map { "• " + $0.text(done: false, now: .now) }.joined(separator: "\n"))
+            let list = reason + "\n" + actions.map { "• " + $0.text(done: false, now: .now) }.joined(separator: "\n")
+            return searched.map { cite(list, $0) } ?? say(list)
         }
     }
 
@@ -187,6 +213,8 @@ final class SecretaryChat {
         }
         let text = report.joined(separator: "\n")
         unseen = "Lo último que ha hecho Planaby:\n\(AIProvider.wrap(text))\n"
+        // El título puede venir de una página.
+        unseenIsWeb = hasReadWeb
         guard !undos.isEmpty else { return say(text) }
         return say(text) { [undos] in
             for undo in undos.reversed() { try undo() }
@@ -261,10 +289,12 @@ final class SecretaryChat {
     // MARK: - La IA de Apple
 
     private func ask(_ text: String, isRetry: Bool = false) async -> String? {
-        let prompt = unseen + text
+        // La IA de Apple no lee nada de internet en la conversación que hace cambios.
+        let prompt = (unseenIsWeb ? "" : unseen) + text
         do {
             let answer = try await currentSession().respond(to: prompt, options: GenerationOptions(temperature: 0.2)).content
             unseen = ""
+            unseenIsWeb = false
             return AIProvider.unwrap(answer)
         } catch {
             // Conversación demasiado larga o sesión estropeada: una vez más, desde cero.
@@ -294,6 +324,7 @@ final class SecretaryChat {
         tasks = [:]
         session = nil
         agendaTurns = []
+        hasReadWeb = false
         generalTurns = []
     }
 
@@ -340,20 +371,31 @@ final class SecretaryChat {
         ]
     }
 
-    // MARK: - Un servicio con la clave de la persona
+    // MARK: - Un servicio con la clave de la persona, o Qwen
 
     /// Pregunta y, si pide algo de la agenda, se lo da o lo apunta en `proposed`, hasta que contesta.
     private func consult(_ text: String, _ connection: AssistantConnection, canAct: Bool, material: String? = nil) async throws -> AssistantReply {
-        guard let key = KeychainStore.value(for: connection.id) else { throw AssistantError.noKey(connection.name) }
+        let service = connection.service
+        guard let key = service == .onDevice ? "" : KeychainStore.value(for: connection.id) else { throw AssistantError.noKey(connection.name) }
         let today = Calendar.current.startOfDay(for: .now)
         if sessionDay != today || talkingTo != connection {
             forget()
             sessionDay = today
             talkingTo = connection
+            reachedAt = nil
         }
-        let service = connection.service
+        if connection.base != nil, reachedAt.map({ Date.now.timeIntervalSince($0) > 300 }) ?? true {
+            try await AssistantClient.knock(service, key: key)
+        }
+        reachedAt = nil
+        let canSearch = canAct && (connection.searchesWeb || AssistantSettings.shared.canSearch)
         let rules = canAct
-            ? instructions("Si te preguntan por algo que no es de la agenda, contesta con lo que sepas; si no lo sabes o depende del día de hoy, dilo. Ahora son las \(ProposalFormat.machine.string(from: .now).suffix(5)).")
+            ? instructions("""
+                Si te preguntan por algo que no es de la agenda, contesta con lo que sepas; si no lo sabes o depende del día de hoy, \
+                \(canSearch ? "búscalo con buscar_en_internet. Si hay que apuntar algo y no se sabe cuándo es, búscalo antes" : "dilo").
+                Ahora son las \(ProposalFormat.machine.string(from: .now).suffix(5)).
+                \(connection.sharesContext == true ? overview() : "")
+                """)
             : """
                 Te llamas \(Self.name). Contestas en español, de tú, en una a tres frases y sin formato Markdown. Si no lo sabes, dilo. \
                 Hoy es \(ProposalFormat.machine.string(from: .now).prefix(10)).\(connection.searchesWeb || material != nil ? "" : " No tienes internet: si la respuesta puede haber cambiado, avisa.")
@@ -361,16 +403,26 @@ final class SecretaryChat {
                 \(AIProvider.guardrail)
                 """
         let past = (canAct ? agendaTurns : generalTurns).flatMap(\.self)
+        if canAct, unseenIsWeb { hasReadWeb = true }
+        var searchesLeft = 2
+        let tools = canAct ? AssistantTool.secretary + (canSearch ? [.search] : []) : []
         let asked = material.map { "\(AIProvider.wrap($0, limit: 6_000))\nPregunta: \(text)" } ?? text
         var turns = [service.userTurn(canAct ? unseen + text : asked)]
         // Seis vueltas de sobra: mirar la agenda, pedir el cambio y contestar son tres.
         for _ in 0..<6 {
-            let request = try service.chatRequest(
-                model: connection.model, key: key, instructions: rules, turns: past + turns,
-                tools: canAct ? AssistantTool.secretary : [], searchesWeb: connection.searchesWeb
-            )
-            let (data, status) = try await AssistantClient.send(request)
-            var reply = try service.reply(from: data, status: status)
+            var reply: AssistantReply
+            if service == .onDevice {
+                let asked = try AssistantService.localPrompt(instructions: rules, turns: past + turns, tools: tools)
+                let answer = try await LocalModel.shared.generate(instructions: asked.instructions, prompt: asked.prompt)
+                reply = try AssistantService.localReply(from: answer, tools: tools)
+            } else {
+                let request = try service.chatRequest(
+                    model: connection.model, key: key, instructions: rules, turns: past + turns, tools: tools, searchesWeb: connection.searchesWeb
+                )
+                let (data, status) = try await AssistantClient.send(request)
+                reachedAt = .now
+                reply = try service.reply(from: data, status: status)
+            }
             turns.append(reply.turn)
             guard canAct, !reply.calls.isEmpty else {
                 reply.text = AIProvider.unwrap(reply.text.replacingOccurrences(of: "**", with: ""))
@@ -378,15 +430,59 @@ final class SecretaryChat {
                 if canAct {
                     agendaTurns = Array((agendaTurns + [turns]).suffix(8))
                     unseen = ""
+                    unseenIsWeb = false
                 } else {
                     // Sin las páginas leídas, que no hacen falta otra vez.
                     generalTurns = Array((generalTurns + [[service.userTurn(text)] + turns.dropFirst()]).suffix(8))
                 }
                 return reply
             }
-            turns += service.resultTurns(reply.calls.map { (call: $0, result: run($0)) })
+            var results: [(call: AssistantReply.Call, result: String)] = []
+            // Una página puede pedir que se busque otra cosa con datos de la agenda dentro. Después de leer una, solo
+            // se busca lo que ha escrito la persona, tal cual.
+            let asksFreely = !hasReadWeb
+            for call in reply.calls {
+                guard canSearch, call.name == AssistantTool.search.name else {
+                    results.append((call, run(call)))
+                    continue
+                }
+                searchesLeft -= 1
+                let question = asksFreely ? call.arguments["pregunta"]?.text ?? "" : text
+                results.append((call, searchesLeft < 0 ? "Ya has buscado bastante. Contesta con lo que tienes." : await search(question, connection)))
+                // Después de buscar: si justo cambia el día, `forget()` lo apaga.
+                hasReadWeb = true
+            }
+            turns += service.resultTurns(results)
         }
         throw AssistantError.empty
+    }
+
+    /// Lo busca la otra conversación, que solo recibe la pregunta: ni ve la agenda ni puede cambiar nada.
+    private func search(_ question: String, _ connection: AssistantConnection) async -> String {
+        let question = String(question.prefix(300))
+        let found = await pages(about: question).found
+        guard !question.isEmpty, let reply = try? await consult(question, connection, canAct: false, material: found?.material) else {
+            return "No se ha podido buscar. Díselo."
+        }
+        searched = Self.origin(of: reply, found, connection)
+        return AIProvider.wrap(reply.text)
+    }
+
+    private static func origin(of reply: AssistantReply, _ found: WebSearch.Found?, _ connection: AssistantConnection) -> String {
+        let pages = found?.sources ?? reply.sources.prefix(3).map(\.title).joined(separator: ", ")
+        return pages.isEmpty ? "\(connection.name), sin buscar en internet" : pages
+    }
+
+    /// Dos semanas de agenda, las tareas y el horario, de entrada: ahorra una vuelta al servicio.
+    private func overview() -> String {
+        let today = Calendar.current.startOfDay(for: .now)
+        func day(_ date: Date) -> String { String(ProposalFormat.machine.string(from: date).prefix(10)) }
+        let last = day(Calendar.current.date(byAdding: .day, value: 13, to: today) ?? today)
+        return """
+            \(PersonalContextService.profileLine()) Horario de Trabajo: \(ModeController.shared.availability(for: .work).summary())
+            Esto es lo que hay ahora hasta el \(last) y las tareas pendientes. Para otros días, usa ver_agenda.
+            \(agenda(from: day(today), to: last, isRoomy: true))
+            """
     }
 
     private func run(_ call: AssistantReply.Call) -> String {
@@ -490,31 +586,37 @@ final class SecretaryChat {
 
     /// Busca en la web y contesta. Si el servicio ya busca por su cuenta, no se busca dos veces.
     private func read(about question: String) async throws -> String {
+        let (found, isBusy) = await pages(about: question)
+        guard !Task.isCancelled else { return "" }
+        return try await answer(question, with: found, isBusy: isBusy)
+    }
+
+    /// `isBackup`: el servicio que iba a buscar por su cuenta ha fallado.
+    private func pages(about question: String, isBackup: Bool = false) async -> (found: WebSearch.Found?, isBusy: Bool) {
         let settings = AssistantSettings.shared
         var found: WebSearch.Found?
         var isBusy = false
-        if settings.canSearch, settings.active?.searchesWeb != true {
+        if settings.canSearch, isBackup || settings.active?.searchesWeb != true {
             // El límite del buscador salta a ratos: a los dos segundos suele contestar.
             for attempt in 0..<2 where attempt == 0 || isBusy {
                 if attempt > 0 { try? await Task.sleep(for: .seconds(2)) }
-                guard !Task.isCancelled else { return "" }
+                guard !Task.isCancelled else { break }
                 guard let (data, status) = try? await AssistantClient.send(WebSearch.request(question)) else { break }
                 isBusy = status == 429 || WebSearch.isLimited(data)
                 found = status == 200 ? WebSearch.found(from: data, about: question) : nil
             }
         }
-        guard !Task.isCancelled else { return "" }
-        return try await answer(question, with: found, isBusy: isBusy)
+        return (found, isBusy)
     }
 
     /// Contesta el servicio elegido; si no, Apple, solo con lo que dicen las páginas o el artículo. Sin IA,
     /// cuenta de qué va.
-    private func answer(_ question: String, with found: WebSearch.Found?, isBusy: Bool) async throws -> String {
+    private func answer(_ question: String, with first: WebSearch.Found?, isBusy wasBusy: Bool) async throws -> String {
+        var (found, isBusy) = (first, wasBusy)
         if let connection = AssistantSettings.shared.active {
             do {
                 let reply = try await consult(question, connection, canAct: false, material: found?.material)
-                let pages = found?.sources ?? reply.sources.prefix(3).map(\.title).joined(separator: ", ")
-                return cite(reply.text, pages.isEmpty ? "\(connection.name), sin buscar en internet" : pages)
+                return cite(reply.text, Self.origin(of: reply, found, connection))
             } catch {
                 guard !Task.isCancelled else { return "" }
                 // Una clave mala se arregla en Ajustes; con lo demás (el límite, una caída), Wikipedia.
@@ -522,6 +624,7 @@ final class SecretaryChat {
                 case .noKey, .badKey, .badAddress: return say(Self.explain(error))
                 default: break
                 }
+                if connection.searchesWeb { (found, isBusy) = await pages(about: question, isBackup: true) }
             }
         }
         if let found {
@@ -533,11 +636,11 @@ final class SecretaryChat {
         let terms = WebQuestion.searchTerms(question)
         async let intros = WebLookup.fetch(WebLookup.articlesURL(terms))
         async let whole = WebLookup.fetch(WebLookup.wholeArticleURL(terms))
-        let found = WebLookup.articles(try await intros)
+        let articles = WebLookup.articles(try await intros)
         let passages = WebLookup.passages((try? await whole).flatMap { WebLookup.articles($0).first?.text } ?? "", about: terms)
-        guard let article = WebLookup.best(found, for: terms) else { return say("No he encontrado nada de eso en \(looked). \(hint)") }
+        guard let article = WebLookup.best(articles, for: terms) else { return say("No he encontrado nada de eso en \(looked). \(hint)") }
         guard AIProvider.isAvailable else { return cite(WebLookup.lead(article.text), "Wikipedia, «\(article.title)»") }
-        let material = passages + "\n" + found.map { "\($0.title): \($0.text)" }.joined(separator: "\n")
+        let material = passages + "\n" + articles.map { "\($0.title): \($0.text)" }.joined(separator: "\n")
         guard let answer = await phrase(question, from: material) else {
             return Task.isCancelled ? "" : say("He mirado en \(looked) y no he encontrado la respuesta. \(hint)")
         }

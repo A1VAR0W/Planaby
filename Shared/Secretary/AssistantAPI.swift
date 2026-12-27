@@ -103,15 +103,20 @@ enum AssistantError: LocalizedError, Equatable {
 /// Un servicio conectado. La clave no va aquí: está en el Llavero, con `id` como cuenta.
 struct AssistantConnection: Codable, Equatable, Identifiable, Sendable {
     static let geminiID = "gemini"
+    /// Qwen, en el iPhone: ni clave ni dirección.
+    static let qwen = AssistantConnection(id: "qwen", name: "Qwen", model: "qwen")
 
     var id = geminiID
     var name = "Gemini"
     /// nil en Gemini; en los demás, hasta `/v1`.
     var base: String?
     var model = ""
+    /// Busca él mismo en internet: Gemini con Google; los demás, si saben (`web_search_options`).
     var searchesWeb = false
+    /// Recibe de entrada la agenda de dos semanas, las tareas y el horario. nil en las conexiones de antes.
+    var sharesContext: Bool?
 
-    var service: AssistantService { base.map(AssistantService.openAI) ?? .gemini }
+    var service: AssistantService { id == Self.qwen.id ? .onDevice : base.map(AssistantService.openAI) ?? .gemini }
 
     /// La dirección que se pega suele traer una barra al final o la ruta entera.
     static func tidy(_ address: String) -> String {
@@ -126,6 +131,8 @@ enum AssistantService: Equatable, Sendable {
     case gemini
     /// Hasta `/v1`, sin barra final.
     case openAI(base: String)
+    /// Un modelo en el iPhone: no hay petición. Se le escribe un texto (`localPrompt`) y contesta otro (`localReply`).
+    case onDevice
 
     // MARK: - Peticiones
 
@@ -133,6 +140,7 @@ enum AssistantService: Equatable, Sendable {
         switch self {
         case .gemini: try request("/models?pageSize=1000", key: key)
         case .openAI: try request("/models", key: key)
+        case .onDevice: throw AssistantError.badAddress
         }
     }
 
@@ -161,7 +169,10 @@ enum AssistantService: Equatable, Sendable {
             body = ["model": .string(model), "messages": .array([system] + turns)]
             if !tools.isEmpty {
                 body["tools"] = .array(tools.map { .object(["type": .string("function"), "function": $0.declaration]) })
+            } else if searchesWeb {
+                body["web_search_options"] = .object([:])
             }
+        case .onDevice: throw AssistantError.badAddress
         }
         chat.httpMethod = "POST"
         chat.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -172,7 +183,7 @@ enum AssistantService: Equatable, Sendable {
     func userTurn(_ text: String) -> JSONValue {
         switch self {
         case .gemini: .object(["role": .string("user"), "parts": .array([.object(["text": .string(text)])])])
-        case .openAI: .object(["role": .string("user"), "content": .string(text)])
+        case .openAI, .onDevice: .object(["role": .string("user"), "content": .string(text)])
         }
     }
 
@@ -188,7 +199,7 @@ enum AssistantService: Equatable, Sendable {
                 return .object(["functionResponse": .object(response)])
             }
             return [.object(["role": .string("user"), "parts": .array(parts)])]
-        case .openAI:
+        case .openAI, .onDevice:
             return results.map {
                 .object(["role": .string("tool"), "tool_call_id": .string($0.call.id), "content": .string($0.result)])
             }
@@ -200,14 +211,17 @@ enum AssistantService: Equatable, Sendable {
         let root = switch self {
         case .gemini: "https://generativelanguage.googleapis.com/v1beta"
         case .openAI(let base): base
+        case .onDevice: ""
         }
         guard let url = URL(string: root + path), url.scheme?.lowercased() == "https", url.host()?.isEmpty == false else {
             throw AssistantError.badAddress
         }
-        var request = URLRequest(url: url, timeoutInterval: 60)
+        // Un servicio propio que busca y piensa antes de contestar pasa del minuto.
+        var request = URLRequest(url: url, timeoutInterval: self == .gemini ? 60 : 120)
         switch self {
         case .gemini: request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
         case .openAI: request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        case .onDevice: break
         }
         return request
     }
@@ -228,6 +242,7 @@ enum AssistantService: Equatable, Sendable {
             }
         case .openAI:
             return (json["data"]?.list ?? []).compactMap { $0["id"]?.text }.sorted()
+        case .onDevice: return []
         }
     }
 
@@ -247,9 +262,43 @@ enum AssistantService: Equatable, Sendable {
         let reply: AssistantReply? = switch self {
         case .gemini: Self.geminiReply(json)
         case .openAI: Self.openAIReply(json)
+        case .onDevice: nil
         }
         guard let reply, !reply.text.isEmpty || !reply.calls.isEmpty else { throw AssistantError.empty }
         return reply
+    }
+
+    // MARK: - En el iPhone
+
+    static func localPrompt(instructions: String, turns: [JSONValue], tools: [AssistantTool]) throws -> (instructions: String, prompt: String) {
+        func json(_ value: JSONValue) throws -> String { String(decoding: try JSONEncoder().encode(value), as: UTF8.self) }
+        guard !tools.isEmpty else { return (instructions, try json(.array(turns)) + "\nContesta a lo último, solo con el texto.") }
+        let rules = """
+            \(instructions)
+            Contestas siempre con un solo objeto JSON: {"texto": "lo que dices", "llamadas": [{"nombre": "herramienta", "argumentos": {}}]}.
+            Para usar una herramienta, ponla en «llamadas» y deja «texto» vacío. Si no hace falta, «llamadas» va vacía.
+            Herramientas: \(try json(.array(tools.map(\.declaration))))
+            """
+        return (rules, try json(.array(turns)) + "\nContesta a lo último, solo con el objeto JSON.")
+    }
+
+    /// Un modelo pequeño a veces contesta sin el JSON: entonces vale como texto y no hace nada.
+    static func localReply(from answer: String, tools: [AssistantTool]) throws -> AssistantReply {
+        let turn = JSONValue.object(["role": .string("assistant"), "content": .string(answer)])
+        var text = trim(answer), calls: [AssistantReply.Call] = []
+        if !tools.isEmpty, let first = answer.firstIndex(of: "{"), let last = answer.lastIndex(of: "}"), first < last {
+            guard let json = try? JSONDecoder().decode(JSONValue.self, from: Data(answer[first...last].utf8)) else { throw AssistantError.empty }
+            text = trim(json["texto"]?.text ?? "")
+            // Con algo escrito alrededor puede ser un ejemplo, no una petición: no se hace nada.
+            let isAlone = ["", "```", "```json"].contains(trim(String(answer[..<first])))
+                && ["", "```"].contains(trim(String(answer[answer.index(after: last)...])))
+            calls = !isAlone ? [] : (json["llamadas"]?.list ?? []).enumerated().compactMap { index, call in
+                guard let name = call["nombre"]?.text, tools.contains(where: { $0.name == name }) else { return nil }
+                return .init(id: "c\(index)", name: name, arguments: fields(call["argumentos"]))
+            }
+        }
+        guard !text.isEmpty || !calls.isEmpty else { throw AssistantError.empty }
+        return AssistantReply(text: text, calls: calls, sources: [], turn: turn)
     }
 
     private static func geminiReply(_ json: JSONValue) -> AssistantReply? {
@@ -276,7 +325,11 @@ enum AssistantService: Equatable, Sendable {
             let arguments = function["arguments"]?.text.flatMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8)) }
             return .init(id: call["id"]?.text ?? "", name: name, arguments: fields(arguments))
         }
-        return AssistantReply(text: trim(message["content"]?.text ?? ""), calls: calls, sources: [], turn: message)
+        let sources = (message["annotations"]?.list ?? []).compactMap { note -> AssistantReply.Source? in
+            guard let page = note["url_citation"], let url = page["url"]?.text.flatMap(URL.init(string:)) else { return nil }
+            return .init(title: page["title"]?.text ?? url.host() ?? "Página", url: url)
+        }
+        return AssistantReply(text: trim(message["content"]?.text ?? ""), calls: calls, sources: sources, turn: message)
     }
 
     private static func json(_ data: Data, status: Int) throws -> JSONValue {

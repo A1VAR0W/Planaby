@@ -46,10 +46,13 @@ struct AssistantView: View {
                     .buttonStyle(.borderless)
                 }
                 choice("Apple", AIProvider.isAvailable ? "En el iPhone · sin clave" : "Ahora no está disponible", id: nil)
+                if LocalModel.shared.installed.contains(LocalModel.shared.choice) {
+                    choice("Qwen", "\(LocalModel.shared.choice.title) · en el iPhone, más lento", id: AssistantConnection.qwen.id)
+                }
                 NavigationLink {
                     LocalModelView()
                 } label: {
-                    row("Qwen", "En el iPhone · aún no contesta aquí", trailing: EmptyView())
+                    row("Modelo de Qwen", "Descargarlo, cambiarlo o borrarlo", trailing: EmptyView())
                 }
                 Button {
                     editing = AssistantConnection(id: UUID().uuidString, name: "", base: "")
@@ -74,7 +77,7 @@ struct AssistantView: View {
 
             Section("Qué puede hacer") {
                 row("Una cosa sencilla", "Al momento, con «Deshacer»", trailing: EmptyView())
-                row("Varios cambios, borrar o algo dicho por voz", "Te lo enseña y lo confirmas con un toque", trailing: EmptyView())
+                row("Varios cambios, borrar, algo de internet o dicho por voz", "Te lo enseña y lo confirmas con un toque", trailing: EmptyView())
                 row("Outlook y otros calendarios de solo lectura", "Nunca los cambia", trailing: EmptyView())
             }
         }
@@ -204,6 +207,17 @@ struct AssistantConnectionView: View {
                 }
             }
 
+            if !isGemini {
+                Section {
+                    Toggle("Busca él mismo en internet", isOn: $connection.searchesWeb)
+                    Toggle("Darle mi agenda de entrada", isOn: Binding(
+                        get: { connection.sharesContext ?? false }, set: { connection.sharesContext = $0 }
+                    ))
+                } footer: {
+                    Text("Lo primero, solo si tu servicio sabe buscar, como el puente con Codex; si no, busca Parallel. Con lo segundo contesta antes: recibe siempre tus próximas dos semanas, tus tareas y tu horario.")
+                }
+            }
+
             Section {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text("Qué sale del iPhone").font(.headline)
@@ -267,7 +281,7 @@ struct AssistantConnectionView: View {
     }
 
     private var privacy: String {
-        "Lo que preguntas y los eventos o tareas que haga falta mirar, también los de solo lectura. " + (isGemini
+        "Lo que preguntas y \(connection.sharesContext == true ? "tu agenda de dos semanas, tus tareas y tu horario" : "los eventos o tareas que haga falta mirar"), también los de solo lectura. " + (isGemini
             ? "Con una clave gratis, Google puede usarlo para mejorar sus productos. "
             : "Lo que haga con ello depende de ese servicio. ") + "Con Apple, tu agenda no sale."
     }

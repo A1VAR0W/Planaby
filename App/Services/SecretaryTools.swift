@@ -60,6 +60,12 @@ extension AssistantTool {
         .init(name: "completar_tarea", summary: "Marca una tarea como hecha",
               fields: ["id": "El identificador que da ver_agenda, como t2"], required: ["id"]),
     ]
+
+    /// Solo para esos servicios: la IA del iPhone se lía al encadenar buscar y apuntar.
+    static let search = AssistantTool(
+        name: "buscar_en_internet", summary: "Busca en internet algo que no está en la agenda y devuelve la respuesta",
+        fields: ["pregunta": "La pregunta completa, sin datos personales ni nada de la agenda"], required: ["pregunta"]
+    )
 }
 
 /// Lo que la IA de Apple puede pedir. Nada se hace aquí: se le pasa a `SecretaryChat`.

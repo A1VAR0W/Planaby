@@ -49,7 +49,10 @@ final class AssistantSettings {
     }
 
     /// Quien contesta, si no es Apple.
-    var active: AssistantConnection? { connections.first { $0.id == chosenID } }
+    var active: AssistantConnection? {
+        if chosenID == AssistantConnection.qwen.id { return LocalModel.shared.installed.contains(LocalModel.shared.choice) ? .qwen : nil }
+        return connections.first { $0.id == chosenID }
+    }
 
     /// Guarda la conexión y la elige. `key` nil: la que ya había. false si el Llavero no la ha guardado.
     func save(_ connection: AssistantConnection, key: String?) -> Bool {
@@ -79,8 +82,21 @@ enum AssistantClient {
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
+    /// Un servidor propio apagado, o con la VPN sin conectar, puede no contestar nada: se sabe en
+    /// segundos y no al cabo de dos minutos.
+    static func knock(_ service: AssistantService, key: String) async throws {
+        var request = try service.modelsRequest(key: key)
+        request.timeoutInterval = 6
+        _ = try await send(request)
+    }
+
     static func isOffline(_ error: Error) -> Bool {
         [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff].contains((error as? URLError)?.code)
+    }
+
+    /// Hay internet, pero el servicio no aparece: un servidor propio apagado o la VPN sin conectar.
+    static func isUnreachable(_ error: Error) -> Bool {
+        [.cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .secureConnectionFailed, .timedOut].contains((error as? URLError)?.code)
     }
 }
 

@@ -141,6 +141,39 @@ struct AssistantServiceTests {
         #expect(try body(chat(openAI))["messages"]?.list.first?["role"] == .string("system"))
     }
 
+    @Test func otherServicesCanSearchToo() throws {
+        #expect(try body(chat(openAI, tools: [], searchesWeb: true))["web_search_options"] == .object([:]))
+        // Quien puede hacer cambios no lee nada de internet.
+        #expect(try body(chat(openAI, searchesWeb: true))["web_search_options"] == nil)
+        let data = Data(#"""
+            {"choices":[{"message":{"role":"assistant","content":"El sábado.","annotations":[
+              {"type":"url_citation","url_citation":{"url":"https://ejemplo.com/a","title":"Ejemplo"}},{"type":"otra"}]}}]}
+            """#.utf8)
+        #expect(try openAI.reply(from: data, status: 200).sources.map(\.title) == ["Ejemplo"])
+    }
+
+    @Test func theModelInTheIPhoneAsksForThingsToo() throws {
+        let asked = try AssistantService.localPrompt(instructions: "Reglas.", turns: [AssistantService.onDevice.userTurn("Hola")], tools: [tool])
+        #expect(asked.instructions.contains("crear_evento"))
+        #expect(asked.prompt.contains("Hola"))
+        #expect(AssistantConnection.qwen.service == .onDevice)
+        let answer = #"{"texto":"","llamadas":[{"nombre":"crear_evento","argumentos":{"titulo":"Dentista"}},{"nombre":"otra","argumentos":{}}]}"#
+        #expect(try AssistantService.localReply(from: answer, tools: [tool]).calls == [
+            .init(id: "c0", name: "crear_evento", arguments: ["titulo": .string("Dentista")]),
+        ])
+        #expect(try AssistantService.localReply(from: "```json\n\(answer)\n```", tools: [tool]).calls.count == 1)
+        // Un ejemplo dentro de una explicación no es una petición.
+        #expect(throws: AssistantError.empty) { try AssistantService.localReply(from: "Por ejemplo: \(answer)", tools: [tool]) }
+        #expect(try AssistantService.localReply(from: " Hola. ", tools: [tool]).text == "Hola.")
+        #expect(throws: AssistantError.empty) { try AssistantService.localReply(from: #"{"texto":"a medias"} }"#, tools: [tool]) }
+    }
+
+    /// Las conexiones guardadas antes de «Darle mi agenda de entrada» siguen valiendo.
+    @Test func savedConnectionsStillOpen() throws {
+        let old = Data(#"{"id":"a","name":"Mi servidor","base":"https://a.com/v1","model":"m","searchesWeb":false}"#.utf8)
+        #expect(try JSONDecoder().decode(AssistantConnection.self, from: old).sharesContext == nil)
+    }
+
     @Test func onlyModelsThatTalkAreOffered() throws {
         let gemini = Data(#"""
             {"models":[{"name":"models/gemini-9-flash","supportedGenerationMethods":["generateContent"]},
@@ -245,6 +278,18 @@ struct SecretaryActionTests {
         }
         for text in ["Mañana tienes 3 cosas.", "¿A qué hora lo añado?", "He mirado tu agenda y estás libre.", "¿Qué día quieres?"] {
             #expect(!SecretaryAction.claimsChange(text), "\(text)")
+        }
+        // Contando lo que ha buscado, «está programado» es del partido y no de la agenda.
+        #expect(!SecretaryAction.claimsChange("El partido está programado para el sábado.", aboutWeb: true))
+        #expect(SecretaryAction.claimsChange("Es el sábado a las 21. Lo he añadido.", aboutWeb: true))
+    }
+
+    @Test func searchingAndAddingAreTwoThings() {
+        for text in ["busca cuándo juega el Madrid y apúntalo", "mira a qué hora es el eclipse y ponlo en el calendario", "crea dentista mañana y borra el gimnasio"] {
+            #expect(ChangeRequest.asksTwoThings(text), "\(text)")
+        }
+        for text in ["busca pan y vino", "apunta comprar pan y leche", "¿y mañana?"] {
+            #expect(!ChangeRequest.asksTwoThings(text), "\(text)")
         }
     }
 

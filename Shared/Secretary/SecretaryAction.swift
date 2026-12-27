@@ -45,11 +45,13 @@ enum SecretaryAction: Equatable, Sendable {
     }
 
     /// El modelo dice que ha cambiado algo. Si no ha pedido ningún cambio, es mentira y no se enseña.
-    static func claimsChange(_ text: String) -> Bool {
+    /// `aboutWeb`: cuenta algo que ha buscado, y «el partido está programado para el sábado» es verdad.
+    static func claimsChange(_ text: String, aboutWeb: Bool = false) -> Bool {
         let verbs = "anadido|creado|movido|cambiado|borrado|eliminado|apuntado|guardado|programado|agendado|marcado|completado|reservado"
+        let who = aboutWeb ? "he|hemos" : "he|hemos|queda|ha sido|esta"
         let plain = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: ProposalFormat.spanish)
         return plain.range(
-            of: #"\b(he|hemos|queda|ha sido|esta) (ya )?(\#(verbs))\b|^\W*(hecho|listo|\#(verbs))\b"#,
+            of: #"\b(\#(who)) (ya )?(\#(verbs))\b|^\W*(hecho|listo|\#(verbs))\b"#,
             options: [.regularExpression, .caseInsensitive]
         ) != nil
     }

@@ -35,13 +35,18 @@ struct ChangeRequest: Equatable, Sendable {
         word.range(of: "^(?:\(verbs))r?(?:me)?(?:l[oa]s?|le)?$", options: .regularExpression) != nil
     }
 
+    /// «Crea X y borra Y», «busca cuándo juega el Madrid y apúntalo».
+    static func asksTwoThings(_ text: String) -> Bool {
+        let words = ProposalText.words(text)
+        let all = [creates, moves, deletes, completes].joined(separator: "|")
+        return zip(words, words.dropFirst()).contains { ["y", "e", "luego"].contains($0) && isVerb($1, all) }
+    }
+
     static func parse(_ text: String, spaces: [String] = [], now: Date = .now, calendar: Calendar = .current) -> ChangeRequest? {
         let words = Array(ProposalText.words(text).drop { SecretaryQuestion.courtesy.contains($0) })
         guard let verb = words.first else { return nil }
         func starts(_ verbs: String) -> Bool { isVerb(verb, verbs) }
-        // «Crea X y borra Y»: son dos cosas.
-        let all = [creates, moves, deletes, completes].joined(separator: "|")
-        guard !zip(words, words.dropFirst()).contains(where: { ["y", "e", "luego"].contains($0) && isVerb($1, all) }) else { return nil }
+        guard !asksTwoThings(text) else { return nil }
 
         let days = days(in: text, now: now, calendar: calendar)
         let range = AnswerParsing.range(text)
