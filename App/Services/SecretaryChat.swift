@@ -45,6 +45,8 @@ final class SecretaryChat {
     @ObservationIgnored private var recent: CalendarItem?
     @ObservationIgnored private var session: LanguageModelSession?
     @ObservationIgnored private var sessionDay: Date?
+    /// La semana que se le ha dado a la IA de Apple. Si cambia, conversación nueva: con la vieja contestaría mal.
+    @ObservationIgnored private var sessionWeek = ""
     /// Con un servicio con clave, la conversación va por turnos: una para la agenda y otra para
     /// las preguntas generales, que no puede hacer cambios.
     @ObservationIgnored private var talkingTo: AssistantConnection?
@@ -325,15 +327,24 @@ final class SecretaryChat {
 
     private func currentSession() -> LanguageModelSession {
         let today = Calendar.current.startOfDay(for: .now)
-        if let session, sessionDay == today { return session }
+        if let session, sessionDay == today, sessionWeek == week(from: today) { return session }
         forget()
+        // Otra vez: `forget()` empieza de cero los identificadores.
+        let week = week(from: today)
         let new = LanguageModelSession(tools: tools(), instructions: instructions("""
             Aquí no tienes internet. Si te preguntan por algo que no es de la agenda, no contestes de memoria: di que te lo \
             pidan con «busca» delante.
-            """))
+            """, week: week))
         session = new
         sessionDay = today
+        sessionWeek = week
         return new
+    }
+
+    /// Siete días y las tareas. Si tiene que pedirlos ella, la IA de Apple pregunta si los mira y no contesta.
+    private func week(from today: Date) -> String {
+        func day(_ date: Date) -> String { String(ProposalFormat.machine.string(from: date).prefix(10)) }
+        return agenda(from: day(today), to: day(Calendar.current.date(byAdding: .day, value: 6, to: today) ?? today))
     }
 
     /// Los identificadores valen para una sola conversación.
@@ -346,23 +357,27 @@ final class SecretaryChat {
         generalTurns = []
     }
 
-    private func instructions(_ outside: String) -> String {
+    /// `week`: la agenda de estos días, si va de entrada.
+    private func instructions(_ outside: String, week: String? = nil) -> String {
         let today = Calendar.current.startOfDay(for: .now)
         let days = (0..<14).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }.map {
             "\(ProposalFormat.weekday.string(from: $0)) \(ProposalFormat.machine.string(from: $0).prefix(10))"
         }
         let spaces = CalendarSpaces.shared.writableSpaces.map(\.name).joined(separator: ", ")
+        let look = week == nil ? "Para saber qué hay, usa ver_agenda."
+            : "Abajo tienes la agenda de siete días: contesta con ella, sin preguntar si la miras. Para otros días, usa ver_agenda."
         return """
             Te llamas \(Self.name) y llevas la agenda de una persona. Contestas en español, de tú, en una o dos frases.
-            Para saber qué hay, usa ver_agenda. Para cambiar algo, usa la herramienta que toque: Planaby lo comprueba, \
+            \(look) Para cambiar algo, usa la herramienta que toque: Planaby lo comprueba, \
             lo hace y se lo cuenta a la persona. Nunca digas que has cambiado algo.
-            Para mover, borrar o completar algo, mira antes su identificador con ver_agenda.
+            Para mover, borrar o completar algo, \(week == nil ? "mira antes su identificador con ver_agenda" : "usa su identificador, como e3 o t2").
             No inventes eventos, días, horas ni identificadores. Si falta el día o la hora, pregúntalo.
             El espacio es opcional: no lo preguntes.
             \(outside)
             Hoy es \(days.first ?? ""). Próximos días: \(days.dropFirst().joined(separator: ", ")).
             Espacios: \(spaces.isEmpty ? "ninguno" : spaces).
             \(AIProvider.guardrail)
+            \(week.map { "La agenda desde hoy y las tareas pendientes. A las horas que no salen, no hay nada:\n\($0)" } ?? "")
             """
     }
 
@@ -580,7 +595,8 @@ final class SecretaryChat {
         guard let start = ProposalFormat.day(first), let lastDay = ProposalFormat.day(last), lastDay >= start,
               let end = Calendar.current.date(byAdding: .day, value: 1, to: lastDay) else { return Self.noTime }
         // En la IA del iPhone caben 25 eventos y 15 tareas.
-        let found = SecretaryService.items(in: DateInterval(start: start, end: end), context: context).prefix(isRoomy ? 150 : 25)
+        let all = SecretaryService.items(in: DateInterval(start: start, end: end), context: context)
+        let found = all.prefix(isRoomy ? 150 : 25)
         var rows = found.map { item in
             let key = events.first { $0.value.id == item.id }?.key ?? "e\(events.count + 1)"
             events[key] = item
@@ -589,6 +605,10 @@ final class SecretaryChat {
             return "\(key): \(item.title.prefix(60)), \(hours)\(item.isEditable ? "" : ", solo lectura")"
         }
         if rows.isEmpty { rows.append("Sin eventos esos días.") }
+        // Sin esto, los días que no caben parecerían libres.
+        if let first = all.dropFirst(found.count).map(\.start).min() {
+            rows.append("Faltan eventos desde el \(ProposalFormat.machine.string(from: first).prefix(10)): no caben. Mira esos días con ver_agenda.")
+        }
         for task in SecretaryService.openTasks(context: context).sorted(by: { $0.deadline < $1.deadline }).prefix(isRoomy ? 60 : 15) {
             let id = task.stableID
             let key = tasks.first { $0.value.id == id }?.key ?? "t\(tasks.count + 1)"
