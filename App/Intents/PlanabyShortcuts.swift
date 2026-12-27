@@ -112,6 +112,12 @@ struct PlanabyShortcuts: AppShortcutsProvider {
             shortTitle: "Escritorio si toca",
             systemImageName: "bolt.horizontal.fill"
         )
+        AppShortcut(
+            intent: AskPlanabyIntent(),
+            phrases: ["Pregunta a \(.applicationName)", "Preguntar a \(.applicationName)"],
+            shortTitle: "Preguntar",
+            systemImageName: "bubble.left.and.text.bubble.right.fill"
+        )
         // La décima (el máximo de iOS): apuntar sin interrumpir la sesión.
         AppShortcut(
             intent: CaptureTaskIntent(),

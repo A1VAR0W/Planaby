@@ -64,6 +64,49 @@ struct PlanModeFocusFilter: SetFocusFilterIntent {
     }
 }
 
+/// «Pregunta a Planaby»: contesta sin abrir la app. Se abre si tarda o si hay que confirmar algo con un toque.
+struct AskPlanabyIntent: AppIntent {
+    static let title: LocalizedStringResource = "Preguntar a Planaby"
+    static let description = IntentDescription("Pregunta por tu agenda, busca algo o pide un cambio. Los cambios los confirmas en Planaby.")
+    static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
+    /// La agenda no se cuenta con el iPhone bloqueado.
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    /// iOS corta a los 30 s.
+    private static let patience = Duration.seconds(20)
+
+    @Parameter(title: "Pregunta", requestValueDialog: "¿Qué quieres saber?")
+    var question: String
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Preguntar \(\.$question) a Planaby")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let chat = SecretaryChat.shared
+        guard !chat.isThinking else { return .result(dialog: "Aún estoy con la pregunta de antes.") }
+        var answer: String?
+        let asking = Task { answer = await chat.send(question, isSpoken: true) }
+        let limit = ContinuousClock.now + Self.patience
+        do {
+            while answer == nil, ContinuousClock.now < limit { try await Task.sleep(for: .milliseconds(200)) }
+            if answer == nil || !chat.waiting.isEmpty {
+                chat.isOpen = true
+                try await continueInForeground(alwaysConfirm: false)
+                // Ya se ve en la app: aunque iOS corte aquí, que termine de contestar.
+                await asking.value
+                return .result(dialog: "Lo tienes en Planaby.")
+            }
+        } catch {
+            // Cancelado en Siri: que no siga por detrás.
+            asking.cancel()
+            throw error
+        }
+        let said = answer ?? ""
+        return .result(dialog: "\(said.isEmpty ? "No he podido contestarte." : SecretaryReply.spoken(said))")
+    }
+}
+
 /// "Planifica con Planaby": le pide al secretario lo que se dicte a Siri.
 struct AddToPlanIntent: AppIntent {
     static let title: LocalizedStringResource = "Planificar con Planaby"
