@@ -1,0 +1,31 @@
+[Unit]
+Description=Planaby: puente con Codex para el asistente (solo Tailscale)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=planaby-ia
+Group=planaby-ia
+Environment=PLANABY_IA_CODEX=/opt/planaby-ia/codex/bin/codex
+Environment=CODEX_HOME=/var/lib/planaby-ia/codex HOME=/var/lib/planaby-ia
+ExecStart=/usr/bin/python3 /opt/planaby-ia/ia.py
+Restart=on-failure
+RestartSec=5
+StateDirectory=planaby-ia
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+MemoryMax=1500M
+TasksMax=200
+
+[Install]
+WantedBy=multi-user.target
