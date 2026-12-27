@@ -36,6 +36,9 @@ class Reading(unittest.TestCase):
         self.assertEqual([call["function"] for call in turn["tool_calls"]],
                          [{"name": "crear_evento", "arguments": '{"titulo":"Dentista"}'}])
 
+    def test_nothing_more_to_say_is_not_a_failure(self):
+        self.assertEqual(ia.message(*ia.read(events({"texto": "", "llamadas": []}), False), TOOLS), {"role": "assistant", "content": ""})
+
     def test_only_pages_it_has_seen_are_sources(self):
         search = {"type": "item.completed", "item": {"type": "web_search", "results": [{"url": "https://www.rtve.es/a"}]}}
         answer = {"texto": "Ganó.", "fuentes": [{"titulo": "RTVE", "url": "https://rtve.es/b"}, {"titulo": "X", "url": "https://x.es"}]}

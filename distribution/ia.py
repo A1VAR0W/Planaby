@@ -74,7 +74,8 @@ def instructions(messages, tools, searches):
         parts.append(
             "Herramientas de Planaby, que no son tuyas: para usar una, ponla en «llamadas» con su nombre y sus argumentos como un "
             "objeto JSON escrito en texto, y deja «texto» vacío. Planaby la usa y te devuelve el resultado. Puedes pedir varias a "
-            "la vez. Si no hace falta ninguna, «llamadas» va vacía.\n" + json.dumps(tools, ensure_ascii=False)
+            "la vez. Si no hace falta ninguna, «llamadas» va vacía y contestas en «texto», que entonces nunca va vacío: tampoco "
+            "cuando Planaby ya ha recibido lo que le has pedido.\n" + json.dumps(tools, ensure_ascii=False)
         )
     elif searches:
         parts.append("Busca en internet antes de contestar y pon en «fuentes» las páginas en las que te apoyas, tres como mucho.")
@@ -184,10 +185,8 @@ def message(answer, sites, tools):
         if valid:
             calls.append({"id": f"c{uuid.uuid4().hex[:12]}", "type": "function",
                           "function": {"name": call["nombre"], "arguments": call["argumentos"]}})
-    text = answer.get("texto") or ""
-    if not text and not calls:
-        raise Failure("Codex no ha contestado nada.")
-    turn = {"role": "assistant", "content": text}
+    # En blanco y sin llamadas también vale: si ya había pedido los cambios, Planaby los enseña.
+    turn = {"role": "assistant", "content": answer.get("texto") or ""}
     if calls:
         turn["tool_calls"] = calls
     # Solo páginas de webs que ha visto de verdad: las direcciones se las puede inventar.
