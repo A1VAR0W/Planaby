@@ -8,8 +8,9 @@ llega a él, y la app de los demás no cambia.
 iPhone (Planaby) ──https, solo Tailscale, con clave──▶ Debian (distribution/ia.py) ──▶ codex exec ──▶ ChatGPT
 ```
 
-- **Qué recibe:** lo que preguntas y, con «Darle mi agenda de entrada», tus dos próximas semanas, tus tareas pendientes y
-  tu horario. No recibe notas, música ni sesiones de Enfoque.
+- **Qué recibe:** lo que preguntas, los nombres de tus espacios y los días de la agenda y las tareas pendientes que
+  necesite para contestar. Con «Darle mi agenda de entrada» recibe siempre las dos próximas semanas, las tareas, tu
+  horario, tus horas de más concentración y tu método de enfoque. No recibe notas, música ni sesiones de Enfoque.
 - **Qué hace:** contesta, busca en internet y pide cambios. Planaby los comprueba y los hace, o espera tu toque.
 - **Memoria:** la conversación la lleva Planaby y se borra cada día o al cerrar la app. Codex va con `--ephemeral`: el
   servidor no guarda nada y no sale en tu historial de ChatGPT. Lo que OpenAI guarde o use para entrenar depende de tu
@@ -35,12 +36,15 @@ Hace falta Codex instalado en el servidor con tu usuario (con el instalador de O
 Para actualizar el puente o Codex, repite 1 y 2: conserva la clave y la sesión. Para quitarlo:
 `sudo tailscale serve --https=9446 off` y `sudo systemctl disable --now planaby-ia`.
 
+Si contesta bien pero al buscar sale «He cortado la respuesta», tu Codex llama a la búsqueda de otra forma: actualízalo y
+repite 1 y 2. Está medido con la versión 0.180.
+
 ## Seguridad
 
 - Codex trae de serie terminal, archivos y los conectores de tu cuenta de ChatGPT (en la prueba, 308 herramientas). El
   puente lo apaga todo menos la búsqueda y, si aun así aparece otra cosa, corta la respuesta.
 - Corre con un usuario propio (`planaby-ia`), sin `sudo` ni Docker, sin ver `/home`, y con su propia sesión de Codex.
-- **Quien pide cambios no lee internet.** Para buscar, la IA de la agenda solo pasa la pregunta a otra conversación, que
+- **Quien pide cambios no lee páginas de internet.** Para buscar, la IA de la agenda solo pasa la pregunta a otra conversación, que
   ni ve tu agenda ni puede cambiar nada. Desde que lee algo de internet, y hasta el día siguiente o hasta que cierres la
   app, todo cambio que pida la IA espera tu toque, y solo se busca lo que tú escribas, tal cual.
 - El registro del servidor solo apunta la hora, la ruta, si ha ido bien y el motivo si falla. Nunca lo que preguntas.

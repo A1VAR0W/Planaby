@@ -214,7 +214,7 @@ struct AssistantConnectionView: View {
                         get: { connection.sharesContext ?? false }, set: { connection.sharesContext = $0 }
                     ))
                 } footer: {
-                    Text("Lo primero, solo si tu servicio sabe buscar, como el puente con Codex; si no, busca Parallel. Con lo segundo contesta antes: recibe siempre tus próximas dos semanas, tus tareas y tu horario.")
+                    Text("Lo primero, solo si tu servicio sabe buscar, como el puente con Codex; si no, busca Parallel. Con lo segundo contesta antes: recibe siempre tus próximas dos semanas, tus tareas, tu horario, tus mejores horas y tu método.")
                 }
             }
 
