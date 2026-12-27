@@ -411,17 +411,22 @@ final class SecretaryChat {
         // Seis vueltas de sobra: mirar la agenda, pedir el cambio y contestar son tres.
         for _ in 0..<6 {
             var reply: AssistantReply
-            if service == .onDevice {
-                let asked = try AssistantService.localPrompt(instructions: rules, turns: past + turns, tools: tools)
-                let answer = try await LocalModel.shared.generate(instructions: asked.instructions, prompt: asked.prompt)
-                reply = try AssistantService.localReply(from: answer, tools: tools)
-            } else {
-                let request = try service.chatRequest(
-                    model: connection.model, key: key, instructions: rules, turns: past + turns, tools: tools, searchesWeb: connection.searchesWeb
-                )
-                let (data, status) = try await AssistantClient.send(request)
-                reachedAt = .now
-                reply = try service.reply(from: data, status: status)
+            do {
+                if service == .onDevice {
+                    let asked = try AssistantService.localPrompt(instructions: rules, turns: past + turns, tools: tools)
+                    let answer = try await LocalModel.shared.generate(instructions: asked.instructions, prompt: asked.prompt)
+                    reply = try AssistantService.localReply(from: answer, tools: tools)
+                } else {
+                    let request = try service.chatRequest(
+                        model: connection.model, key: key, instructions: rules, turns: past + turns, tools: tools, searchesWeb: connection.searchesWeb
+                    )
+                    let (data, status) = try await AssistantClient.send(request)
+                    reachedAt = .now
+                    reply = try service.reply(from: data, status: status)
+                }
+            } catch AssistantError.empty where canAct && !proposed.isEmpty {
+                // Ya ha pedido los cambios y no tiene más que decir: se enseñan igual.
+                reply = AssistantReply(text: "", calls: [], sources: [], turn: service.modelTurn("Pedido."))
             }
             turns.append(reply.turn)
             guard canAct, !reply.calls.isEmpty else {

@@ -91,12 +91,12 @@ enum AssistantClient {
     }
 
     static func isOffline(_ error: Error) -> Bool {
-        [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff].contains((error as? URLError)?.code)
+        [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff].contains((error as? URLError)?.code)
     }
 
-    /// Hay internet, pero el servicio no aparece: un servidor propio apagado o la VPN sin conectar.
+    /// Hay internet, pero el servicio no aparece o se corta a medias: un servidor propio apagado o la VPN sin conectar.
     static func isUnreachable(_ error: Error) -> Bool {
-        [.cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .secureConnectionFailed, .timedOut].contains((error as? URLError)?.code)
+        [.cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .secureConnectionFailed, .networkConnectionLost, .timedOut].contains((error as? URLError)?.code)
     }
 }
 

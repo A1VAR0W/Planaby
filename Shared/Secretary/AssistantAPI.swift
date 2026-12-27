@@ -187,6 +187,13 @@ enum AssistantService: Equatable, Sendable {
         }
     }
 
+    func modelTurn(_ text: String) -> JSONValue {
+        switch self {
+        case .gemini: .object(["role": .string("model"), "parts": .array([.object(["text": .string(text)])])])
+        case .openAI, .onDevice: .object(["role": .string("assistant"), "content": .string(text)])
+        }
+    }
+
     /// Lo que ha pasado con cada cosa que pidió, en el mismo orden.
     func resultTurns(_ results: [(call: AssistantReply.Call, result: String)]) -> [JSONValue] {
         switch self {

@@ -20,7 +20,7 @@ struct ChangeRequest: Equatable, Sendable {
     var shift: Int?
     /// «Todos los lunes»: eso es una rutina, no un evento.
     var repeats = false
-    /// Varios días sueltos: no se adivina cuál.
+    /// Varios días sueltos, o «apúntalo» sin decir cuándo: no se adivina, lo mira la IA, que sabe de qué se hablaba.
     var isUnclear = false
 
     private static let creates = "anad(?:e|ir)|agrega|crea|pon|poner|apunta|agenda|programa|reserva|recuerda|recorda"
@@ -93,7 +93,8 @@ struct ChangeRequest: Equatable, Sendable {
         case .delete, .complete:
             request.currentDay = days.first?.day
         case .createEvent, .createTask:
-            request.isUnclear = Set(days.map(\.day)).count > 1
+            let refersBack = verb.range(of: "l[oa]s?$", options: .regularExpression) != nil
+            request.isUnclear = Set(days.map(\.day)).count > 1 || (refersBack && days.isEmpty)
             request.day = days.first?.day
             request.start = range?.start ?? time
             if let range {
@@ -183,7 +184,7 @@ struct ChangeRequest: Equatable, Sendable {
             if first == "he" { words = Array(words.dropFirst()) }
         }
         drop(["el", "la", "los", "las", "un", "una", "mi", "nuevo", "nueva", "evento", "tarea", "recordatorio", "de", "que", "para", "llamado",
-              "llamada", "me"])
+              "llamada", "me", "como"])
         let trimmed = words.joined(separator: " ").trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: ".,;:¿?¡!«»\"")))
         return trimmed.prefix(1).uppercased() + trimmed.dropFirst()
     }

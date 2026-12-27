@@ -377,6 +377,16 @@ struct SecretaryRulesTests {
     private func change(_ text: String) -> ChangeRequest? {
         ChangeRequest.parse(text, spaces: ["Personal", "Trabajo"], now: now, calendar: calendar)
     }
+
+    /// Tras una búsqueda, «apúntalo» habla de lo que se acaba de decir: preguntar el día sería no escuchar.
+    @Test func notingWhatWasJustSaidIsForTheAI() throws {
+        for text in ["apúntalo como prueba eclipse", "añádelo", "apúntamelo en el calendario"] {
+            #expect(try #require(change(text)).isUnclear, "\(text)")
+        }
+        #expect(try #require(change("apunta comprar pan")).isUnclear == false)
+        let dated = try #require(change("apúntalo como eclipse mañana a las 9"))
+        #expect(!dated.isUnclear && dated.title == "Eclipse")
+    }
     private func json(_ text: String) throws -> JSONValue { try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)) }
 
     @Test func theWeatherNeedsNoDates() {
