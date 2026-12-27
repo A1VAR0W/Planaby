@@ -4,6 +4,9 @@ Cómo entiende Planaby lo que le pides en el chat (con la IA local o con Apple I
 comprueba antes de enseñarte una propuesta y qué hay que probar en el iPhone. Las propuestas editables (versiones, deshacer, revisión) se
 explican en [PROPUESTAS.md](PROPUESTAS.md).
 
+> Desde la fase 5 de Planaby 2.0 el chat es el secretario ([V2_0.md](V2_0.md)). Esto sigue valiendo para el panel de
+> voz y para estimar tareas; las pruebas que hablan del chat ya no se aplican.
+
 ## IA local en el iPhone (Qwen3.5)
 
 El modelo de Apple Intelligence es pequeño (unos 3.000 millones de parámetros y poco contexto): con
