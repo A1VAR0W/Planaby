@@ -135,7 +135,7 @@ struct DayLayout: Equatable, Sendable {
     private static func roundUp(_ minute: Int) -> Int { (minute + step - 1) / step * step }
 
     /// Lo que queda libre de `window` al quitar `busy`.
-    private static func free(in window: Range<Int>, busy: [Range<Int>]) -> [Range<Int>] {
+    static func free(in window: Range<Int>, busy: [Range<Int>]) -> [Range<Int>] {
         var result: [Range<Int>] = []
         var cursor = window.lowerBound
         for item in busy.sorted(by: { $0.lowerBound < $1.lowerBound }) where item.upperBound > cursor {

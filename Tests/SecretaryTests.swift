@@ -95,10 +95,26 @@ struct SecretaryQuestionTests {
 
     @Test(arguments: [
         "qué tengo este mes", "qué tengo el lunes y el martes", "qué tengo el viernes de la semana que viene",
-        "qué tengo mañana a primera hora", "cuándo tengo un hueco mañana",
+        "qué tengo mañana a primera hora",
     ])
     func whatItCannotAnswerIsSaidInsteadOfGuessed(_ text: String) {
         #expect(detect(text) == .unsupported)
+    }
+
+    /// La IA del iPhone, con gimnasio de 21:00 a 23:00, decía que solo quedaba libre desde las 23:00.
+    @Test func freeTimeIsCountedWithoutAI() {
+        let friday = SecretaryQuestion.free(DateInterval(start: at(4), end: at(5)), label: "El viernes 4 de diciembre")
+        for text in ["¿Cuánto tiempo libre tengo el viernes?", "cuántas horas libres tengo el viernes", "qué huecos tengo el viernes",
+                     "cuándo estoy libre el viernes", "tengo un hueco el viernes"] {
+            #expect(detect(text) == friday, "\(text)")
+        }
+        #expect(SecretaryQuestion.detect("¿y el viernes?", after: detect("cuánto tiempo libre tengo hoy"), now: now, calendar: calendar) == friday)
+        #expect(detect("cuánto tiempo libre tengo") == .free(DateInterval(start: at(2), end: at(3)), label: "Hoy"))
+        #expect(detect("cuánto tiempo libre tengo mañana por la tarde")
+            == .free(DateInterval(start: at(3, 14), end: at(3, 21)), label: "Mañana por la tarde"))
+        for text in ["cuándo tengo un hueco para el dentista", "cuánto tiempo libre tengo el lunes y el martes", "cuánto cuesta un libro"] {
+            if case .free = detect(text) { Issue.record("\(text)") }
+        }
     }
 
     @Test func farewellAndModeAreWholeAnswers() {
@@ -120,6 +136,32 @@ struct SecretaryReplyTests {
         item("Dentista", at(3, 9), at(3, 10)),
         item("Festivo", at(8), at(9), allDay: true),
     ]
+
+    private func free(_ start: Date, _ end: Date, _ label: String) -> String {
+        SecretaryReply.free(items, in: DateInterval(start: start, end: end), label: label, now: now, calendar: calendar)
+    }
+
+    @Test func freeTimeSkipsWhatIsBusyAndWhatHasPassed() {
+        #expect(free(at(3), at(4), "Mañana") == "Mañana tienes 15 h de tiempo libre:\n• de 08:00 a 09:00\n• de 10:00 a 24:00")
+        // Son las 10:00, y el informe acaba a las 11:00.
+        #expect(free(at(2), at(3), "Hoy") == "Hoy tienes 12 h de tiempo libre:\n• de 11:00 a 16:00\n• de 17:00 a 24:00")
+        #expect(free(at(4), at(5), "El viernes") == "El viernes lo tienes todo libre.")
+        #expect(free(at(3, 9), at(3, 10), "Entonces") == "Entonces no tienes ningún hueco.")
+        #expect(free(at(8), at(9), "El martes") == "El martes lo tienes todo libre.\nTodo el día: Festivo.")
+        #expect(free(at(1), at(5), "Estos días") == """
+            Estos días tienes libre, contando desde las 08:00:
+            • hoy, 12 h
+            • mañana, 15 h
+            • el viernes 4 de diciembre, todo el día
+            """)
+    }
+
+    @Test func farDatesInAnotherYearSayTheYear() {
+        let far = calendar.date(from: DateComponents(year: 2027, month: 8, day: 2))!
+        #expect(SecretaryReply.day(far, now: now, calendar: calendar) == "el lunes 2 de agosto de 2027")
+        let near = calendar.date(from: DateComponents(year: 2027, month: 1, day: 3))!
+        #expect(SecretaryReply.day(near, now: now, calendar: calendar) == "el domingo 3 de enero")
+    }
 
     private func say(_ day: Int, _ label: String) -> String {
         SecretaryReply.agenda(items, in: DateInterval(start: at(day), end: at(day + 1)), label: label, now: now, calendar: calendar)

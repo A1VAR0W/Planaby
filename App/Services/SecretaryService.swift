@@ -15,6 +15,8 @@ enum SecretaryService {
             return SecretaryReply.agenda(
                 agenda(in: interval, context: context), in: interval, label: label, emptyNote: emptyNote, now: now
             )
+        case .free(let interval, let label):
+            return SecretaryReply.free(agenda(in: interval, context: context), in: interval, label: label, emptyNote: emptyNote, now: now)
         case .next(let words, let eventsOnly):
             let range = DateInterval(start: now, duration: 60 * 24 * 3600)
             return SecretaryReply.next(

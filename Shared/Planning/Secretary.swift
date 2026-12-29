@@ -10,6 +10,8 @@ enum SecretaryQuestion: Equatable {
     case tasks(DateInterval?, label: String)
     case messages
     case briefing
+    /// Cuánto tiempo libre queda. Lo cuenta Planaby: la IA del iPhone se equivoca al restar horas.
+    case free(DateInterval, label: String)
     /// Pregunta por la agenda, pero de algo que aún no sabe contestar.
     case unsupported
 
@@ -64,7 +66,11 @@ enum SecretaryQuestion: Equatable {
         if let question = detect(text, now: now, calendar: calendar) { return question }
         let words = ProposalText.words(text)
         guard let previous, words.first == "y", words.count > 1 else { return nil }
-        let asks = if case .tasks = previous { "que tareas tengo" } else { "que tengo" }
+        let asks = switch previous {
+        case .tasks: "que tareas tengo"
+        case .free: "cuanto tiempo libre tengo"
+        default: "que tengo"
+        }
         return detect(([asks] + words.dropFirst()).joined(separator: " "), now: now, calendar: calendar)
     }
 
@@ -81,6 +87,7 @@ enum SecretaryQuestion: Equatable {
             .replacingOccurrences(of: " de manana ", with: " manana ")
             .replacingOccurrences(of: " mas tarde ", with: " luego ")
         words = ProposalText.words(joined)
+        if let free = freeTime(joined, words: words, now: now, calendar: calendar) { return free }
         // «Oye, que tengo (una) reunión mañana» cuenta algo: no pregunta.
         let tells = words.starts(with: ["que", "tengo"]) && words.count > 2 && ["un", "una", "reunion", "cita"].contains(words[2])
         guard !tells, starters.contains(where: { joined.hasPrefix(" " + $0 + " ") }) else { return nil }
@@ -120,6 +127,24 @@ enum SecretaryQuestion: Equatable {
         }
         guard let today = calendar.dateInterval(of: .day, for: now) else { return nil }
         return .agenda(today, label: "Hoy")
+    }
+
+    /// «¿Cuánto tiempo libre tengo el martes?», «¿cuándo tengo un hueco mañana?». nil si pide algo más («un hueco para
+    /// el dentista») o de varios días sueltos: eso es de la IA.
+    private static func freeTime(_ text: String, words: [String], now: Date, calendar: Calendar) -> SecretaryQuestion? {
+        let asks = #"^ (?:cuant[oa]s? |que huecos? |cuando |a que hora |tengo (?:algun |un )?(?:hueco|tiempo libre))"#
+        let free: Set<String> = ["libre", "libres", "hueco", "huecos"]
+        guard text.range(of: asks, options: .regularExpression) != nil, !free.isDisjoint(with: words) else { return nil }
+        let mentions = RequestDates.mentions(in: text, now: now, calendar: calendar)
+        let dateWords = mentions.isEmpty ? [] : Set(RequestDates.weekdays.keys).union(RequestDates.months.keys)
+        let plain = filler.union(free).union(dateWords).union(["cuanto", "tiempo", "horas"])
+        let isWeek = words.contains("semana") || words.contains("finde")
+        guard words.allSatisfy({ plain.contains($0) || (!mentions.isEmpty && Int($0) != nil) }),
+              Set(mentions.map(\.day)).count <= 1, !isWeek || mentions.isEmpty else { return nil }
+        let today = text.hasPrefix(" cuant") ? calendar.dateInterval(of: .day, for: now).map { ($0, "Hoy") } : nil
+        let period = isWeek ? weekPeriod(Set(words), now: now, calendar: calendar)
+            : dayPeriod(text, day: mentions.first?.day, now: now, calendar: calendar) ?? today
+        return period.map { .free($0.0, label: $0.1) }
     }
 
     private static func weekPeriod(_ words: Set<String>, now: Date, calendar: Calendar) -> (interval: DateInterval, label: String)? {
@@ -185,7 +210,7 @@ enum SecretaryReply {
     /// Al no encontrar nada sin permiso para el Calendario del iPhone. También se lee en voz alta.
     static let onlyPlanaby = "Solo he mirado en Planaby: no tengo permiso para ver el Calendario del iPhone."
 
-    /// «hoy», «mañana» o «el jueves 3 de diciembre».
+    /// «hoy», «mañana» o «el jueves 3 de diciembre». Lejos y en otro año, también el año.
     static func day(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day
         switch days {
@@ -195,7 +220,8 @@ enum SecretaryReply {
             let formatter = DateFormatter()
             formatter.locale = ProposalFormat.spanish
             formatter.timeZone = calendar.timeZone
-            formatter.dateFormat = "EEEE d 'de' MMMM"
+            let isFar = abs(days ?? 0) > 60 && !calendar.isDate(date, equalTo: now, toGranularity: .year)
+            formatter.dateFormat = "EEEE d 'de' MMMM" + (isFar ? " 'de' yyyy" : "")
             return "el " + formatter.string(from: date)
         }
     }
@@ -224,6 +250,45 @@ enum SecretaryReply {
             return prefix + item.title + ", " + hours(item, now: now, calendar: calendar)
         }
         return "\(label) \(verb) \(amount):\n" + list(lines)
+    }
+
+    /// Desde qué hora se cuenta el tiempo libre de un día.
+    // shortcut: la misma para todos; si alguien madruga, que se elija en Ajustes.
+    private static let wakeHour = 8
+
+    static func free(
+        _ items: [AgendaItem], in interval: DateInterval, label: String, emptyNote: String = "", now: Date,
+        calendar: Calendar = .current
+    ) -> String {
+        var days: [(day: Date, gaps: [DateInterval], isWhole: Bool)] = []
+        var day = calendar.startOfDay(for: max(interval.start, now))
+        while day < interval.end, let next = calendar.date(byAdding: .day, value: 1, to: day) {
+            let wake = calendar.date(bySettingHour: wakeHour, minute: 0, second: 0, of: day) ?? day
+            let start = max(wake, interval.start, now)
+            let end = min(next, interval.end)
+            func minute(_ date: Date) -> Int { Int((date.timeIntervalSince(start) / 60).rounded(.down)) }
+            if start < end {
+                let busy = items.filter { !$0.isAllDay && $0.end > start && $0.start < end }
+                let gaps = DayLayout.free(in: 0..<minute(end), busy: busy.map { minute($0.start)..<max(minute($0.start), minute($0.end)) })
+                    .map { DateInterval(start: start + Double($0.lowerBound * 60), end: start + Double($0.upperBound * 60)) }
+                days.append((day, gaps, busy.isEmpty))
+            }
+            day = next
+        }
+        let allDay = items.filter { $0.isAllDay && $0.end > max(interval.start, now) && $0.start < interval.end }
+        let note = (allDay.isEmpty ? "" : "\nTodo el día: " + allDay.map(\.title).joined(separator: ", ") + ".") + suffix(emptyNote)
+        func total(_ gaps: [DateInterval]) -> String { ProposalFormat.minutes(Int(gaps.reduce(0) { $0 + $1.duration }) / 60) }
+        if interval.duration > 26 * 3600 {
+            guard !days.isEmpty else { return "\(label) ya no queda ningún día." }
+            return "\(label) tienes libre, contando desde las \(ProposalFormat.clock(wakeHour * 60)):\n" + list(days.map {
+                let when = Self.day($0.day, now: now, calendar: calendar)
+                return "\(when), " + ($0.isWhole ? "todo el día" : $0.gaps.isEmpty ? "nada" : total($0.gaps))
+            }) + note
+        }
+        guard let only = days.first, !only.gaps.isEmpty else { return "\(label) no tienes ningún hueco." + note }
+        guard !only.isWhole else { return "\(label) lo tienes todo libre." + note }
+        return "\(label) tienes \(total(only.gaps)) de tiempo libre:\n"
+            + list(only.gaps.map { "de \(clock($0.start, calendar)) a \($0.end == calendar.startOfDay(for: $0.end) ? "24:00" : clock($0.end, calendar))" }) + note
     }
 
     static func next(
