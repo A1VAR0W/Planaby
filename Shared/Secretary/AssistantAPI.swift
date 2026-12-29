@@ -119,9 +119,10 @@ struct AssistantConnection: Codable, Equatable, Identifiable, Sendable {
     var service: AssistantService { id == Self.qwen.id ? .onDevice : base.map(AssistantService.openAI) ?? .gemini }
 
     /// `local`: la IA del iPhone que contesta en su lugar.
-    func outOfTokens(local: String) -> String {
+    func notice(isOutOfTokens: Bool, local: String) -> String {
         // El puente del servidor se presenta con el modelo «codex»: los tokens son del plan de ChatGPT.
-        "\(model == "codex" ? "ChatGPT" : name) se encuentra sin tokens. Contesta la IA local configurada: \(local)."
+        let what = isOutOfTokens ? "\(model == "codex" ? "ChatGPT" : name) se encuentra sin tokens" : "\(name) no responde"
+        return "\(what). Contesta la IA local configurada: \(local)."
     }
 
     /// La dirección que se pega suele traer una barra al final o la ruta entera.

@@ -136,17 +136,13 @@ final class SecretaryChat {
                 proposed = []
                 searched = nil
                 // Sin conexión o sin tokens contesta la IA del iPhone; lo demás (la clave) se cuenta.
-                let isUnreachable = AssistantClient.isUnreachable(error)
-                let isOut = error as? AssistantError == .tooMany
-                if isOut, let reply = await standIn(for: connection, text, canAct: true) {
+                let isAway = AssistantClient.isUnreachable(error) || error as? AssistantError == .tooMany
+                if isAway, let reply = await standIn(for: connection, after: error, text, canAct: true) {
                     answer = reply.text
                     isApple = false
                 }
                 guard !Task.isCancelled else { return "" }
-                if isApple {
-                    guard AssistantClient.isOffline(error) || isUnreachable || isOut, AIProvider.isAvailable else { return say(Self.explain(error)) }
-                    if isUnreachable { say("\(connection.name) no responde. Contesta la IA de Apple.") }
-                }
+                guard !isApple || ((isAway || AssistantClient.isOffline(error)) && AIProvider.isAvailable) else { return say(Self.explain(error)) }
             }
         }
         if isApple {
@@ -406,11 +402,15 @@ final class SecretaryChat {
 
     // MARK: - Un servicio con la clave de la persona, o Qwen
 
-    /// Sin tokens: lo avisa fuera de la conversación y contesta la IA local configurada. nil: le toca a Apple, si está.
-    private func standIn(for connection: AssistantConnection, _ text: String, canAct: Bool, material: String? = nil) async -> AssistantReply? {
+    /// Sin tokens, o si el servicio no responde: lo avisa fuera de la conversación y contesta la IA local configurada.
+    /// nil: le toca a Apple, si está.
+    private func standIn(
+        for connection: AssistantConnection, after error: Error, _ text: String, canAct: Bool, material: String? = nil
+    ) async -> AssistantReply? {
+        let isOut = error as? AssistantError == .tooMany
         // Sin páginas que leer, a una pregunta de internet contestaría de memoria.
         if LocalModel.shared.isActive, canAct || material != nil {
-            warn(connection.outOfTokens(local: LocalModel.shared.choice.title), about: connection)
+            warn(connection.notice(isOutOfTokens: isOut, local: LocalModel.shared.choice.title), about: connection)
             if let reply = try? await consult(text, .qwen, canAct: canAct, material: material) { return reply }
             proposed = []
             searched = nil
@@ -420,7 +420,7 @@ final class SecretaryChat {
             notice = nil
             return nil
         }
-        warn(connection.outOfTokens(local: "Apple Intelligence"), about: connection)
+        warn(connection.notice(isOutOfTokens: isOut, local: "Apple Intelligence"), about: connection)
         return nil
     }
 
@@ -708,8 +708,8 @@ final class SecretaryChat {
                 default: break
                 }
                 if connection.searchesWeb { (found, isBusy) = await pages(about: question, isBackup: true) }
-                if error as? AssistantError == .tooMany,
-                   let reply = await standIn(for: connection, question, canAct: false, material: found?.material) {
+                if error as? AssistantError == .tooMany || AssistantClient.isUnreachable(error),
+                   let reply = await standIn(for: connection, after: error, question, canAct: false, material: found?.material) {
                     return cite(reply.text, Self.origin(of: reply, found, .qwen))
                 }
             }

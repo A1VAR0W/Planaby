@@ -25,9 +25,9 @@ enum ActionPolicy {
 
     static func decide(_ request: Request) -> Decision {
         if !request.isEditable { return .refuse("Ese calendario solo se lee: no puedo cambiarlo.") }
-        if request.usedWeb { return .ask("He mirado páginas de internet: compruébalo antes. ¿Lo hago?") }
-        if request.isHardToUndo { return .ask("Compruébalo antes. ¿Lo hago?") }
+        // Debajo se lee qué va a hacer: no hace falta explicar por qué se pregunta.
         if request.changes > 1 { return .ask("Son \(request.changes) cambios. ¿Los hago?") }
+        if request.usedWeb || request.isHardToUndo { return .ask("¿Lo hago?") }
         if request.isSpoken { return .ask("Te he entendido esto. ¿Lo hago?") }
         return .doIt
     }
